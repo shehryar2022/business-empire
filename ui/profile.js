@@ -58,7 +58,7 @@ export function renderProfile({
         ${button(icon("AlertTriangle") + "Diagnostics (" + errorLog.length + ")", "errors", "btnGhost")}
         ${button("Sign out", "logout", "btnGhost")}
       </div>
-      ${retry?.uid === p.uid ? `<div style="margin-top:10px;">${button("Retry Pending " + retry.x.op, "retry", "btnPrimary")}</div>` : ""}
+      ${retry?.uid === p.uid ? `<div style="margin-top:10px;">${button("Retry Pending " + esc(retry.x.op), "retry", "btnPrimary")}</div>` : ""}
     </section>
 
     <section class="glassPanel">

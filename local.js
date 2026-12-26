@@ -211,6 +211,11 @@ http
               ? {}
               : execute(db, uid, cmd, Date.now(), sess?.isGuest === false);
         } catch (err) {
+          if(err.challengeChanged && cmd.op==="bgVerify"){
+            delete db.users[uid].seen[cmd.id];
+            fs.writeFileSync(file+".tmp",JSON.stringify(db));
+            fs.renameSync(file+".tmp",file);
+          }
           res.statusCode = 400;
           return res.end(
             JSON.stringify({

@@ -134,11 +134,12 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
     assert.equal(lookup.data.validatedRecipient.destination, "BC Bank Account");
 
     const simTx = await callApi({ op: "simTransfer", to: recUid, qty: 1000 }, sender.sid, "tab-sender");
-    assert.equal(simTx.status, 200);
-    assert.equal(simTx.data.me.sim.balance, 17500);
+    assert.equal(simTx.status, 400);
+    assert.match(simTx.data.error,/earned/);
+    assert.equal((await callApi({op:"view"}, sender.sid,"tab-sender")).data.me.sim.balance,120000);
 
     const recAfter = await callApi({ op: "view" }, recPlayer.sid, "tab-rec");
-    assert.equal(recAfter.data.me.bank, recBankBefore + 100000);
+    assert.equal(recAfter.data.me.bank, recBankBefore);
     assert.equal(recAfter.data.me.sim, undefined);
   } finally {
     proc.kill("SIGTERM");

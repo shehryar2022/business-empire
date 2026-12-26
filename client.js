@@ -496,6 +496,8 @@ function buildStateSignature(res, me) {
     me?.BE,
     me?.bank,
     me?.name,
+    me?.tax?.principal, me?.tax?.penalty, me?.used, me?.day,
+    me?.own, me?.security?.challenge?.id, me?.security?.challenge?.attempts,
     me?.tax?.frozen,
     me?.tax?.maintenance,
     me?.sim?.balance,
@@ -508,24 +510,55 @@ function buildStateSignature(res, me) {
     res?.unread,
     res?.worth,
     res?.directory?.length,
-    section === 3 ? res?.q?.map((m) => m.quote) : null,
-    section === 5 ? res?.thread?.length : null,
+    section === 3 || section===0 ? res?.q?.map((m) => m.quote) : null,
+    section === 5 ? [res?.thread?.at(-1)?.t,res?.directory,res?.simPolicy?.usedTodayCount] : null,
     section === 5 ? res?.calls?.length : null,
     errorLog.length,
     dismissedErrorId,
   ]);
 }
 
-async function sync(x = { op: "view" }, quiet = false) {
+const SYNC_MS = 5000;
+let tail=Promise.resolve(), queued=0, clickTimer, lastRequest=0, failedSync=false;
+const activeOps=new Set();
+function savedAction(){
+  try{
+    const row=JSON.parse(localStorage.retry||"null");
+    if(p && row?.uid===p.uid && typeof row.x?.id==="string")return row;
+  }catch{}
+  return null;
+}
+function showSync(){
+  const badge=$("#cloudSync");
+  if(!badge)return;
+  const label=!navigator.onLine?"Offline":savedAction()?(busy?"Saving":"Pending"):failedSync?"Retrying":queued?"Syncing":"Saved";
+  badge.textContent=label;
+  badge.dataset.ok=String(label==="Saved");
+  badge.title="Cloud sync every 5 seconds · "+new Date(syncAt).toLocaleTimeString();
+}
+// Serialize commands by account. Identical taps cannot toggle twice in flight.
+function sync(x={op:"view"},quiet=false){
+  if (quiet && x.op==="view" && queued) return Promise.resolve(false);
+  const owner=user?.uid || p?.uid;
+  const key=JSON.stringify(x);
+  if (activeOps.has(key)) return Promise.resolve(false);
+  activeOps.add(key);
+  queued++;
+  const job=tail.then(async()=>{
+    if(owner && (user?.uid || p?.uid)!==owner)return false;
+    return sendSync(x,quiet);
+  }).finally(()=>{queued--;activeOps.delete(key);showSync()});
+  tail=job.catch(()=>false);
+  return job;
+}
+async function sendSync(x,quiet) {
   if (updateState) {
     renderUpdateGate();
     return;
   }
-  if (busy) {
-    if (!quiet) toast("Please wait for sync");
-    return;
-  }
   busy = true;
+  lastRequest=Date.now();
+  const account=user?.uid;
   try {
     const nonMut = [
       "view",
@@ -538,11 +571,8 @@ async function sync(x = { op: "view" }, quiet = false) {
     const mut = !nonMut;
     if (mut && quiet) x.id ??= crypto.randomUUID();
     if (mut && !quiet) {
-      if (
-        localStorage.retry &&
-        JSON.parse(localStorage.retry).uid === p?.uid &&
-        !x.id
-      )
+      const previous=savedAction();
+      if (previous && previous.x.id!==x.id && !["claimTab","bgVerify"].includes(x.op))
         throw Object.assign(
           Error("Resolve pending request in Profile & Support"),
           {
@@ -552,10 +582,13 @@ async function sync(x = { op: "view" }, quiet = false) {
           },
         );
       x.id ??= crypto.randomUUID();
-      if (p?.uid) localStorage.retry = JSON.stringify({ uid: p.uid, x });
+      if (p?.uid && (!previous || previous.x.id===x.id)) localStorage.retry = JSON.stringify({ uid:p.uid,x,at:previous?.at || Date.now(),build:previous?.build || BUILD_ID });
+      showSync();
     }
     const result = await api({ ...x, page, thread: chat, offset });
-    if (mut && !quiet) delete localStorage.retry;
+    if(!local && account!==user?.uid)return false;
+    failedSync=false;
+    if (mut && savedAction()?.x.id===x.id) delete localStorage.retry;
     if (result.login || x.op === "logout") {
       if (local) delete localStorage.localSession;
       d = p = null;
@@ -573,7 +606,7 @@ async function sync(x = { op: "view" }, quiet = false) {
       Boolean(prev?.me?.security?.tabConflict) !== Boolean(p.security?.tabConflict) ||
       Boolean(prev?.me?.security?.challenge) !== Boolean(p.security?.challenge);
 
-    if (!quiet || !prev || urgentChange) {
+    if (!quiet || !prev || urgentChange || prev?.me?.security?.challenge?.id!==p.security?.challenge?.id) {
       await render(true);
     } else if (
       sig !== lastStageSignature &&
@@ -602,9 +635,10 @@ async function sync(x = { op: "view" }, quiet = false) {
       !quiet &&
       e.definite &&
       x.id &&
-      JSON.parse(localStorage.retry || "null")?.x.id === x.id
+      savedAction()?.x.id === x.id && e.code!=="ERR_UPDATE_REQUIRED"
     )
       delete localStorage.retry;
+    if (!e.definite) failedSync=true;
     if (updateState) return;
     if (e.code === "ERR_DUPLICATE_TAB" && p) {
       if (p.security) p.security.tabConflict = true;
@@ -653,7 +687,7 @@ function buildBannersHtml() {
         <div class="actionCluster">${button("Details", "errors", "btnGhost")}${button("Dismiss", "dismissError", "btnText")}</div>
       </div>`
     : "";
-  const retryAlert = localStorage.retry
+  const retryAlert = savedAction()
     ? `<div class="alertStrip"><span>Unresolved pending action saved locally</span>${button("Review in Profile", "nav:7", "btnGhost")}</div>`
     : "";
   return freezeAlert + errAlert + retryAlert;
@@ -835,6 +869,12 @@ async function render(force = false) {
     : auth?.isAnonymous?.();
 
   ensureAppShell(taxStatus, readyProfit, totalAssets, isGuestAccount);
+  if(!$("#cloudSync")){
+    const badge=document.createElement("small");
+    badge.id="cloudSync";
+    $(".mobTopActions, .cmdTopRight")?.prepend(badge);
+  }
+  showSync();
 
   const bannersEl = $("#banners");
   const bannersHtml = buildBannersHtml();
@@ -1141,11 +1181,11 @@ function detail(id) {
                     ((o.condition ?? 100) < 100
                       ? button(icon("Wrench") + `Repair Property (${Math.round(o.condition)}%)`, "repairProperty:" + id, "btnGhost")
                       : "") +
-                    (o.tenant
+                    (readyRent
                       ? button(icon("Coins") + "Collect Rent", "collectRent:" + id, "btnPrimary")
-                      : button(icon("User") + "Find Tenant", "lease:" + id, "btnPrimary")) +
+                      : o.tenant ? "" : button(icon("User") + "Find Tenant", "lease:" + id, "btnPrimary")) +
                     `</div>` +
-                    (o.tenant
+                    (readyRent || o.tenant
                       ? row("Accrued Rent Ready", `<span data-rent="${id}" class="num pos">+${money(readyRent)} BC</span>`)
                       : "")
                   : row("Registration", "BE-" + esc((o.receipt || id).slice(-8))) +
@@ -1424,7 +1464,7 @@ async function act(action) {
     return;
   }
   if (op === "logout") {
-    if (localStorage.retry) return toast("Resolve the pending request first");
+    if (savedAction()) return toast("Resolve the pending request first");
     return dialog(
       "Sign out",
       '<p class="mutedProse">Sign out? Guest access is lost permanently on sign-out. Google accounts can sign back in.</p>' +
@@ -1511,7 +1551,6 @@ async function act(action) {
   if (op === "hold") return;
   if (op === "commit") {
     if (!pending) return;
-    while (busy) await new Promise((r) => setTimeout(r, 60));
     if (!pending || !modal.open) return;
     const cmd = pending;
     pending = null;
@@ -1630,10 +1669,10 @@ async function act(action) {
       toast("Buy a property first to earn rent");
       return render(true);
     }
-    if ((!id || id === "all") && !ownProp.some((a) => p.own[a.id]?.tenant)) {
+    if ((!id || id === "all") && !ownProp.some((a) => p.own[a.id]?.uncollected)) {
       go(2);
       tab = 1;
-      toast("Tap Find Tenant on a vacant property first");
+      toast("Rent is available after a completed occupied shift");
       return render(true);
     }
     const wasOpen = modal.open;
@@ -1679,7 +1718,6 @@ async function act(action) {
     return sync({ op: "read", to: id });
   }
   if (op === "applyUpdate") {
-    delete localStorage.retry;
     const url =
       location.pathname +
       "?upd=" +
@@ -1742,7 +1780,15 @@ async function act(action) {
 
 document.onclick = (e) => {
   const a = e.target.closest("[data-act]");
-  if (a) act(a.dataset.act).catch((err) => reportError(err, "Action", a.dataset.act));
+  if(!a)return;
+  const started=Date.now();
+  act(a.dataset.act).catch((err)=>reportError(err,"Action",a.dataset.act));
+  // UI-only taps still refresh the player. Collapse rapid navigation, never payments.
+  clearTimeout(clickTimer);
+  clickTimer=setTimeout(()=>{
+    if(p && !queued && lastRequest<started && navigator.onLine && !document.hidden && !updateState)
+      sync({op:"view"},true);
+  },350);
 };
 
 document.oninput = (e) => {
@@ -1786,7 +1832,7 @@ document.onsubmit = async (e) => {
     if (await sync({ op: "bgVerify", code: x.code })) {
       modal.close();
       toast("Verification accepted. Session resumed.");
-    }
+    }else if(navigator.onLine){await sync();}
     return;
   }
 
@@ -2101,7 +2147,8 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-window.onoffline = () => toast("Offline · transactions paused");
+window.onoffline=()=>{showSync();toast("Offline · waiting for connection")};
+window.ononline=()=>{showSync();autoSync()};
 
 applyPrefs();
 checkVersionUpdate(false);
@@ -2143,22 +2190,13 @@ else
       login("Authentication unavailable. Tap to retry.", true);
     });
 
-async function poll() {
-  if (!updateState && navigator.onLine && !document.hidden) {
-    await checkVersionUpdate(false);
-  }
-  if (
-    !updateState &&
-    p &&
-    navigator.onLine &&
-    (!document.hidden || d?.calls?.some((c) => !c.end))
-  ) {
-    await sync({ op: "view" }, true);
-  }
-  setTimeout(
-    poll,
-    d?.calls?.some((c) => !c.end) ? 1500 : section === 5 ? 2500 : 8000,
-  );
+function autoSync(){
+  if(!p || queued || updateState || !navigator.onLine || (document.hidden && !d?.calls?.some(c=>!c.end)))return;
+  const row=savedAction();
+  // Only replay a recently submitted, identical command under the same build and owner.
+  if(row && row.build===BUILD_ID && Date.now()-row.at<90000 && !p.security?.tabConflict && !p.security?.challenge){
+    sync(row.x).then(ok=>{if(ok) toast("Transaction synced")});
+  }else sync({op:"view"},true);
 }
-poll();
-
+setInterval(autoSync,SYNC_MS);
+setInterval(()=>{if(d?.calls?.some(c=>!c.end) && Date.now()-lastRequest>=1200)autoSync()},1500);

@@ -52,3 +52,10 @@ Assessed every 24 hours regardless of uncollected profit/rent:
 - **Zero-Charge Unconnected Rules**: Missed, rejected, cancelled, and blocked calls/SMS deduct zero minutes/SMS. Data usage deducts strictly connected package MB without unlimited plans.
 
 
+
+## Sync and settlement in 4.2
+
+- A completed shift updates the asset reserve in cents. Losses reduce uncollected earnings before accruing arrears against future income. A partial shift is never withdrawable.
+- Businesses that operated during an assessment day remain liable even if paused just before the deadline. Whole idle days while paused remain exempt. Overdue charges use the principal outstanding on each assessment day.
+- Google players share one earned-income allowance across wallet and SIM bank sends. The SIM route consumes the BC credit amount from that allowance and still applies the original SIM fees and package limits.
+- New automatic shift entries older than two days are summarized per asset and UTC day. Purchase receipts, manual transactions and prior-version records remain intact.

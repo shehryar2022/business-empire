@@ -2305,3 +2305,8 @@ body,.desktopShell,.mobileShell{background:radial-gradient(ellipse at 68% 4%,#33
 .mobPropList .kicker{font-size:9px;letter-spacing:0}
 .nightGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+#cloudSync{font:600 12px var(--font-ui);color:#ffd583;white-space:nowrap;display:flex;align-items:center;gap:5px}
+#cloudSync:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+#cloudSync[data-ok=true]{color:#67f2bc}
+@media(max-width:620px){#cloudSync{font-size:10px}}
+@media(max-width:375px){#cloudSync{font-size:0;gap:0}}

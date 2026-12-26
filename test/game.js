@@ -361,7 +361,10 @@ test("10. SIM tiers, custom 9-digit number, prepaid load, active-package SIM tra
   // SIM-to-BC-Bank transfer (2.5% fee): send 1,000 -> deducts 1,025 from A's SIM balance, credits 1,000 BC to B's BC Bank (B has NO SIM)
   const bBankBefore = p(B).bank;
   assert.throws(() => act("simTransfer",{to:bPubId,qty:10},A,false), /Google/);
+  assert.throws(()=>act("simTransfer",{to:bPubId,qty:1000}),/earned/);
+  p().earned=150000;
   const xferRes = act("simTransfer", { to: bPubId, qty: 1000 });
+  assert.equal(xferRes.me.earned,50000);
   assert.equal(xferRes.me.sim.balance, 200000 - 102500);
   const bView = act("view", {}, B);
   assert.equal(bView.me.bank, bBankBefore + 100000);
@@ -599,6 +602,7 @@ test("15. Multi-package MAX_ACTIVE_TIER transfer policy, rollback-safe rejection
   const utcDayStart = Math.floor(1700000000000 / (24 * 60 * m)) * 24 * 60 * m;
   let { act, p, advance } = fixture(utcDayStart);
   p(A).BC = 50000000;
+  p(A).earned=200100000; p(B).earned=100000;
   p(A).WC = 500000000;
   act("buy", { ref: "S0" }, A);
   act("buy", { ref: "S0" }, B);
@@ -707,3 +711,66 @@ test("16. Rare 1% BC offer security: mid-cycle stability, server-private rolls, 
   assert.ok(hits > 40 && hits < 180, `Expected ~1% rare drops across ${trials} rolls, got ${hits}`);
 });
 
+
+test("All listed assets have local artwork and a server-priced purchase",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const {getPurchaseTaxRate}=await import("../economy.config.js");
+  const ids=new Set();
+  for(const a of [...businesses,...houses,...vehicles]){
+    assert.ok(!ids.has(a.id));
+    ids.add(a.id);
+    const art=readFileSync("public/art/"+a.image+".webp");
+    assert.equal(art.toString("ascii",8,12),"WEBP");
+    const {p,buy}=fixture();
+    p().BC=2e10;
+    const cents=a.price*100;
+    const paid=buy(a.id,{price:1,tax:0}).me;
+    assert.equal(paid.BC,2e10-cents-Math.round(cents*getPurchaseTaxRate(a).rate));
+    assert.ok(paid.own[a.id]);
+    assert.throws(()=>buy(a.id));
+  }
+  assert.equal(ids.size,65);
+});
+
+test("Repeated reads and daily settlement agree to the cent",()=>{
+  const run=frequent=>{
+    const {act,buy,p,advance}=fixture();
+    p().BC=1e9;
+    for(const ref of ["B0","B3","B18","P0","P17"])buy(ref);
+    for(let i=0;i<(frequent?144:1);i++){advance(frequent?10:1440);act()}
+    const a=p();
+    return [a.BC,a.tax.principal,...Object.values(a.own).map(o=>[o.uncollected,o.arrears,o.profit,o.condition,o.tenant])];
+  };
+  assert.deepEqual(run(false),run(true));
+});
+
+test("No active shift tax escape at midnight, expired FX caps reset",()=>{
+  const {act,buy,advance}=fixture();
+  buy("B0");
+  act("exchange",{from:"BC",to:"WC",qty:100});
+  advance(1439);
+  act("pause",{ref:"B0"});
+  advance(1);
+  const me=act().me;
+  assert.ok(me.tax.principal.BC>0);
+  assert.equal(me.used,0);
+  assert.throws(()=>act("exchange",{from:"FAKE",to:"WC",qty:1}),/currency/i);
+});
+
+test("Cross-player UID and SIM collision, and wallet overflows rejected",()=>{
+  const {act,p}=fixture();
+  p().BC=p().WC=1e9;
+  const target=p(B).publicId;
+  assert.throws(()=>act("buy",{ref:"S1",simNumber:target}),/taken/);
+  p().bank=Number.MAX_SAFE_INTEGER;
+  assert.throws(()=>act("deposit",{qty:1}));
+});
+
+test("Repeated payment acknowledgement does not spend again or consume rate quota",()=>{
+  const {act}=fixture();
+  const id=randomUUID();
+  for(let i=0;i<35;i++)assert.equal(act("deposit",{id,qty:100}).me.bank,10000);
+  const out=act("withdraw",{qty:100});
+  assert.equal(out.me.BC,1000000);
+  assert.equal(out.me.bank,0);
+});

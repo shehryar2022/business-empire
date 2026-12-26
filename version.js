@@ -1,5 +1,5 @@
-export const APP_VERSION = "4.1.0";
-export const UPDATE_NOTES = "Midnight Edition · Online multiplayer, separate accounts, Empire Pay and expanded markets.";
+export const APP_VERSION = "4.2.0";
+export const UPDATE_NOTES = "5-second cloud sync, transaction recovery and consistent shift accounting.";
 export function getMinVersion() {
   return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
 }

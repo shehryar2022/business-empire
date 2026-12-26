@@ -266,14 +266,9 @@ export function taxStatusSummary(tax, now = Date.now()) {
   };
 }
 
-export function accruedRent(a, o, now) {
-  if (!a?.rent || !o?.tenant) return 0;
-  const netPerShift = Math.max(0, Math.round((a.rent - a.cost) * 100));
-  const elapsed = Math.max(0, now - (o.last || now));
-  return (
-    Math.floor((Math.min(elapsed, 600000) * netPerShift) / 600000) +
-    (o.uncollected || 0)
-  );
+export function accruedRent(a,o){
+  // Never show a projected partial shift as money available to withdraw.
+  return a?.rent ? Math.max(0,o?.uncollected||0) : 0;
 }
 
 export function owned(p, arr) {

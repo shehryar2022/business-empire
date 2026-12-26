@@ -449,7 +449,7 @@ function renderSimWorkspace({
       <div class="glassSubCard">
         <small class="goldText">SIM Monetary Balance → Recipient BC Bank Account</small>
         <h3>Transfer to Player BC Bank</h3>
-        <p class="mutedProse">Debits your <strong>SIM Monetary Balance</strong> (+2.5% fee displayed separately) and credits the <strong>recipient's BC Bank Account</strong> immediately. Recipient does NOT need a SIM.</p>
+        <p class="mutedProse">Debits your <strong>SIM Monetary Balance</strong> (+2.5% fee displayed separately) and credits the <strong>recipient's BC Bank Account</strong> immediately. Shared earned limit remaining ${money(p.earned)} BC. Google sign-in required to send.</p>
         ${
           !policy.hasActivePackage
             ? `<p class="warn">Activate any SIM package before initiating transfers.</p>` +

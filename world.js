@@ -91,9 +91,11 @@ export async function runWorld({
       !index.players[resolvedCmd.to] &&
       /^\d{9}$/.test(resolvedCmd.to)
     ) {
-      const hit = Object.values(index.players).find(
+      const matches = Object.values(index.players).filter(
         (pl) => pl.publicId === resolvedCmd.to || pl.simId === resolvedCmd.to,
       );
+      if(matches.length>1) return {error:"Ambiguous number. Choose from Contacts."};
+      const hit=matches[0];
       if (hit) {
         resolvedCmd.to = hit.uid;
         parties.delete(cmd.to);
@@ -135,7 +137,14 @@ export async function runWorld({
       result = execute(world, uid, resolvedCmd, Date.now(), google);
       world.users[uid].loginType = provider;
     } catch (e) {
-      return { error: e.message };
+      if (!e.challengeChanged || cmd.op!=="bgVerify") return {error:e.message};
+      // A wrong code must persist its attempt counter without committing any gameplay mutations.
+      const prior=JSON.parse(original.get(uid));
+      prior.player.security.challenge=world.users[uid].security.challenge;
+      prior.player.audit=world.users[uid].audit;
+      const write={update:{name:name(person(uid)),fields:{payload:{bytesValue:encode(prior)}}},currentDocument:{updateTime:versions.get(person(uid))}};
+      if(!(await request("commit",{writes:[write]})))continue;
+      return {error:e.message};
     } finally {
       delete world.takenSims;
       delete world.takenPublicIds;

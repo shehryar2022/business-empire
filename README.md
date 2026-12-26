@@ -15,3 +15,9 @@ Each clean production build provisions a new server-only identity. Check the new
 Use Node 24. Run npm ci, npm run build, npm test and npm start. The loopback multiplayer harness at http://127.0.0.1:4173 uses a separate JSON file. For browser QA use a new SAVE path on the server, with PORT=4173, then CHROME=/path/to/chromium python test/browser.py with Playwright installed.
 
 With Java 21, run npx firebase-tools@14 emulators:exec --project demo-business --only auth,firestore 'node test/firestore.mjs'. The isolated emulator test dynamically pins its own temporary identity. No production player credentials are used.
+
+## Save checks
+
+Foreground sessions check the game API every five seconds. Action responses already contain the refreshed player. Navigation taps share a short debounce and in-flight checks do not overlap. Background tabs pause idle polling and refresh when visible again. Recent unconfirmed commands retry with their original transaction ID for up to 90 seconds on the same account and build. Older commands remain available for manual review in Profile.
+
+For the lost-response regression run a fresh local server with PORT=4174 and an isolated SAVE file, then run CHROME=/path/to/chromium python test/sync.py.

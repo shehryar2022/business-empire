@@ -60,9 +60,9 @@ function renderSpotlight(a, p, now) {
       <div class="actionCluster">
         ${
           o
-            ? (o.tenant
+            ? (ready
                 ? button(icon("Coins") + "Collect Rent", "collectRent:" + a.id, "btnPrimary")
-                : button(icon("User") + "Find Tenant", "lease:" + a.id, "btnPrimary")) +
+                : o.tenant ? "<small>Next 10-minute shift pending</small>" : button(icon("User") + "Find Tenant", "lease:" + a.id, "btnPrimary")) +
               (cond < 100 ? button(icon("Wrench") + "Repair", "repairProperty:" + a.id, "btnGhost") : "") +
               button("Property Dossier", "detail:" + a.id, "btnGhost")
             : button(icon("ArrowUpRight") + "Inspect & Acquire", "detail:" + a.id, "btnPrimary")
@@ -95,10 +95,10 @@ function renderPropertyCard(a, p, now, isSelected) {
           ? `<div class="propCardFoot">
               ${row(
                 o.tenant ? esc(o.tenant) : '<span class="warn">Vacant</span>',
-                `<span class="num pos" ${o.tenant ? `data-rent="${a.id}"` : ""}>${o.tenant ? "+" + money(ready) + " BC" : "Cond " + cond + "%"}</span>`,
+                `<span class="num pos" ${ready ? `data-rent="${a.id}"` : ""}>${ready ? "+" + money(ready) + " BC" : "Cond " + cond + "%"}</span>`,
               )}
               <div class="actionCluster">
-                ${o.tenant ? button("Collect Rent", "collectRent:" + a.id, "btnPrimary") : button("Find Tenant", "lease:" + a.id, "btnPrimary")}
+                ${ready ? button("Collect Rent", "collectRent:" + a.id, "btnPrimary") : o.tenant ? "" : button("Find Tenant", "lease:" + a.id, "btnPrimary")}
                 ${cond < 100 ? button("Repair", "repairProperty:" + a.id, "btnGhost") : button("Inspect", "detail:" + a.id, "btnGhost")}
               </div>
             </div>`
@@ -127,7 +127,7 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
       <div><small>Rent Ready</small><strong class="num pos" data-rent="all">+${money(ready)} BC</strong></div>
     </div>
     <div class="actionCluster">
-      ${occupied ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "btnPrimary") : ""}
+      ${ready ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "btnPrimary") : ""}
       ${
         cats.length
           ? `<select id="filter" aria-label="Property Category"><option value="">All ${cats.length} Categories</option>${cats.map((c) => `<option ${filter === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`

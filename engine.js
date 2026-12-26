@@ -34,6 +34,7 @@ export function nineDigit(seed, prefix = "") {
 
 function simExists(db, num, excludeUid = "") {
   if (!num) return false;
+  if (db.takenPublicIds?.includes(num) || Object.values(db.users||{}).some(u=>u.publicId===num)) return true;
   if (Array.isArray(db?.takenSims) && db.takenSims.includes(num)) return true;
   return Object.values(db?.users || {}).some(
     (u) => u && u.uid !== excludeUid && u.sim?.id === num,
@@ -42,6 +43,7 @@ function simExists(db, num, excludeUid = "") {
 
 function publicIdExists(db, num, excludeUid = "") {
   if (!num) return false;
+  if (db.takenSims?.includes(num) || Object.values(db.users||{}).some(u=>u.sim?.id===num)) return true;
   if (Array.isArray(db?.takenPublicIds) && db.takenPublicIds.includes(num))
     return true;
   return Object.values(db?.users || {}).some(
@@ -62,9 +64,12 @@ const item = (id) =>
   assets.find((a) => a.id === id) || (Object.hasOwn(legacyCatalog,id) ? legacyCatalog[id] : undefined);
 const activeItem = (id) => assets.find((a) => a.id === id);
 
+// Same minute, same world and same prices for every player.
+let priceCache;
 export function quotes(t) {
-  const tick = Math.floor(t / min);
-  return markets.map((a) => {
+  const tick = Math.floor(t / min), seed=process.env.GAME_SECRET;
+  if(priceCache?.tick===tick && priceCache.seed===seed) return structuredClone(priceCache.rows);
+  const rows=markets.map((a) => {
     let buf = Array.from(
       { length: 50 },
       (_, i) => random(a.id + ":" + (tick + i - 49)) - 0.5,
@@ -90,6 +95,8 @@ export function quotes(t) {
           : "Normal trading",
     };
   });
+  priceCache={tick,seed,rows};
+  return structuredClone(rows);
 }
 
 function journal(p, id, t, label, c, delta, ref = "", fee = 0, details = {}) {
@@ -494,7 +501,6 @@ function settle(p, t) {
         o.level++;
         delete o.end;
       }
-      o.last = t;
       continue;
     }
     let count = Math.floor((t - (o.last || t)) / shift);
@@ -560,62 +566,47 @@ function settle(p, t) {
       }
       gross = Math.round(gross * 100) / 100;
       expense = Math.round(expense * 100) / 100;
-      let net = Math.round((gross - expense) * 100) - (o.arrears || 0);
+      // Settle against this asset’s reserves first. A shift loses the same amount
+      // whether the player checked every five seconds or once after a full day.
+      const delta = Math.round((gross - expense)*100);
+      const balance = (o.uncollected || 0) - (o.arrears || 0) + delta;
+      if(a.driver)o.operated=true;
+      const previous = o.uncollected || 0;
+      o.uncollected = Math.max(0,balance);
+      o.arrears = Math.max(0,-balance);
+      o.profit = (o.profit || 0) + delta;
       const key = "shift" + id + o.last;
-      if (net >= 0) {
-        o.arrears = 0;
-        o.uncollected = (o.uncollected || 0) + net;
-        o.profit = (o.profit || 0) + net;
-        // Record statement cleanly with 0 wallet delta until player collects manually
-        p.log[key] = {
-          id: key,
-          t,
-          label: a.driver
-            ? `Shift Ready · ${a.name}`
-            : `Rent Ready · ${a.name}`,
-          c: a.driver ? "BC" : ECONOMY_CONFIG.rentCurrency,
-          delta: 0,
-          collectableDelta: net,
-          ref: id,
-          fee: 0,
-          gross,
-          expense,
-          occupied,
-          changes: changes.join(", "),
-          shifts: count,
-          arrears: 0,
-        };
-      } else {
-        // Negative shift net drains BC first or carries arrears
-        const deficit = -net;
-        const paidFromWallet = Math.min(p.BC, deficit);
-        o.arrears = deficit - paidFromWallet;
-        journal(
-          p,
-          key,
-          t,
-          a.driver ? `Operating Deficit · ${a.name}` : `Upkeep Deficit · ${a.name}`,
-          "BC",
-          -paidFromWallet,
-          id,
-          0,
-          {
-            gross,
-            expense,
-            occupied,
-            changes: changes.join(", "),
-            shifts: count,
-            arrears: o.arrears,
-          },
-        );
-      }
+      p.log[key] = {id:key,t,automatic:true,label:(delta<0?"Operating loss":a.driver?"Shift Ready":"Rent Ready")+" · "+a.name,
+        c:"BC",delta:0,collectableDelta:o.uncollected-previous,ref:id,fee:0,gross,expense,
+        occupied,changes:changes.join(", "),shifts:count,arrears:o.arrears};
     }
     if (o.end && t >= o.end) {
       o.level++;
       delete o.end;
     }
   }
+  // Apply each due day's penalty to the principal outstanding on that day.
+  if (p.tax.lastAssess && t-p.tax.lastAssess>=day) {
+    const days = Math.floor((t-p.tax.lastAssess)/day);
+    if(days>30) p.tax.lastAssess+=(days-30)*day;
+    while(t-p.tax.lastAssess>=day) assessTax(p,p.tax.lastAssess+day);
+  }
   assessTax(p, t);
+  // Keep recent detailed shifts for charts. Roll older automatic entries into
+  // daily asset statements without touching purchases or transaction receipts.
+  const lastBucket=Math.floor(t/day);
+  if(p.shiftBucket!==lastBucket){
+    p.shiftBucket=lastBucket;
+    for(const [key,row] of Object.entries(p.log)){
+      if(!row.automatic || !key.startsWith("shift") || !row.shifts || row.delta!==0 || row.t>=t-2*day)continue;
+      const bucket="daily-"+row.ref+"-"+Math.floor(row.t/day);
+      const group=p.log[bucket]??={id:bucket,label:"Daily operations · "+(item(row.ref)?.name||row.ref),t:row.t,ref:row.ref,c:row.c,delta:0,fee:0};
+      for(const field of ["gross","expense","occupied","shifts","collectableDelta"])
+        group[field]=Math.round(((group[field]||0)+(row[field]||0))*100)/100;
+      if(group.t<=row.t){group.t=row.t;group.arrears=row.arrears||0}
+      delete p.log[key];
+    }
+  }
   refreshAchievements(p, t);
 }
 
@@ -645,7 +636,8 @@ function assessTax(p, t) {
     for (const [id, o] of Object.entries(p.own)) {
       const a = item(id);
       if (!a) continue;
-      const daily = computeDailyAssetTax(a, o);
+      const daily = computeDailyAssetTax(a, o.operated ? {...o,paused:false}:o);
+      delete o.operated;
       for (const c of CURRENCIES) {
         if (daily[c] > 0) {
           added[c] += daily[c] * assessDays;
@@ -895,6 +887,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   normalize(p, db, t);
   if (p.sim) ensureRareOfferRolls(p.sim, t);
   let q = quotes(t);
+  if(p.day !== undefined && p.day !== Math.floor(t/day)){p.day=Math.floor(t/day);p.used=0;}
   let { op, id, ref, c, qty, to } = x;
 
   if (to !== undefined && op !== "exchange") {
@@ -934,7 +927,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           "Another active game tab holds the session. Return to your original tab or take over this session.",
         );
       }
-    } else {
+    } else if (!lock || lock.tabId !== x.tabId || t-lock.heartbeatAt >= 10000 || op !== "view") {
       p.security.tabLock = {
         tabId: x.tabId,
         acquiredAt: lock?.tabId === x.tabId ? lock.acquiredAt : t,
@@ -954,6 +947,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     }
   }
 
+  if (p.security.challenge && t > p.security.challenge.expiresAt && op === "view") createChallenge(p,t);
   const mine = (m) => m.from === uid || m.to === uid;
   let calls = Object.values(db.calls);
   for (let call of calls)
@@ -991,10 +985,10 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
 
   if (!["view", "heartbeat", "lookupRecipient"].includes(op)) {
     check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
-    enforceRateLimit(p, op, t);
-
-    if (!p.seen[id]) {
-      p.seen[id] = t;
+    if (!Object.hasOwn(p.seen,id)) {
+      enforceRateLimit(p, op, t);
+      // Only durable commands need a replay record. Presence checks do not grow the save.
+      if (!["bgLeave","bgReturn","securityFlag","claimTab","read","ping","connected"].includes(op)) p.seen[id] = t;
 
       // Require completion of active background verification challenge before gameplay mutations
       if (
@@ -1041,7 +1035,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           check(ch, "No active verification challenge");
           if (t > ch.expiresAt) {
             createChallenge(p, t);
-            throw Error("Verification code expired. A fresh code was generated.");
+            throw Object.assign(Error("Verification code expired. A fresh code was generated."),{challengeChanged:true});
           }
           const guess = String(x.code || "").trim().toUpperCase();
           if (guess !== ch.serverCode) {
@@ -1049,9 +1043,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             auditLog(p, t, "BG_VERIFY_FAIL", `Attempt ${ch.attempts}/${ch.maxAttempts}`);
             if (ch.attempts >= ch.maxAttempts) {
               createChallenge(p, t);
-              throw Error("Too many incorrect verification attempts. Code rotated.");
+              throw Object.assign(Error("Too many incorrect verification attempts. Code rotated."),{challengeChanged:true});
             }
-            throw Error("Incorrect verification code. Check and try again.");
+            throw Object.assign(Error("Incorrect verification code. Check and try again."),{challengeChanged:true});
           }
           p.security.challenge = null;
           p.security.awaySince = 0;
@@ -1348,6 +1342,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             (p.sim.balance || 0) >= totalCents,
             "Insufficient SIM monetary balance",
           );
+          check(Number.isSafeInteger(p.earned) && p.earned >= baseCents, "SIM sends share the earned operating income limit");
+          check(Number.isSafeInteger((r.bank || 0)+baseCents), "Recipient bank limit reached");
+          p.earned -= baseCents;
           p.sim.balance -= totalCents;
           r.bank = (r.bank || 0) + baseCents;
           p.sim.dailyTransfer.count += 1;
@@ -1734,8 +1731,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           break;
         }
         case "exchange": {
-          const fromCur = CURRENCIES.includes(x.from) ? x.from : "BC";
-          const toCur = CURRENCIES.includes(c) ? c : CURRENCIES.includes(x.to) ? x.to : "WC";
+          const fromCur = x.from ?? "BC";
+          const toCur = c ?? x.to ?? "WC";
+          check(CURRENCIES.includes(fromCur) && CURRENCIES.includes(toCur), "Invalid currency");
           check(fromCur !== toCur, "Select two different currencies to convert");
           let v = amount();
           const equivBC = v * ECONOMY_CONFIG.currencyInBC[fromCur];
@@ -1784,7 +1782,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         case "deposit":
         case "withdraw": {
           let v = amount() * 100 * (op === "deposit" ? 1 : -1);
-          check(p.bank + v >= 0, "Insufficient deposit");
+          check(Number.isSafeInteger(p.bank + v) && p.bank + v >= 0, "Insufficient deposit");
           post(op === "deposit" ? "Bank Deposit" : "Bank Withdrawal", "BC", -v);
           p.bank += v;
           break;
@@ -2005,7 +2003,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   };
 
   // Strip server-private fields (seen, security.rates, challenge.serverCode, sim.offerRolls) before returning to client
-  let { seen, ...meRaw } = p;
+  let { seen, log, ...meRaw } = p;
   let me = structuredClone(meRaw);
   if (me.security?.challenge) {
     const { serverCode, ...pubChallenge } = me.security.challenge;
