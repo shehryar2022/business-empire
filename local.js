@@ -1,6 +1,6 @@
 import http from "node:http";
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execute } from "./engine.js";
 const port = Number(process.env.PORT || 3000),
   file = process.env.SAVE || ".sandbox.json";
@@ -39,29 +39,60 @@ http
         const cookieFlags = secure
           ? "; HttpOnly; SameSite=None; Secure; Path=/"
           : "; HttpOnly; SameSite=Lax; Path=/";
+        let sess = db.sessions[sid];
+        let uid = typeof sess === "string" ? sess : sess?.uid;
         if (x.op === "logout") {
           delete db.sessions[sid];
           res.setHeader("Set-Cookie", "session=; Max-Age=0" + cookieFlags);
           res.setHeader("X-Session-Id", "");
-        } else if (!db.sessions[sid]) {
+        } else if (x.op === "googleLogin") {
+          const email = String(x.email || "")
+            .trim()
+            .toLowerCase();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+            throw Error("Valid Google email required");
+          const gUid =
+            "g_" + createHash("sha256").update(email).digest("hex").slice(0, 20);
+          sid = randomUUID();
+          db.sessions[sid] = { uid: gUid, email, isGuest: false };
+          sess = db.sessions[sid];
+          uid = gUid;
+          res.setHeader(
+            "Set-Cookie",
+            "session=" + sid + cookieFlags + "; Max-Age=31536000",
+          );
+          res.setHeader("X-Session-Id", sid);
+        } else if (!uid) {
           res.setHeader("Content-Type", "application/json");
           if (x.op !== "login") return res.end('{"login":true}');
           sid = randomUUID();
-          db.sessions[sid] = randomUUID();
+          uid = randomUUID();
+          db.sessions[sid] = { uid, email: "", isGuest: true };
+          sess = db.sessions[sid];
           res.setHeader(
             "Set-Cookie",
             "session=" + sid + cookieFlags + "; Max-Age=31536000",
           );
           res.setHeader("X-Session-Id", sid);
         }
+        const isLogin = x.op === "login" || x.op === "googleLogin";
         let out =
           x.op === "logout"
             ? {}
-            : execute(
-                db,
-                db.sessions[sid],
-                x.op === "login" ? { op: "view" } : x,
-              );
+            : execute(db, uid, isLogin ? { op: "view" } : x);
+        if (x.op === "googleLogin" && x.name && db.users?.[uid]) {
+          const cleanName = String(x.name).trim().slice(0, 24);
+          if (cleanName && db.users[uid].name.startsWith("Founder ")) {
+            db.users[uid].name = cleanName;
+            out.me.name = cleanName;
+          }
+        }
+        if (out.me) {
+          out.account = {
+            isGuest: typeof sess === "string" ? true : !!sess?.isGuest,
+            email: typeof sess === "object" ? sess?.email || "" : "",
+          };
+        }
         fs.writeFileSync(file + ".tmp", JSON.stringify(db));
         fs.renameSync(file + ".tmp", file);
         res.setHeader("Content-Type", "application/json");

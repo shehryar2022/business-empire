@@ -397,7 +397,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           peer();
           check(
             verified && ["WC", "BC"].includes(c),
-            "Link Google to send BC or WC",
+            "Sign in with a Google account to send BC or WC",
           );
           let v = amount() * 100;
           check(

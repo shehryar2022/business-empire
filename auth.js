@@ -3,7 +3,6 @@ import { initializeApp } from "firebase/app";
 import {
   getAuth,
   GoogleAuthProvider,
-  linkWithPopup,
   signInWithPopup,
   signInAnonymously,
   signOut,
@@ -19,8 +18,6 @@ export const observe = (cb) => onAuthStateChanged(auth, cb);
 export const token = () => auth.currentUser.getIdToken();
 export const guest = () => signInAnonymously(auth);
 export const google = () => signInWithPopup(auth, new GoogleAuthProvider());
-export const link = () =>
-  linkWithPopup(auth.currentUser, new GoogleAuthProvider());
 export const logout = () => signOut(auth);
 import { getFirestore, doc, getDoc, setDoc } from "firebase/firestore/lite";
 const db = getFirestore(auth.app);

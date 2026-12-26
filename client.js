@@ -104,29 +104,23 @@ const $ = (s) => document.querySelector(s),
       : !__EMPIRE_ONLINE__;
 const nav = [
     "Home",
-    "Empire Pay",
     "Businesses",
     "Properties",
     "Markets",
     "Vehicles",
-    "Phone & SIM",
+    "Mobile",
     "My Records",
-    "Leaderboard",
-    "Profile",
-    "Support",
+    "Profile & Support",
   ],
   ni = [
     "House",
-    "Wallet",
     "Briefcase",
     "Building2",
     "ChartNoAxesCombined",
     "Car",
     "Smartphone",
     "Files",
-    "Trophy",
     "User",
-    "LifeBuoy",
   ];
 const apps = [
     "Empire Pay",
@@ -135,6 +129,7 @@ const apps = [
     "Contacts",
     "Messages",
     "Calls",
+    "Leaderboard",
     "Settings",
   ],
   ai = [
@@ -144,6 +139,7 @@ const apps = [
     "Contact",
     "MessageCircle",
     "Phone",
+    "Trophy",
     "Settings",
   ];
 const icon = (s) => `<i data-lucide="${s}"></i>`,
@@ -205,8 +201,8 @@ function login(reason = "") {
   root.innerHTML = `<section class="start"><div class="splash"><div class="crest">${logo}</div>
  <small>FOUNDERS EDITION</small><h1>Business<br><i>Empire</i></h1>
  <div class="signature">BY DOWNFALL</div>
- <div class="choices">${signed ? button("Resume empire", "resume", "gold") + button("Switch account", "logout") : button(icon("Store") + "Continue as Guest", "guest", "gold") + (local ? "" : button("Sign in with Google", "google"))}</div>
- <p id="authNote" role="status">${esc(reason || (signed ? "Signed in · Reconnect to your world" : "Keep this browser to retain guest access."))}</p></div></section>`;
+ <div class="choices">${signed ? button("Resume empire", "resume", "gold") + button("Switch account", "logout") : button(icon("Store") + "Continue as Guest", "guest", "gold") + button("Sign in with Google", "google")}</div>
+ <p id="authNote" role="status">${esc(reason || (signed ? "Signed in · Reconnect to your world" : "Guest access stays separate from Google accounts."))}</p></div></section>`;
   paint();
 }
 async function api(x) {
@@ -249,7 +245,7 @@ async function sync(x = { op: "view" }, quiet = false) {
   }
   busy = true;
   try {
-    let mut = !["view", "login", "logout"].includes(x.op);
+    let mut = !["view", "login", "googleLogin", "logout"].includes(x.op);
     if (mut && quiet) x.id ??= crypto.randomUUID();
     if (mut && !quiet) {
       if (
@@ -280,13 +276,13 @@ async function sync(x = { op: "view" }, quiet = false) {
       (prev.directory.length !== d.directory.length &&
         !modal.open &&
         !$("form :focus")) ||
-      (section === 6 &&
-        [4, 5].includes(app) &&
+      (section === 5 &&
+        [4, 5, 6].includes(app) &&
         !$("form :focus") &&
         !modal.open) ||
       (!modal.open &&
         !$("main :focus") &&
-        (section === 4 || prev.total !== d.total))
+        (section === 3 || prev.total !== d.total))
     )
       render();
     voice.observe(d, signal, notify);
@@ -345,24 +341,20 @@ function render() {
   root.dataset.scene = section === 0 ? "dashboard" : "menu";
   root.innerHTML = `<aside>${logo}<div class="sideLinks">${nav.map((_, i) => n(i)).join("")}</div><footer><div class="statusTag"><i class="beacon"></i>${local ? "Local Sandbox" : "Online · " + d.directory.length + " Founders"}</div></footer></aside>
  <main><header class="topBar">
-  <div class="playerChip" data-act="nav:9">
+  <div class="playerChip" data-act="nav:7">
     <div class="avatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
     <div><strong>${esc(p.name)}</strong><small><i class="beacon"></i>${local ? "Online · Karachi" : d.directory.length + " Founders"}</small></div>
   </div>
-  <div class="walletBar">
-    <div class="balChip"><span class="coinTag bc">BC</span><b class="num">${money(p.BC)}</b>${button(icon("Plus"), "wallet:deposit", "plusBtn")}</div>
-    <div class="balChip"><span class="coinTag wc">WC</span><b class="num">${money(p.WC)}</b>${button(icon("Plus"), "wallet:exchange", "plusBtn")}</div>
-    <div class="balChip"><span class="coinTag be">BE</span><b class="num">${money(p.BE)}</b></div>
-  </div>
   <div class="headButtons">
+    ${button(icon("Wallet") + "<span>Empire Pay</span>", "app:0", "ghostBtn headerPayBtn")}
     ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
-    ${button(icon("Bell") + (d.logs.length ? "" : ""), "alerts", "iconBtn")}
+    ${button(icon("Bell"), "alerts", "iconBtn")}
     ${button(icon("Power"), "logout", "iconBtn")}
   </div>
  </header>
- ${localStorage.retry ? button("Unresolved request · Review", "nav:9") : ""}
- ${[home, empirePay, businessesView, propertiesView, market, garage, mobile, records, leaderboard, profile, help][section]()}</main>
- <nav>${[0, 1, 2, 6].map(n).join("")}${button(icon("Menu") + "<span>More</span>", "more")}</nav>`;
+ ${localStorage.retry ? button("Unresolved request · Review", "nav:7") : ""}
+ ${[home, businessesView, propertiesView, market, garage, mobile, records, profileAndSupport][section]()}</main>
+ <nav>${[0, 1, 2, 5].map(n).join("")}${button(icon("Menu") + "<span>More</span>", "more")}</nav>`;
   paint();
   updateClock();
   if ($("#thread")) $("#thread").scrollTop = $("#thread").scrollHeight;
@@ -416,22 +408,22 @@ function home() {
   const primaryAction = !ownBiz.length
     ? "detail:B0"
     : !ownProp.length
-      ? "nav:3"
+      ? "nav:2"
       : next
         ? "detail:" + next.id
-        : "nav:2";
+        : "nav:1";
   const wcEquiv = Math.round(d.worth / 4);
   const quickItems = [
-    ["Business Market", "Store", "nav:2"],
-    ["Currency Exchange", "ArrowLeftRight", "wallet:exchange"],
-    ["Property Market", "Building2", "nav:3"],
-    ["Personal Bank", "Landmark", "wallet:deposit"],
-    ["Stock Market", "ChartNoAxesCombined", "nav:4"],
+    ["Business Market", "Store", "nav:1"],
+    ["Empire Pay", "Wallet", "app:0"],
+    ["Property Market", "Building2", "nav:2"],
+    ["Stock Market", "ChartNoAxesCombined", "nav:3"],
     ["Crypto Market", "Coins", "marketTab:1"],
-    ["Dealership", "Car", "nav:5"],
-    ["Phone & SIM", "Smartphone", "nav:6"],
-    ["Purchase History", "Receipt", "recordsTab:2"],
-    ["Documents", "Files", "recordsTab:1"],
+    ["Dealership", "Car", "nav:4"],
+    ["Messages", "MessageCircle", "app:4"],
+    ["Leaderboard", "Trophy", "app:6"],
+    ["SIM & Calls", "CardSim", "app:1"],
+    ["My Records", "Files", "nav:6"],
   ];
   const bizList = ownBiz
     .slice(0, 4)
@@ -441,7 +433,7 @@ function home() {
     })
     .join("");
   const recentLogs = d.logs.slice(0, 4);
-  const marketPreview = d.q
+  const marketPreview = (d.q || [])
     .slice(0, 3)
     .map(
       (a) =>
@@ -461,23 +453,23 @@ function home() {
       <div class="netWorthCard">
         <small>${icon("TrendingUp")} NET WORTH</small>
         <strong class="num">${d.worth.toLocaleString()} <em>BC</em></strong>
-        <p class="num">≈ ${wcEquiv.toLocaleString()} WC · Bank ${money(p.bank)} BC</p>
+        <p class="num">≈ ${wcEquiv.toLocaleString()} WC · ${totalAssets} assets</p>
       </div>
     </div>
   </div>
   ${showDistrict ? `<section class="districtWrap"><div class="sectionHead"><h3>Karachi District · Interactive Map</h3>${button("Close map", "toggleDistrict", "linkBtn")}</div>${districtMapBlock()}</section>` : ""}
   <div class="kpiGrid">
-    <button class="kpiCard" data-act="nav:1">
+    <button class="kpiCard" data-act="app:0">
       <div class="kpiIcon amber">${icon("Wallet")}</div>
-      <div class="kpiBody"><small>Wallet Balance</small><strong class="num">${money(p.BC)} BC</strong><span>${money(p.WC)} WC · ${money(p.BE)} BE</span></div>
+      <div class="kpiBody"><small>Empire Pay</small><strong>Open Wallet</strong><span>BC · WC · BE · Bank Vault</span></div>
       ${icon("ChevronRight")}
     </button>
-    <button class="kpiCard" data-act="nav:2">
+    <button class="kpiCard" data-act="nav:1">
       <div class="kpiIcon coral">${icon("Store")}</div>
       <div class="kpiBody"><small>Your Businesses</small><strong class="num">${ownBiz.length} / ${businesses.length}</strong><span>${active.length} operating</span></div>
       ${icon("ChevronRight")}
     </button>
-    <button class="kpiCard" data-act="nav:3">
+    <button class="kpiCard" data-act="nav:2">
       <div class="kpiIcon goldTint">${icon("Building2")}</div>
       <div class="kpiBody"><small>Total Assets</small><strong class="num">${totalAssets}</strong><span>${ownProp.length} properties · ${ownVeh.length} vehicles</span></div>
       ${icon("ChevronRight")}
@@ -490,7 +482,7 @@ function home() {
   </div>
   <div class="dashGrid3">
     <article class="glassPanel">
-      <div class="panelHead"><h3>${icon("TrendingUp")} Quick Access</h3>${button("Markets", "nav:4", "linkBtn")}</div>
+      <div class="panelHead"><h3>${icon("TrendingUp")} Quick Access</h3>${button("Markets", "nav:3", "linkBtn")}</div>
       <div class="quickGrid">${quickItems.map(([label, ic, act]) => button(`<span class="qIcon">${icon(ic)}</span><span>${label}</span>`, act, "quickTile")).join("")}</div>
     </article>
     <article class="glassPanel">
@@ -498,7 +490,7 @@ function home() {
       ${ownBiz.length ? `<div class="miniList">${bizList}</div>` : `<div class="emptyHero">${icon("Briefcase")}<p>You don't own any business yet!</p>${button("Buy Your First Business", "detail:B0", "gold")}</div>`}
     </article>
     <article class="glassPanel">
-      <div class="panelHead"><h3>${icon("Bell")} Notifications</h3>${button("View All", "nav:7", "linkBtn")}</div>
+      <div class="panelHead"><h3>${icon("Bell")} Notifications</h3>${button("View All", "nav:6", "linkBtn")}</div>
       <div class="miniList">${recentLogs.length ? recentLogs.map((l) => `<button class="miniRow" data-act="receipt:${l.id}"><div><strong>${esc(l.label)}</strong><small>${date(l.t)}</small></div><span class="num ${l.delta >= 0 ? "pos" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</span></button>`).join("") : blank("No transactions yet.")}</div>
     </article>
   </div>
@@ -512,7 +504,7 @@ function home() {
       </div>
     </article>
     <article class="glassPanel">
-      <div class="panelHead"><h3>${icon("ChartNoAxesCombined")} Market Overview</h3>${button("View Details", "nav:4", "linkBtn")}</div>
+      <div class="panelHead"><h3>${icon("ChartNoAxesCombined")} Market Overview</h3>${button("View Details", "nav:3", "linkBtn")}</div>
       <div class="mktStrip">${marketPreview}</div>
     </article>
   </div>`;
@@ -530,8 +522,8 @@ function reportSheet() {
         )
         .join(""),
   )}
- ${box("Quick access", button(icon("Landmark") + " Trade assets", "nav:4") + button(icon("Wallet") + " Open Empire Pay", "nav:1") + button(icon("Files") + " View records", "nav:7"))}</div>
- ${box("Recent activity", history(d.logs.slice(0, 4)))}${button("What’s new " + icon("ChevronRight"), "nav:10")}`;
+ ${box("Quick access", button(icon("Landmark") + " Trade assets", "nav:3") + button(icon("Wallet") + " Open Empire Pay", "app:0") + button(icon("Files") + " View records", "nav:6"))}</div>
+ ${box("Recent activity", history(d.logs.slice(0, 4)))}${button("What’s new " + icon("ChevronRight"), "nav:7")}`;
 }
 const tabs = (labels) =>
   '<div class="tabs">' +
@@ -800,13 +792,20 @@ function leaderboard() {
         .join(""),
   );
 }
-function profile() {
+function profileAndSupport() {
   let retry = JSON.parse(localStorage.retry || "null");
   return (
     `<div class="split">` +
     box(
       esc(p.name),
-      row("Account", local ? "Local guest" : esc(user.email || "Guest")) +
+      row(
+        "Account",
+        local
+          ? d.account?.email
+            ? esc(d.account.email) + " (Google)"
+            : "Guest"
+          : esc(user?.email || "Guest"),
+      ) +
         row("UID", p.uid) +
         row("Net worth", d.worth.toLocaleString() + " BC equivalent") +
         row("Assets", Object.keys(p.own).length) +
@@ -821,46 +820,36 @@ function profile() {
             .join(" · ") || "Buy your first asset",
         ) +
         form("name", input("text", "New display name"), "Rename") +
-        (!local && user.isAnonymous ? button("Link Google", "link") : "") +
         button("Sign out", "logout") +
         (retry?.uid === p.uid ? button("Retry " + retry.x.op, "retry") : ""),
     ) +
-    preferences() +
-    `</div>`
+    box(
+      "Contact Support & Guide",
+      `<p>Grow across ${businesses.length} businesses, ${houses.length} properties, ${vehicles.length} vehicles, and ${d.q.length} market listings. Shifts settle every 10 minutes. Manage all currencies, messages, calls, and leaderboard inside Mobile.</p>` +
+        form(
+          "support",
+          '<select name="subject"><option>Bug report</option><option>Account assistance</option><option>Support request</option></select>' +
+            input("text", "Describe the issue"),
+          "File ticket",
+        ),
+    ) +
+    `</div>` +
+    box(
+      "Issue History",
+      Object.values(p.tickets)
+        .map((v) => row(esc(v.subject), esc(v.text)))
+        .join("") || blank("No tickets"),
+    )
   );
 }
 function preferences() {
   return box(
-    "Settings",
+    "Phone & App Settings",
     ["sound", "notifications", "motion", "compact"]
       .map((k) =>
         button(k + " · " + (settings[k] !== false ? "On" : "Off"), "pref:" + k),
       )
       .join("") + "<p>Language · English only. Music unavailable.</p>",
-  );
-}
-function help() {
-  return (
-    box(
-      "What’s new · Founders edition",
-      `<p>Grow across ${businesses.length} businesses, ${houses.length} properties, ${vehicles.length} vehicles, and ${d.q.length} market listings. A shift closes every 10 minutes. Earn one BE per 25% of purchase cost in cumulative business profit, up to 28 per business.</p><p>Empire Pay provides instant Bank Vault deposits, withdrawals, BC→WC currency exchange, and player-to-player transfers.</p>`,
-    ) +
-    box(
-      "Contact support",
-      form(
-        "support",
-        '<select name="subject"><option>Bug report</option><option>Account assistance</option><option>Support request</option></select>' +
-          input("text", "Describe the issue"),
-        "File ticket",
-      ) +
-        "<p>Saved for administrator review. Local tickets stay on this server.</p>",
-    ) +
-    box(
-      "Issue history",
-      Object.values(p.tickets)
-        .map((v) => row(esc(v.subject), esc(v.text)))
-        .join("") || blank("No tickets"),
-    )
   );
 }
 const others = () => d.directory.filter((u) => u.uid !== p.uid);
@@ -876,7 +865,7 @@ function pay() {
     ["SIM Packages", "CardSim", "app:2", "jcAmber"],
     ["Empire Card", "CreditCard", "empireCard", "jcSlate"],
     ["Receive QR", "QrCode", "receiveQR", "jcSlate"],
-    ["Statements", "Receipt", "nav:7", "jcSlate"],
+    ["Statements", "Receipt", "nav:6", "jcSlate"],
   ];
   return `<div class="jazzShell">
     <div class="jazzWallet">
@@ -887,20 +876,30 @@ function pay() {
         </div>
         ${button(icon(hideBalance ? "EyeOff" : "Eye") + (hideBalance ? "Show" : "Hide"), "toggleMask", "maskBtn")}
       </div>
-      <div class="jazzPrimary">
-        <small>AVAILABLE BLACK CASH (BC)</small>
-        <strong class="num">${mask(money(p.BC) + " BC")}</strong>
-      </div>
-      <div class="jazzBalances">
-        <div><small>White Cash (WC)</small><b class="num">${mask(money(p.WC) + " WC")}</b></div>
-        <div><small>BE Currency</small><b class="num">${mask(money(p.BE) + " BE")}</b></div>
-        <div><small>Bank Vault</small><b class="num">${mask(money(p.bank) + " BC")}</b></div>
+      <div class="jazzCurrencyGrid">
+        <div class="curTile primary"><small>Black Cash (BC)</small><strong class="num">${mask(money(p.BC) + " BC")}</strong></div>
+        <div class="curTile"><small>White Cash (WC)</small><strong class="num">${mask(money(p.WC) + " WC")}</strong></div>
+        <div class="curTile"><small>BE Currency</small><strong class="num">${mask(money(p.BE) + " BE")}</strong></div>
+        <div class="curTile"><small>Bank Deposited (BC)</small><strong class="num">${mask(money(p.bank) + " BC")}</strong></div>
       </div>
     </div>
     <div class="jazzGrid">
       ${actions.map(([label, ic, act, tone]) => button(`<span class="jazzIcon ${tone}">${icon(ic)}</span><span>${label}</span>`, act, "jazzTile")).join("")}
     </div>
   </div>
+  <article class="bankPanel">
+    <div class="bankInfo">
+      <small>${icon("Landmark")} PERSONAL BANK VAULT</small>
+      <div class="bankStats">
+        <div><span>Deposited Balance</span><strong class="num">${mask(money(p.bank) + " BC")}</strong></div>
+        <div><span>Available Wallet BC</span><strong class="num">${mask(money(p.BC) + " BC")}</strong></div>
+      </div>
+    </div>
+    <div class="bankActions">
+      ${button("Deposit to Bank", "wallet:deposit", "gold")}
+      ${button("Withdraw", "wallet:withdraw", "ghostBtn")}
+    </div>
+  </article>
   ${box("Recent Transactions", ledger())}`;
 }
 function wallet(op) {
@@ -908,29 +907,35 @@ function wallet(op) {
   if (transfer && !others().length)
     return dialog("Transfer", blank("No other players yet."));
   dialog(
-    op,
-    form(
-      op,
-      (transfer
-        ? '<select name="to">' +
-          others()
-            .map(
-              (u) =>
-                `<option value="${u.uid}">${esc(u.name)} · ${u.uid.slice(-6)}</option>`,
-            )
-            .join("") +
-          '</select><select name="c"><option>BC</option><option>WC</option></select><p>Operating income limit · ' +
-          money(p.earned) +
-          " BC equivalent.</p>"
-        : op === "exchange"
-          ? "<p>100 BC → 24.50 WC after 2% tax. Daily cap 500,000 BC. Multiples of 100 only.</p>"
-          : "Personal Bank Vault · BC only") + input("qty", "Amount", "number"),
-      "Review",
-    ),
+    op === "deposit"
+      ? "Bank Deposit"
+      : op === "withdraw"
+        ? "Bank Withdraw"
+        : op,
+    row("Deposited in Bank", money(p.bank) + " BC") +
+      row("Wallet BC", money(p.BC) + " BC") +
+      form(
+        op,
+        (transfer
+          ? '<select name="to">' +
+            others()
+              .map(
+                (u) =>
+                  `<option value="${u.uid}">${esc(u.name)} · ${u.uid.slice(-6)}</option>`,
+              )
+              .join("") +
+            '</select><select name="c"><option>BC</option><option>WC</option></select><p>Operating income limit · ' +
+            money(p.earned) +
+            " BC equivalent.</p>"
+          : op === "exchange"
+            ? "<p>100 BC → 24.50 WC after 2% tax. Daily cap 500,000 BC. Multiples of 100 only.</p>"
+            : op === "deposit"
+              ? "<p>Move Black Cash (BC) from your wallet into your Personal Bank Vault.</p>"
+              : "<p>Withdraw deposited Black Cash (BC) back to your wallet.</p>") +
+          input("qty", "Amount (BC)", "number"),
+        "Review",
+      ),
   );
-}
-function empirePay() {
-  return pay();
 }
 function contacts() {
   return (
@@ -1023,14 +1028,22 @@ function mobile() {
                 .join("")
             : blank("No call history yet.")),
       ),
+    leaderboard,
     preferences,
   ][activeApp]();
 
+  const mask = (v) => (hideBalance ? "••••" : v);
   return `<div class="mobileSplit">
     <section class="mobileDock">
       <div class="dockHeader">
         <small>DOWNFALL MOBILE</small>
         <h3>${esc(p.name)}</h3>
+        <div class="dockBalances">
+          <div><span>BC</span><b class="num">${mask(money(p.BC))}</b></div>
+          <div><span>WC</span><b class="num">${mask(money(p.WC))}</b></div>
+          <div><span>BE</span><b class="num">${mask(money(p.BE))}</b></div>
+          <div><span>Bank</span><b class="num">${mask(money(p.bank))}</b></div>
+        </div>
         ${simStatus}
       </div>
       <div class="dockGrid">
@@ -1064,7 +1077,7 @@ function applyPrefs() {
 function go(i) {
   section = i;
   tab = 0;
-  if (i === 6 && app < 0) app = 0;
+  if (i === 5 && app < 0) app = 0;
   filter = chat = "";
   page = offset = 0;
   modal.close();
@@ -1125,7 +1138,20 @@ async function act(action) {
   }
   if (op === "resume") return sync();
   if (op === "guest" || op === "google") {
-    if (local) return sync({ op: "login" });
+    if (local) {
+      if (op === "google")
+        return dialog(
+          "Sign in with Google",
+          "<p>Enter your Google account details to create or restore your Google-backed empire. Guest accounts remain separate.</p>" +
+            form(
+              "googleLogin",
+              input("email", "Google email", "email") +
+                input("name", "Display name"),
+              "Continue with Google",
+            ),
+        );
+      return sync({ op: "login" });
+    }
     if (user) return sync();
     if (!auth) return location.reload();
     const note = $("#authNote");
@@ -1146,16 +1172,11 @@ async function act(action) {
     }
     return;
   }
-  if (op === "link") {
-    await auth.link();
-    user = { ...user, isAnonymous: false, email: "Google linked" };
-    return render();
-  }
   if (op === "logout") {
     if (localStorage.retry) return toast("Resolve the pending request first");
     return dialog(
       "Sign out",
-      "<p>Sign out? Unlinked guest progress may become inaccessible.</p>" +
+      "<p>Sign out of this session? Guest accounts remain separate from Google accounts.</p>" +
         button("Sign out", "confirmLogout", "gold") +
         button("Cancel", "close"),
     );
@@ -1169,7 +1190,7 @@ async function act(action) {
   if (op === "more")
     return dialog(
       "More Sections",
-      [3, 4, 5, 7, 8, 9, 10]
+      [3, 4, 6, 7]
         .map((j) => button(icon(ni[j]) + nav[j], "nav:" + j))
         .join(""),
     );
@@ -1181,22 +1202,22 @@ async function act(action) {
     );
   if (op === "nav") go(i);
   if (op === "bizTab") {
-    go(2);
+    go(1);
     tab = i;
   }
   if (op === "marketTab") {
-    go(4);
+    go(3);
     tab = i;
   }
   if (op === "recordsTab") {
-    go(7);
+    go(6);
     tab = i;
   }
   if (op === "jump") {
-    go(i === 2 ? 5 : i === 1 ? 3 : 2);
+    go(i === 2 ? 4 : i === 1 ? 2 : 1);
   }
   if (op === "app") {
-    go(6);
+    go(5);
     app = i;
   }
   if (op === "tab") {
@@ -1274,7 +1295,7 @@ async function act(action) {
     return sync();
   }
   if (op === "chat") {
-    go(6);
+    go(5);
     app = 4;
     chat = id;
     return sync({ op: "read", to: id });
@@ -1315,9 +1336,16 @@ document.onsubmit = async (e) => {
     x.qty = Number(x.qty);
     if (x.quote) x.quote = Number(x.quote);
     pending = x;
+    const nextBank =
+      x.op === "deposit"
+        ? money(p.bank + x.qty * 100) + " BC"
+        : x.op === "withdraw"
+          ? money(Math.max(0, p.bank - x.qty * 100)) + " BC"
+          : "";
     return dialog(
       "Confirm " + x.op,
       row(x.side || x.c || "BC", x.qty + " " + (x.ref || "")) +
+        (nextBank ? row("New Bank Balance", nextBank) : "") +
         (x.to ? row(playerName(x.to), x.to) : "") +
         (x.quote
           ? row("Fee", money(Math.ceil(x.qty * x.quote * 0.0125)))
@@ -1402,7 +1430,7 @@ async function poll() {
     await sync({ op: "view" }, true);
   setTimeout(
     poll,
-    d?.calls.some((c) => !c.end) ? 1500 : section === 6 ? 2500 : 10000,
+    d?.calls.some((c) => !c.end) ? 1500 : section === 5 ? 2500 : 10000,
   );
 }
 poll();

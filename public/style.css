@@ -332,58 +332,11 @@ main {
   font-size: 0.9rem;
   flex: none;
 }
-.walletBar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.balChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px 5px 10px;
-  border-radius: 11px;
-  background: rgba(9, 19, 38, 0.85);
-  border: 1px solid var(--line);
-  white-space: nowrap;
-}
-.coinTag {
-  font-size: 0.7rem;
-  font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 6px;
-  letter-spacing: 0.04em;
-}
-.coinTag.bc {
-  background: #f5c35e;
-  color: #241604;
-}
-.coinTag.wc {
-  background: #48c990;
-  color: #042417;
-}
-.coinTag.be {
-  background: #a478ff;
-  color: #16092f;
-}
-.balChip b {
-  font-size: 0.92rem;
-  color: #f4f8ff;
-}
-.plusBtn {
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
-  padding: 0;
+.headerPayBtn {
   margin: 0;
-  border-radius: 7px;
-  background: rgba(39, 68, 114, 0.9);
-  border: 1px solid var(--line-bright);
-}
-.plusBtn svg {
-  width: 14px;
-  height: 14px;
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
 }
 .headButtons {
   display: flex;
@@ -808,28 +761,35 @@ article {
   font-size: 0.8rem;
   margin: 0;
 }
-.jazzPrimary small {
-  color: #f4bec6;
-  margin-bottom: 3px;
-}
-.jazzPrimary strong {
-  font-size: clamp(1.7rem, 2.8vw, 2.3rem);
-  font-family: var(--title);
-  color: #fff;
-}
-.jazzBalances {
+.jazzCurrencyGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.18);
 }
-.jazzBalances small {
-  color: #f3c4cb;
-  font-size: 0.65rem;
+.curTile {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 215, 130, 0.24);
+  border-radius: 12px;
+  padding: 10px 12px;
 }
-.jazzBalances b {
-  font-size: 0.96rem;
+.curTile.primary {
+  background: rgba(255, 215, 130, 0.12);
+  border-color: rgba(255, 215, 130, 0.5);
+}
+.curTile small {
+  color: #f4c2c9;
+  font-size: 0.65rem;
+  margin-bottom: 2px;
+}
+.curTile strong {
+  display: block;
+  font-family: var(--title);
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  color: #fff;
+}
+.curTile.primary strong {
   color: #ffe39c;
 }
 .jazzGrid {
@@ -884,6 +844,56 @@ article {
   background: rgba(145, 178, 225, 0.18);
   color: #cfe1ff;
 }
+.bankPanel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: linear-gradient(135deg, rgba(16, 36, 68, 0.94), rgba(10, 22, 46, 0.96));
+  border: 1px solid rgba(245, 195, 94, 0.38);
+  border-radius: 18px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+.bankInfo {
+  flex: 1;
+  min-width: 0;
+}
+.bankInfo small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold);
+  margin-bottom: 10px;
+}
+.bankStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+.bankStats span {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.bankStats strong {
+  display: block;
+  font-family: var(--title);
+  font-size: 1.55rem;
+  color: #fff;
+  line-height: 1.15;
+}
+.bankStats > div:first-child strong {
+  color: #6df0b2;
+}
+.bankActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bankActions button {
+  margin: 0;
+}
 
 /* 2-Section Compact Mobile Layout */
 .mobileSplit {
@@ -905,6 +915,41 @@ article {
 }
 .dockHeader h3 {
   margin: 4px 0 8px;
+}
+.dockBalances {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.dockBalances > div {
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(9, 19, 38, 0.86);
+  border: 1px solid rgba(105, 152, 224, 0.2);
+}
+.dockBalances span {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dockBalances b {
+  display: block;
+  font-family: var(--title);
+  font-size: 0.96rem;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dockBalances > div:first-child b {
+  color: var(--gold);
+}
+.dockBalances > div:last-child b {
+  color: #6df0b2;
 }
 .simPill {
   padding: 8px 10px;
@@ -1394,19 +1439,11 @@ nav {
     padding: 12px 12px calc(80px + env(safe-area-inset-bottom));
   }
   .topBar {
-    flex-wrap: wrap;
     padding: 10px 12px;
-    gap: 10px;
+    gap: 8px;
   }
-  .walletBar {
-    order: 3;
-    width: 100%;
-    justify-content: space-between;
-  }
-  .balChip {
-    flex: 1;
-    justify-content: space-between;
-    padding: 4px 6px;
+  .headerPayBtn span {
+    display: none;
   }
   .quickGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1419,6 +1456,13 @@ nav {
   }
   .mktStrip {
     grid-template-columns: 1fr;
+  }
+  .bankPanel {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .bankActions button {
+    flex: 1;
   }
   nav {
     position: fixed;

@@ -50,26 +50,59 @@ function handleStandalone(req, res, body) {
     (typeof headerSid === "string" && /^[\da-f-]+$/.test(headerSid)
       ? headerSid
       : null) || cookieSid;
+  let sess = sid ? db.sessions[sid] : null;
+  let uid = typeof sess === "string" ? sess : sess?.uid;
   const x = typeof body === "string" ? JSON.parse(body || "{}") : body || {};
   const cookieFlags = "; HttpOnly; SameSite=Lax; Secure; Path=/";
   if (x.op === "logout") {
     if (sid) delete db.sessions[sid];
     res.setHeader("Set-Cookie", "session=; Max-Age=0" + cookieFlags);
     res.setHeader("X-Session-Id", "");
-  } else if (!sid || !db.sessions[sid]) {
+  } else if (x.op === "googleLogin") {
+    const email = String(x.email || "")
+      .trim()
+      .toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      return res.status(400).json({ error: "Valid Google email required" });
+    uid = "g_" + createHash("sha256").update(email).digest("hex").slice(0, 20);
+    sid = randomUUID();
+    db.sessions[sid] = { uid, email, isGuest: false };
+    sess = db.sessions[sid];
+    res.setHeader(
+      "Set-Cookie",
+      "session=" + sid + cookieFlags + "; Max-Age=31536000",
+    );
+    res.setHeader("X-Session-Id", sid);
+  } else if (!uid) {
     if (x.op !== "login") return res.status(200).json({ login: true });
     sid = randomUUID();
-    db.sessions[sid] = randomUUID();
+    uid = randomUUID();
+    db.sessions[sid] = { uid, email: "", isGuest: true };
+    sess = db.sessions[sid];
     res.setHeader(
       "Set-Cookie",
       "session=" + sid + cookieFlags + "; Max-Age=31536000",
     );
     res.setHeader("X-Session-Id", sid);
   }
+  const isLogin = x.op === "login" || x.op === "googleLogin";
   const out =
     x.op === "logout"
       ? {}
-      : execute(db, db.sessions[sid], x.op === "login" ? { op: "view" } : x);
+      : execute(db, uid, isLogin ? { op: "view" } : x);
+  if (x.op === "googleLogin" && x.name && db.users?.[uid]) {
+    const cleanName = String(x.name).trim().slice(0, 24);
+    if (cleanName && db.users[uid].name.startsWith("Founder ")) {
+      db.users[uid].name = cleanName;
+      out.me.name = cleanName;
+    }
+  }
+  if (out.me) {
+    out.account = {
+      isGuest: typeof sess === "string" ? true : !!sess?.isGuest,
+      email: typeof sess === "object" ? sess?.email || "" : "",
+    };
+  }
   try {
     writeFileSync(tmpSave + ".tmp", JSON.stringify(db));
     renameSync(tmpSave + ".tmp", tmpSave);
