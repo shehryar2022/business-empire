@@ -1807,3 +1807,35 @@ nav {
   color: var(--muted);
 }
 
+/* Empire Tax Mobile Section */
+.dockGrid button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.taxSummaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.taxSummaryGrid > article {
+  margin-bottom: 0;
+}
+.taxAssetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.taxAssetRow small {
+  display: block;
+  color: var(--muted);
+  margin-top: 2px;
+}
+@media (max-width: 960px) {
+  .taxSummaryGrid {
+    grid-template-columns: 1fr;
+  }
+}
+

@@ -1,6 +1,6 @@
-export const APP_VERSION = "3.2.0";
+export const APP_VERSION = "3.3.0";
 export const UPDATE_NOTES =
-  "Rebalanced 3 SIM tiers (500 BC / 5,000 WC / 10,000 WC), custom 9-digit SIM numbers with WC, Executive SIM daily free call package, and unified 9-digit UIDs.";
+  "Earn WC directly from both Property Rent and Business Profit, plus the new Empire Tax app in Mobile for Business Tax, Property Tax, and House Maintenance.";
 
 export function getMinVersion() {
   return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
@@ -72,6 +72,8 @@ export function errorCodeFor(message = "", fallback = "ERR_REQUEST_FAILED") {
   if (m.includes("update")) return "ERR_UPDATE_REQUIRED";
   if (m.includes("rent")) return "ERR_RENT_NOT_READY";
   if (m.includes("occupied") || m.includes("tenant")) return "ERR_PROPERTY_OCCUPIED";
+  if (m.includes("tax") || m.includes("maintenance") || m.includes("due right now"))
+    return "ERR_TAX_PAYMENT";
   if (m.includes("sim number") || m.includes("9-digit") || m.includes("already taken"))
     return "ERR_SIM_NUMBER";
   if (m.includes("free package") || m.includes("executive sim") || m.includes("already claimed"))

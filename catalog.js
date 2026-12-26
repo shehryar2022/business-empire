@@ -222,12 +222,32 @@ export const houses = [
     price,
     rent: rent / 5,
     cost: cost / 5,
+    share: Math.min(20, 10 + Math.floor(i / 2)),
     desc,
     kind: "Property",
     id,
     image: existingArt.has(id) ? id : "",
   };
 });
+
+export function taxRate(a) {
+  if (!a) return { business: 0, property: 0, maintenance: 0 };
+  if (a.kind === "Business") {
+    return {
+      business: Math.max(10, Math.round(a.price * 0.012)),
+      property: 0,
+      maintenance: 0,
+    };
+  }
+  if (a.kind === "Property") {
+    return {
+      business: 0,
+      property: Math.max(10, Math.round(a.price * 0.01)),
+      maintenance: Math.max(10, Math.round(a.price * 0.012)),
+    };
+  }
+  return { business: 0, property: 0, maintenance: 0 };
+}
 
 export const vehicles = [
   ["Suzuki Mehran VX", 4500, "796 cc", "Discontinued", "Budget Cars"],
@@ -297,7 +317,7 @@ export const sims = [
     kind: "SIM",
     price: 500,
     c: "BC",
-    desc: "Random 9-digit SIM number · Customize number anytime for 500 WC",
+    desc: "Random 9-digit SIM number assigned automatically",
   },
   {
     name: "Premium SIM",
@@ -305,7 +325,7 @@ export const sims = [
     kind: "SIM",
     price: 5000,
     c: "WC",
-    desc: "Priority SIM tier · Higher call packages & custom 9-digit number support",
+    desc: "Priority SIM tier · Custom 9-digit number option (500 WC) & larger packs",
   },
   {
     name: "Executive SIM",
@@ -313,7 +333,7 @@ export const sims = [
     kind: "SIM",
     price: 10000,
     c: "WC",
-    desc: "Executive tier · Includes Daily Free Package (15 min · 2h window)",
+    desc: "Executive tier · Custom number (500 WC) & Daily Free Pack (15m / 2h)",
   },
 ];
 

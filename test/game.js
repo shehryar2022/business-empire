@@ -201,6 +201,7 @@ test("9-digit UID, 9-digit SIM number, and lookup routing", () => {
 test("SIM tier pricing, custom 9-digit SIM number via WC, and Executive daily free pack", () => {
   let { act, p, advance } = fixture();
   assert.throws(() => act("customSim", { simNumber: "311223344" }));
+  assert.throws(() => act("buy", { ref: "S0", simNumber: "355443322" }, C));
   let a = act("buy", { ref: "S0" }).me;
   assert.equal(a.BC, 1000000 - 50000);
   assert.match(a.sim.id, /^\d{9}$/);
@@ -209,35 +210,37 @@ test("SIM tier pricing, custom 9-digit SIM number via WC, and Executive daily fr
 
   const wcStart = 2000000; // 20,000 WC
   p().WC = wcStart;
+  assert.throws(() => act("customSim", { simNumber: "399887766" })); // Basic SIM cannot customize number
+
+  // Upgrade S0 -> S1 (5,000 WC) and set custom 9-digit number for 500 WC
+  const prevId = a.sim.id;
+  a = act("buy", { ref: "S1" }).me;
+  assert.equal(a.sim.type, "S1");
+  assert.equal(a.sim.id, prevId);
+  assert.equal(a.WC, wcStart - 500000);
 
   assert.throws(() => act("customSim", { simNumber: "12345" }));
   assert.throws(() => act("customSim", { simNumber: "311223344" }, B)); // B has no SIM
   act("buy", { ref: "S0" }, B);
+  assert.throws(() => act("customSim", { simNumber: "399887766" }, B)); // B has Basic SIM only
   a = act("customSim", { simNumber: "399887766" }).me;
   assert.equal(a.sim.id, "399887766");
-  assert.equal(a.WC, wcStart - 50000);
-  assert.throws(() => act("customSim", { simNumber: "399887766" }, B)); // duplicate rejected
+  assert.equal(a.WC, wcStart - 500000 - 50000);
 
-  // Choosing custom 9-digit number at initial Basic SIM purchase via WC
-  act("exchange", { qty: 3000 }, C); // 3,000 BC -> 735 WC
-  const cSim = act("buy", { ref: "S0", simNumber: "355443322" }, C).me.sim;
-  assert.equal(cSim.id, "355443322");
+  // Duplicate custom number rejected on S1 purchase too
+  assert.throws(() => act("buy", { ref: "S1", simNumber: "399887766" }, C));
 
   // Routing by new custom 9-digit SIM number
   act("message", { to: "399887766", text: "Custom SIM works" }, B);
   assert.equal(act().unread, 1);
 
-  // Upgrade S0 -> S1 (5,000 WC) -> S2 (10,000 WC)
-  a = act("buy", { ref: "S1" }).me;
-  assert.equal(a.sim.type, "S1");
-  assert.equal(a.sim.id, "399887766");
-  assert.equal(a.WC, wcStart - 50000 - 500000);
   assert.throws(() => act("buy", { ref: "S0" })); // downgrade blocked
   assert.throws(() => act("claimFreePack")); // S1 cannot claim Executive free pack
 
+  // Upgrade S1 -> S2 (10,000 WC)
   a = act("buy", { ref: "S2" }).me;
   assert.equal(a.sim.type, "S2");
-  assert.equal(a.WC, wcStart - 50000 - 500000 - 1000000);
+  assert.equal(a.WC, wcStart - 500000 - 50000 - 1000000);
 
   // Claim Executive daily free pack: 15 minutes valid 2 hours
   const res = act("claimFreePack");
@@ -249,6 +252,40 @@ test("SIM tier pricing, custom 9-digit SIM number via WC, and Executive daily fr
   advance(1440); // next UTC day after expiry
   const nextDay = act("claimFreePack");
   assert.equal(nextDay.me.sim.ms, 15 * m);
+});
+test("rent and profit WC yield, business/property taxes, and house maintenance", () => {
+  let { act, buy, advance } = fixture();
+  assert.throws(() => act("payTax", { ref: "all" }));
+  buy("B0");
+  buy("P0");
+  act("lease", { ref: "P0" });
+  advance(5);
+  const wcBefore = act().me.WC;
+  const collected = act("collectRent", { ref: "P0" });
+  assert.ok(collected.me.WC > wcBefore, "collectRent awards WC currency");
+
+  // Advance shifts so business & property profit earn WC and taxes/maintenance accrue
+  advance(120);
+  const mid = act();
+  assert.ok(mid.me.tax.business > 0);
+  assert.ok(mid.me.tax.property > 0);
+  assert.ok(mid.me.tax.maintenance > 0);
+  assert.ok(mid.me.own.P0.condition < 100);
+  assert.ok(mid.me.WC > collected.me.WC);
+
+  // Pay house maintenance individually and confirm condition returns to 100%
+  const bcBeforeMaint = mid.me.BC;
+  const afterMaint = act("payTax", { ref: "maintenance" });
+  assert.equal(afterMaint.me.tax.maintenance, 0);
+  assert.equal(afterMaint.me.own.P0.condition, 100);
+  assert.equal(afterMaint.me.BC, bcBeforeMaint - mid.me.tax.maintenance);
+  assert.throws(() => act("payTax", { ref: "maintenance" }));
+
+  // Pay remaining business & property taxes together
+  const afterAll = act("payTax", { ref: "all" });
+  assert.equal(afterAll.me.tax.business, 0);
+  assert.equal(afterAll.me.tax.property, 0);
+  assert.ok(afterAll.me.tax.paid > 0);
 });
 
 

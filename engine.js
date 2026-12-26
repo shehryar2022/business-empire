@@ -3,6 +3,7 @@ import {
   assets,
   markets,
   upgrade,
+  taxRate,
   CUSTOM_SIM_FEE_WC,
   FREE_EXEC_PACK,
 } from "./catalog.js";
@@ -111,6 +112,7 @@ function normalize(p, db) {
     "tickets",
   ])
     p[k] ??= {};
+  p.tax ??= { business: 0, property: 0, maintenance: 0, paid: 0, lastAssess: 0 };
   if (!/^\d{9}$/.test(String(p.publicId || ""))) {
     p.publicId =
       /^\d{9}$/.test(String(p.uid || "")) && !publicIdExists(db, p.uid, p.uid)
@@ -263,7 +265,16 @@ function settle(p, t) {
           arrears: o.arrears,
         },
       );
-      if (wc) journal(p, key + "w", t, "Operating share", "WC", wc, id);
+      if (wc)
+        journal(
+          p,
+          key + "w",
+          t,
+          a.driver ? "Business profit WC" : "Rent profit WC",
+          "WC",
+          wc,
+          id,
+        );
       o.profit = (o.profit || 0) + Math.round((gross - expense) * 100);
       p.earned += Math.max(0, bc);
       if (a.driver) {
@@ -288,6 +299,33 @@ function settle(p, t) {
     if (o.end && t >= o.end) {
       o.level++;
       delete o.end;
+    }
+  }
+  assessTax(p, t);
+}
+function assessTax(p, t) {
+  p.tax ??= { business: 0, property: 0, maintenance: 0, paid: 0, lastAssess: 0 };
+  if (!p.tax.lastAssess) {
+    p.tax.lastAssess = t;
+    return;
+  }
+  const shifts = Math.min(144, Math.floor((t - p.tax.lastAssess) / shift));
+  if (shifts <= 0) return;
+  p.tax.lastAssess = t;
+  for (const [id, o] of Object.entries(p.own)) {
+    const a = item(id);
+    if (!a) continue;
+    const rate = taxRate(a);
+    if (a.driver && !o.paused) {
+      p.tax.business = (p.tax.business || 0) + shifts * rate.business;
+    } else if (a.rent) {
+      p.tax.property = (p.tax.property || 0) + shifts * rate.property;
+      p.tax.maintenance = (p.tax.maintenance || 0) + shifts * rate.maintenance;
+      o.condition = Math.max(
+        50,
+        Math.round(((o.condition ?? 100) - Math.min(35, shifts * 0.25)) * 10) /
+          10,
+      );
     }
   }
 }
@@ -410,6 +448,10 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             const customNum =
               x.simNumber !== undefined ? String(x.simNumber).trim() : "";
             if (customNum) {
+              check(
+                ref !== "S0",
+                "Basic SIM only assigns a random 9-digit number",
+              );
               check(/^\d{9}$/.test(customNum), "Enter a valid 9-digit SIM number");
               check(
                 p.sim?.id !== customNum && !simExists(db, customNum, uid),
@@ -466,6 +508,10 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         }
         case "customSim": {
           check(p.sim, "Install a SIM first");
+          check(
+            p.sim.type !== "S0",
+            "Basic SIM uses a random number only. Upgrade to Premium or Executive SIM for a custom number.",
+          );
           const customNum = String(x.simNumber ?? x.ref ?? "").trim();
           check(/^\d{9}$/.test(customNum), "Enter a valid 9-digit SIM number");
           check(p.sim.id !== customNum, "You already own this SIM number");
@@ -550,6 +596,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
                   .filter(([, meta, own]) => meta?.rent && own?.tenant);
           check(targets.length > 0, "No occupied properties to collect rent from");
           let totalCollected = 0;
+          let totalWc = 0;
           for (const [propId, meta, own] of targets) {
             if (!own.tenant) continue;
             const netPerShift = Math.max(
@@ -562,6 +609,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               own.last = t;
               own.profit = (own.profit || 0) + accrued;
               totalCollected += accrued;
+              totalWc += Math.floor((accrued * (meta.share || 10)) / 100);
             }
           }
           check(
@@ -579,7 +627,67 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             totalCollected,
             targets.length === 1 ? targets[0][0] : "",
           );
+          if (totalWc >= 1) {
+            journal(
+              p,
+              id + "w",
+              t,
+              targets.length === 1
+                ? "Rent profit WC · " + targets[0][1].name
+                : `Rent profit WC (${targets.length} properties)`,
+              "WC",
+              totalWc,
+              targets.length === 1 ? targets[0][0] : "",
+            );
+          }
           p.earned += totalCollected;
+          break;
+        }
+        case "payTax": {
+          const kind = ["business", "property", "maintenance", "all"].includes(
+            ref,
+          )
+            ? ref
+            : "all";
+          p.tax ??= {
+            business: 0,
+            property: 0,
+            maintenance: 0,
+            paid: 0,
+            lastAssess: t,
+          };
+          const due =
+            kind === "all"
+              ? (p.tax.business || 0) +
+                (p.tax.property || 0) +
+                (p.tax.maintenance || 0)
+              : p.tax[kind] || 0;
+          check(
+            due >= 1,
+            "No " +
+              (kind === "all" ? "taxes or maintenance" : kind) +
+              " due right now",
+          );
+          const labels = {
+            business: "Business Tax",
+            property: "Property Tax",
+            maintenance: "House Maintenance",
+            all: "Empire Tax & Maintenance",
+          };
+          journal(p, id, t, labels[kind], "BC", -due, kind);
+          if (kind === "all") {
+            p.tax.business = 0;
+            p.tax.property = 0;
+            p.tax.maintenance = 0;
+          } else {
+            p.tax[kind] = 0;
+          }
+          p.tax.paid = (p.tax.paid || 0) + due;
+          if (kind === "maintenance" || kind === "all") {
+            for (const [assetId, own] of Object.entries(p.own)) {
+              if (item(assetId)?.rent) own.condition = 100;
+            }
+          }
           break;
         }
         case "exchange": {

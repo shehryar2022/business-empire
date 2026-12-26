@@ -6,6 +6,7 @@ import {
   packs,
   assets,
   upgrade,
+  taxRate,
   CUSTOM_SIM_FEE_WC,
   FREE_EXEC_PACK,
 } from "./catalog.js";
@@ -144,6 +145,7 @@ const apps = [
     "Calls",
     "Leaderboard",
     "Settings",
+    "Empire Tax",
   ],
   ai = [
     "Wallet",
@@ -154,6 +156,7 @@ const apps = [
     "Phone",
     "Trophy",
     "Settings",
+    "Receipt",
   ];
 const icon = (s) => `<i data-lucide="${s}"></i>`,
   paint = () => createIcons({ icons });
@@ -923,6 +926,7 @@ function businessesView() {
         </div>
         <div class="rentBarActions">
           ${button("Shift Report", "reportSheet", "ghostBtn")}
+          ${button(icon("Receipt") + "Empire Tax", "app:8", "ghostBtn")}
         </div>
       </article>`
       : "";
@@ -949,6 +953,7 @@ function propertiesView() {
       </div>
       <div class="rentBarActions">
         ${occupied ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "gold") : ""}
+        ${button(icon("Receipt") + "Empire Tax", "app:8", "ghostBtn")}
         ${tab === 0 ? button("Manage Owned (" + ownProp.length + ")", "tab:1", "ghostBtn") : ""}
       </div>
     </article>`
@@ -1012,7 +1017,15 @@ function detail(id) {
         : a.rent
           ? row(a.area, a.size) +
             row("Rent / upkeep per 10 min", a.rent + " / " + a.cost + " BC") +
-            "<p>Occupied properties earn rent every 10-minute shift or whenever you tap Collect Rent.</p>"
+            row("WC share from rent profit", (a.share || 10) + "% WC") +
+            row(
+              "Tax / Maintenance (10m)",
+              money(taxRate(a).property) +
+                " / " +
+                money(taxRate(a).maintenance) +
+                " BC",
+            ) +
+            "<p>Occupied properties earn BC + WC every 10-minute shift or whenever you tap Collect Rent.</p>"
           : "") +
       (a.desc ? "<p>" + a.desc + (a.status ? " · " + a.status : "") + "</p>" : "") +
       (a.minutes ? row("Shared minutes", a.minutes) : "") +
@@ -1028,7 +1041,8 @@ function detail(id) {
               button("Ownership document", "receipt:" + o.receipt) +
               (a.driver || a.rent
                 ? row("Lifetime net", money(o.profit || 0) + " BC") +
-                  row("Outstanding costs", money(o.arrears || 0) + " BC")
+                  row("Outstanding costs", money(o.arrears || 0) + " BC") +
+                  (a.rent ? row("House condition", Math.round(o.condition ?? 100) + "%") : "")
                 : "") +
               (a.driver
                 ? row("Level", o.level) +
@@ -1071,7 +1085,9 @@ function checkout(op, ref) {
   pending = { op, ref, level };
   const simCustomInput =
     op === "buy" && a.kind === "SIM"
-      ? `<div class="simCustomBox"><small>9-DIGIT SIM NUMBER (OPTIONAL CUSTOMIZATION)</small><input id="checkoutSimNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Leave blank for random 9-digit number"><p>Blank = free random 9-digit SIM number. Custom 9-digit number adds +${CUSTOM_SIM_FEE_WC} WC.</p></div>`
+      ? ref === "S0"
+        ? row("SIM Number", "Random 9-digit number (auto-assigned)")
+        : `<div class="simCustomBox"><small>9-DIGIT SIM NUMBER (OPTIONAL CUSTOMIZATION)</small><input id="checkoutSimNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Leave blank for random 9-digit number"><p>Blank = free random 9-digit SIM number. Custom 9-digit number adds +${CUSTOM_SIM_FEE_WC} WC.</p></div>`
       : "";
   dialog(
     a.kind === "Property" ? "Property papers" : "Purchase agreement",
@@ -1283,7 +1299,7 @@ function pay() {
     ["SIM Packages", "CardSim", "app:2", "jcAmber"],
     ["Empire Card", "CreditCard", "empireCard", "jcSlate"],
     ["Receive QR", "QrCode", "receiveQR", "jcSlate"],
-    ["Statements", "Receipt", "nav:6", "jcSlate"],
+    ["Empire Tax", "Receipt", "app:8", "jcSlate"],
   ];
   return `<div class="jazzShell">
     <div class="jazzWallet">
@@ -1430,6 +1446,91 @@ function freePackCard(sim) {
     </div>
   </article>`;
 }
+function empireTax() {
+  const tax = p.tax || { business: 0, property: 0, maintenance: 0, paid: 0 };
+  const ownBiz = owned(businesses);
+  const ownProp = owned(houses);
+  const bizDue = tax.business || 0;
+  const propDue = tax.property || 0;
+  const maintDue = tax.maintenance || 0;
+  const totalDue = bizDue + propDue + maintDue;
+  const avgCondition = ownProp.length
+    ? Math.round(
+        ownProp.reduce((sum, a) => sum + (p.own[a.id]?.condition ?? 100), 0) /
+          ownProp.length,
+      )
+    : 100;
+  const perShiftBiz = ownBiz
+    .filter((a) => !p.own[a.id]?.paused)
+    .reduce((sum, a) => sum + taxRate(a).business, 0);
+  const perShiftProp = ownProp.reduce((sum, a) => sum + taxRate(a).property, 0);
+  const perShiftMaint = ownProp.reduce(
+    (sum, a) => sum + taxRate(a).maintenance,
+    0,
+  );
+  const items = [...ownBiz, ...ownProp]
+    .map((a) => {
+      const o = p.own[a.id];
+      const rate = taxRate(a);
+      const isBiz = Boolean(a.driver);
+      const bill = isBiz
+        ? money(rate.business) + " BC / 10m Tax"
+        : money(rate.property) +
+          " BC Tax · " +
+          money(rate.maintenance) +
+          " BC Maint";
+      const cond = !isBiz ? ` · Cond ${Math.round(o?.condition ?? 100)}%` : "";
+      return `<div class="taxAssetRow"><div><strong>${esc(a.name)}</strong><small>${a.kind} · +${a.share || 10}% WC Yield${cond}</small></div><span class="num">${bill}</span></div>`;
+    })
+    .join("");
+  return `<article class="rentBar">
+    <div class="rentBarInfo">
+      <small>${icon("Receipt")} EMPIRE TAX & MAINTENANCE AUTHORITY</small>
+      <div class="rentBarStats">
+        <div><span>Total Due</span><strong class="num">${money(totalDue)} BC</strong></div>
+        <div><span>House Condition</span><strong class="num ${avgCondition >= 85 ? "pos" : "neg"}">${avgCondition}%</strong></div>
+        <div><span>Total Paid</span><strong class="num pos">${money(tax.paid || 0)} BC</strong></div>
+      </div>
+    </div>
+    <div class="rentBarActions">
+      ${totalDue ? button(icon("Coins") + `Pay All (${money(totalDue)} BC)`, "payTax:all", "gold") : `<span class="packStatusTag">All Clear</span>`}
+    </div>
+  </article>
+  <div class="taxSummaryGrid">
+    ${box(
+      "Business Tax",
+      row("Owned Businesses", ownBiz.length) +
+        row("Rate / 10m shift", money(perShiftBiz) + " BC") +
+        row("Tax Due", `<span class="num">${money(bizDue)} BC</span>`) +
+        (bizDue
+          ? button("Pay Business Tax", "payTax:business", "gold")
+          : "<p>No business tax due.</p>"),
+    )}
+    ${box(
+      "Property Tax",
+      row("Owned Properties", ownProp.length) +
+        row("Rate / 10m shift", money(perShiftProp) + " BC") +
+        row("Tax Due", `<span class="num">${money(propDue)} BC</span>`) +
+        (propDue
+          ? button("Pay Property Tax", "payTax:property", "gold")
+          : "<p>No property tax due.</p>"),
+    )}
+    ${box(
+      "House Maintenance",
+      row("Average Condition", avgCondition + "%") +
+        row("Upkeep / 10m shift", money(perShiftMaint) + " BC") +
+        row("Maintenance Due", `<span class="num">${money(maintDue)} BC</span>`) +
+        (maintDue
+          ? button("Maintain All Houses", "payTax:maintenance", "gold")
+          : "<p>All houses maintained at peak condition.</p>"),
+    )}
+  </div>
+  ${box(
+    "WC Earnings & Asset Assessments",
+    `<p>Every occupied Property Rent and operating Business Profit automatically awards White Cash (WC) based on each asset's WC yield %.</p>` +
+      (items || blank("Buy a business or property to view tax & WC assessments.")),
+  )}`;
+}
 function mobile() {
   let sim = p.sim;
   const activeApp = app < 0 ? 0 : app;
@@ -1455,24 +1556,25 @@ function mobile() {
                   "s)",
               ) +
               button("View SIM Packages", "app:2", "gold") +
-              `<div class="simCustomBox"><small>CHOOSE CUSTOM 9-DIGIT SIM NUMBER (${CUSTOM_SIM_FEE_WC} WC)</small>` +
-              form(
-                "customSim",
-                `<input required name="simNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Enter 9-digit number (e.g. 399887766)" aria-label="Custom 9-digit SIM number">`,
-                `Set Custom Number · ${CUSTOM_SIM_FEE_WC} WC`,
-              ) +
-              `<p>Basic SIM gives a random 9-digit number. Pick any available 9-digit number anytime using White Cash (WC).</p></div>`,
+              (sim.type !== "S0"
+                ? `<div class="simCustomBox"><small>CHOOSE CUSTOM 9-DIGIT SIM NUMBER (${CUSTOM_SIM_FEE_WC} WC)</small>` +
+                  form(
+                    "customSim",
+                    `<input required name="simNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Enter 9-digit number (e.g. 399887766)" aria-label="Custom 9-digit SIM number">`,
+                    `Set Custom Number · ${CUSTOM_SIM_FEE_WC} WC`,
+                  ) +
+                  `<p>Pick any available 9-digit SIM number using White Cash (WC).</p></div>`
+                : `<p>Basic SIM uses an auto-assigned random 9-digit number. Upgrade to Premium or Executive SIM to choose your own number.</p>`),
           ) +
           freePackCard(sim) +
           (upgradeSims.length
             ? box("Upgrade SIM Tier", catalog(upgradeSims))
             : "")
         : box(
-            "SIM Tiers & Custom 9-Digit Number",
-            row("1 · Basic SIM", "500 BC · Random 9-digit number") +
-              row("2 · Premium SIM", "5,000 WC · Expanded packages") +
-              row("3 · Executive SIM", "10,000 WC · Daily Free 15m/2h Pack") +
-              row("Custom 9-Digit Number", `${CUSTOM_SIM_FEE_WC} WC (Optional)`),
+            "SIM Tiers & Benefits",
+            row("1 · Basic SIM", "500 BC · Random 9-digit number only") +
+              row("2 · Premium SIM", `5,000 WC · Custom number (${CUSTOM_SIM_FEE_WC} WC)`) +
+              row("3 · Executive SIM", "10,000 WC · Custom number + Daily Free 15m/2h Pack"),
           ) + catalog(sims),
     () =>
       !sim
@@ -1518,6 +1620,7 @@ function mobile() {
       ),
     leaderboard,
     preferences,
+    empireTax,
   ][activeApp]();
 
   const mask = (v) => (hideBalance ? "••••" : v);
@@ -1785,6 +1888,18 @@ async function act(action) {
     }
     return;
   }
+  if (op === "payTax") {
+    const before = p.BC;
+    if (await sync({ op: "payTax", ref: id || "all" })) {
+      const paidNow = Math.max(0, before - p.BC);
+      toast(
+        id === "maintenance"
+          ? `Paid ${money(paidNow)} BC — houses restored to 100%!`
+          : `Paid ${money(paidNow)} BC in Empire Tax!`,
+      );
+    }
+    return;
+  }
   if (op === "collectRent") {
     const ownProp = owned(houses);
     if (!ownProp.length) {
@@ -1800,9 +1915,17 @@ async function act(action) {
     }
     const wasOpen = modal.open;
     const before = p.BC;
+    const beforeWc = p.WC;
     if (await sync({ op: "collectRent", ref: id || "all" })) {
       const gained = Math.max(0, p.BC - before);
-      toast("Collected +" + money(gained) + " BC rent!");
+      const gainedWc = Math.max(0, p.WC - beforeWc);
+      toast(
+        "Collected +" +
+          money(gained) +
+          " BC" +
+          (gainedWc ? " & +" + money(gainedWc) + " WC" : "") +
+          " rent!",
+      );
       if (wasOpen && id && id !== "all") detail(id);
     }
     return;
@@ -1963,6 +2086,10 @@ document.onsubmit = async (e) => {
     );
   }
   if (x.op === "customSim") {
+    if (!p.sim || p.sim.type === "S0") {
+      reportError("Basic SIM uses a random number only. Upgrade to Premium or Executive SIM first.", "Validation");
+      return;
+    }
     const simNumber = String(x.simNumber || "").trim();
     if (!/^\d{9}$/.test(simNumber)) {
       reportError("Enter an exact 9-digit SIM number", "Validation");
