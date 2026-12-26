@@ -1,6 +1,12 @@
 export const apiKey =
-    typeof process !== "undefined" ? process.env.FIREBASE_API_KEY || "" : "",
+    typeof __FIREBASE_API_KEY__ !== "undefined"
+      ? __FIREBASE_API_KEY__
+      : typeof process !== "undefined"
+        ? process.env.FIREBASE_API_KEY || ""
+        : "",
   project =
-    typeof process !== "undefined"
-      ? process.env.EMPIRE_FIRESTORE_PROJECT || ""
-      : "";
+    typeof __FIREBASE_PROJECT__ !== "undefined"
+      ? __FIREBASE_PROJECT__
+      : typeof process !== "undefined"
+        ? process.env.EMPIRE_FIRESTORE_PROJECT || ""
+        : "";

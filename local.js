@@ -67,6 +67,10 @@ http
         res.setHeader("Content-Type", "application/json");
         return res.end(JSON.stringify(out));
       }
+      if (path === "/favicon.ico") {
+        res.statusCode = 204;
+        return res.end();
+      }
       if (
         !/^\/(?:index.html|[\w.-]+\.(?:css|js|woff2)|art\/\w+.webp)?$/.test(
           path,

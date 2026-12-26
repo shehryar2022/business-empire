@@ -1,8 +1,12 @@
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 import { apiKey, project } from "../firebase-project.js";
 import { runWorld } from "../world.js";
+import { execute } from "../engine.js";
+
 let session;
+const tmpSave = "/tmp/.empire-sandbox.json";
+
 async function credential(identity) {
   if (session && session.until > Date.now()) return session.token;
   const res = await fetch(
@@ -23,14 +27,71 @@ async function credential(identity) {
   session = { token: data.id_token, until: Date.now() + 3000000 };
   return session.token;
 }
+
+function handleStandalone(req, res, body) {
+  if (req.method === "GET") return res.json({ mode: "standalone" });
+  if (
+    req.method !== "POST" ||
+    !req.headers["content-type"]?.startsWith("application/json")
+  )
+    return res.status(400).json({ error: "JSON required" });
+  let db = {};
+  try {
+    if (existsSync(tmpSave)) db = JSON.parse(readFileSync(tmpSave, "utf8"));
+  } catch {
+    db = {};
+  }
+  db.sessions ??= {};
+  const headerSid = req.headers["x-session-id"];
+  const cookieSid = req.headers.cookie?.match(
+    /(?:^|; )session=([\da-f-]+)/,
+  )?.[1];
+  let sid =
+    (typeof headerSid === "string" && /^[\da-f-]+$/.test(headerSid)
+      ? headerSid
+      : null) || cookieSid;
+  const x = typeof body === "string" ? JSON.parse(body || "{}") : body || {};
+  const cookieFlags = "; HttpOnly; SameSite=Lax; Secure; Path=/";
+  if (x.op === "logout") {
+    if (sid) delete db.sessions[sid];
+    res.setHeader("Set-Cookie", "session=; Max-Age=0" + cookieFlags);
+    res.setHeader("X-Session-Id", "");
+  } else if (!sid || !db.sessions[sid]) {
+    if (x.op !== "login") return res.status(200).json({ login: true });
+    sid = randomUUID();
+    db.sessions[sid] = randomUUID();
+    res.setHeader(
+      "Set-Cookie",
+      "session=" + sid + cookieFlags + "; Max-Age=31536000",
+    );
+    res.setHeader("X-Session-Id", sid);
+  }
+  const out =
+    x.op === "logout"
+      ? {}
+      : execute(db, db.sessions[sid], x.op === "login" ? { op: "view" } : x);
+  try {
+    writeFileSync(tmpSave + ".tmp", JSON.stringify(db));
+    renameSync(tmpSave + ".tmp", tmpSave);
+  } catch {}
+  return res.status(out.error ? 400 : 200).json(out);
+}
+
 export default async function game(req, res) {
   res.setHeader("Cache-Control", "no-store");
   try {
-    if (process.env.EMPIRE_FIRESTORE_PROJECT !== project)
-      throw Error("Production required");
-    const identity = JSON.parse(
-      readFileSync(process.cwd() + "/.runtime/world.json", "utf8"),
-    );
+    const runtimePath = process.cwd() + "/.runtime/world.json";
+    const identity = existsSync(runtimePath)
+      ? JSON.parse(readFileSync(runtimePath, "utf8"))
+      : { mode: "standalone" };
+    const useFirebase =
+      Boolean(project && apiKey && identity.refreshToken) &&
+      process.env.EMPIRE_FIRESTORE_PROJECT === project;
+
+    if (!useFirebase) {
+      return handleStandalone(req, res, req.body);
+    }
+
     if (req.method === "GET")
       return res.json({ serverUID: identity.localId, mode: "online" });
     if (

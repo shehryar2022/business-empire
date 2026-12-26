@@ -11,6 +11,7 @@ import {
 } from "firebase/auth";
 const firebaseConfig = {
   apiKey,
+  authDomain: project ? `${project}.firebaseapp.com` : undefined,
   projectId: project,
 };
 const auth = getAuth(initializeApp(firebaseConfig));

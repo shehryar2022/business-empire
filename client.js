@@ -197,7 +197,7 @@ function toast(s) {
 }
 function dialog(title, s) {
   modal.innerHTML = button("×", "close", "close") + `<h2>${title}</h2>` + s;
-  modal.showModal();
+  if (!modal.open) modal.showModal();
   paint();
 }
 function login(reason = "") {
@@ -254,7 +254,7 @@ async function sync(x = { op: "view" }, quiet = false) {
     if (mut && !quiet) {
       if (
         localStorage.retry &&
-        JSON.parse(localStorage.retry).uid === p.uid &&
+        JSON.parse(localStorage.retry).uid === p?.uid &&
         !x.id
       )
         throw Object.assign(Error("Resolve pending request in Profile"), {
@@ -323,14 +323,16 @@ async function signal(x) {
 function notify(msg) {
   if (settings.notifications !== false) toast(msg);
   if (settings.sound !== false) {
-    let ctx = new AudioContext(),
-      osc = ctx.createOscillator(),
-      g = ctx.createGain();
-    g.gain.value = 0.04;
-    osc.connect(g).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.13);
-    osc.onended = () => ctx.close();
+    try {
+      let ctx = new AudioContext(),
+        osc = ctx.createOscillator(),
+        g = ctx.createGain();
+      g.gain.value = 0.04;
+      osc.connect(g).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.13);
+      osc.onended = () => ctx.close();
+    } catch {}
   }
 }
 function render() {
