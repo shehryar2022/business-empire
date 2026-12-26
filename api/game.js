@@ -110,7 +110,7 @@ function handleStandalone(req, res, body, meta) {
       : null) || cookieSid;
   let sess = sid ? db.sessions[sid] : null;
   let uid = typeof sess === "string" ? sess : sess?.uid;
-  const cookieFlags = "; HttpOnly; SameSite=Lax; Secure; Path=/";
+  const cookieFlags = "; HttpOnly; SameSite=None; Secure; Path=/";
   if (x.op === "logout") {
     if (sid) delete db.sessions[sid];
     res.setHeader("Set-Cookie", "session=; Max-Age=0" + cookieFlags);
@@ -129,7 +129,18 @@ function handleStandalone(req, res, body, meta) {
       });
     db.googleMap ??= {};
     let gUid = db.googleMap[email];
-    if (!gUid) {
+    const wasGuest = Boolean(uid && (typeof sess === "string" || sess?.isGuest) && db.users?.[uid]);
+    if (wasGuest && (!gUid || gUid === uid)) {
+      gUid = db.googleMap[email] = uid;
+    } else if (wasGuest && gUid && gUid !== uid && !x.forceSwitch) {
+      return res.status(409).json({
+        error: "This Google email is already linked to another saved empire.",
+        code: "ERR_GOOGLE_CONFLICT",
+        source: "auth",
+        time: Date.now(),
+        meta,
+      });
+    } else if (!gUid) {
       let candidate = nineDigit("google:" + email);
       let salt = 0;
       while (db.users?.[candidate]) {
@@ -138,7 +149,7 @@ function handleStandalone(req, res, body, meta) {
       gUid = db.googleMap[email] = candidate;
     }
     uid = gUid;
-    sid = randomUUID();
+    sid = wasGuest && gUid === uid && sid ? sid : randomUUID();
     db.sessions[sid] = { uid, email, isGuest: false };
     sess = db.sessions[sid];
     res.setHeader(
@@ -161,12 +172,11 @@ function handleStandalone(req, res, body, meta) {
     res.setHeader("X-Session-Id", sid);
   }
   const isLogin = x.op === "login" || x.op === "googleLogin";
+  const tabId = req.headers["x-tab-id"] || x.tabId;
+  const cmd = isLogin ? { op: "view", ...(tabId ? { tabId } : {}) } : { ...x, ...(tabId ? { tabId } : {}) };
   let out;
   try {
-    out =
-      x.op === "logout"
-        ? {}
-        : execute(db, uid, isLogin ? { op: "view" } : x);
+    out = x.op === "logout" ? {} : execute(db, uid, cmd);
   } catch (err) {
     return res.status(400).json({
       error: err.message,
@@ -263,12 +273,14 @@ export default async function game(req, res) {
         time: Date.now(),
         meta,
       });
+    const tabId = req.headers["x-tab-id"] || req.body?.tabId;
+    const cmd = { ...req.body, ...(tabId ? { tabId } : {}) };
     const result = await runWorld({
       project,
       token: await credential(identity),
       uid: user.uid,
       google: user.google,
-      cmd: req.body,
+      cmd,
     });
     if (result.error) {
       return res.status(400).json({
@@ -296,8 +308,6 @@ export default async function game(req, res) {
   }
 }
 
-// Firebase Auth checks the token against this project. Retain only a short-lived
-// digest and the public identity needed by the command engine.
 const verified = new Map();
 async function verify(idToken) {
   const key = createHash("sha256").update(idToken).digest("hex");

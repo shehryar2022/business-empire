@@ -59,7 +59,7 @@ const purchase = () =>
     return out;
   });
 await Promise.all([purchase(), purchase()]);
-assert.equal((await purchase()).me.BC, 580000);
+assert.equal((await purchase()).me.BC, 546400);
 assert.equal(await access(a, "empireWorlds/founders"), 403);
 console.log(
   "PASS preferences ownership, schema, private ledger, concurrent replay",
@@ -94,7 +94,7 @@ assert.equal((await run(a)).me.BC, 1000000);
 assert.equal((await run(b)).directory.length, 2);
 const buy = { op: "buy", ref: "B0", id: randomUUID() };
 await Promise.all([run(a, buy), run(a, buy)]);
-assert.equal((await run(a)).me.BC, 580000);
+assert.equal((await run(a)).me.BC, 546400);
 assert.equal((await run(b)).me.BC, 1000000);
 await run(a, { op: "message", text: "Hi!", to: b.localId });
 assert.equal((await run(b)).messages[0].text, "Hi!");

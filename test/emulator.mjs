@@ -45,7 +45,7 @@ assert.equal((await save()).status, 200);
 assert.equal((await save()).status, 412);
 let loaded = await (await fetch(url, { headers })).json();
 let session = execute(loaded, user.uid, { op: "view" });
-assert.equal(session.me.BC, 580000);
+assert.equal(session.me.BC, 546400);
 assert.equal(session.total, 2);
 console.log(
   "Emulated guest, admin verification, direct access denied, CAS conflict, purchase restoration passed",

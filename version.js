@@ -1,6 +1,6 @@
-export const APP_VERSION = "3.3.0";
+export const APP_VERSION = "4.0.0";
 export const UPDATE_NOTES =
-  "Earn WC directly from both Property Rent and Business Profit, plus the new Empire Tax app in Mobile for Business Tax, Property Tax, and House Maintenance.";
+  "Business Empire 4.0: Modern 3D Liquid Glass Tycoon Edition with Manual Profit/Rent Collection, Universal Purchase & 24h Ownership Tax Engine, 7-Day Freeze Safeguards, Prepaid SIM Balance, Guest-to-Google Linking, One Active Tab Lock & Background Activity Verification.";
 
 export function getMinVersion() {
   return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
@@ -59,9 +59,14 @@ export function checkClientVersion({
 
 export function errorCodeFor(message = "", fallback = "ERR_REQUEST_FAILED") {
   const m = String(message || "").toLowerCase();
+  if (m.includes("frozen")) return "ERR_ACCOUNT_FROZEN";
+  if (m.includes("verification required") || m.includes("challenge")) return "ERR_BG_VERIFICATION";
+  if (m.includes("another active") || m.includes("tab")) return "ERR_DUPLICATE_TAB";
+  if (m.includes("rate limit") || m.includes("too many")) return "ERR_RATE_LIMIT";
   if (m.includes("insufficient bc")) return "ERR_INSUFFICIENT_BC";
   if (m.includes("insufficient wc")) return "ERR_INSUFFICIENT_WC";
   if (m.includes("insufficient be")) return "ERR_INSUFFICIENT_BE";
+  if (m.includes("insufficient sim")) return "ERR_INSUFFICIENT_SIM_BALANCE";
   if (m.includes("insufficient deposit")) return "ERR_INSUFFICIENT_BANK";
   if (m.includes("daily limit")) return "ERR_DAILY_LIMIT";
   if (m.includes("quote changed")) return "ERR_QUOTE_CHANGED";
@@ -71,6 +76,7 @@ export function errorCodeFor(message = "", fallback = "ERR_REQUEST_FAILED") {
   if (m.includes("sign in") || m.includes("session")) return "ERR_AUTH_SESSION";
   if (m.includes("update")) return "ERR_UPDATE_REQUIRED";
   if (m.includes("rent")) return "ERR_RENT_NOT_READY";
+  if (m.includes("profit")) return "ERR_PROFIT_NOT_READY";
   if (m.includes("occupied") || m.includes("tenant")) return "ERR_PROPERTY_OCCUPIED";
   if (m.includes("tax") || m.includes("maintenance") || m.includes("due right now"))
     return "ERR_TAX_PAYMENT";

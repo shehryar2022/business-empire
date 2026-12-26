@@ -1,23 +1,35 @@
 import { random } from "./entropy.js";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import {
+  ECONOMY_CONFIG,
+  CURRENCIES,
+  getPurchaseTaxRate,
+  getTransferTaxRate,
+  computeDailyAssetTax,
+} from "./economy.config.js";
 import {
   assets,
   markets,
   upgrade,
-  taxRate,
+  legacyCatalog,
   CUSTOM_SIM_FEE_WC,
   FREE_EXEC_PACK,
 } from "./catalog.js";
+
 const min = 60000,
-  day = 1440 * min,
-  shift = 10 * min;
+  day = ECONOMY_CONFIG.dayHours * 60 * min,
+  shift = ECONOMY_CONFIG.shiftMinutes * min;
+
 function check(b, msg = "Invalid request") {
   if (!b) throw Error(msg);
 }
+
 export function nineDigit(seed, prefix = "") {
   const num = 100000000 + Math.floor(random(String(seed)) * 900000000);
   if (prefix) return prefix + String(num).slice(prefix.length);
   return String(num);
 }
+
 function simExists(db, num, excludeUid = "") {
   if (!num) return false;
   if (Array.isArray(db?.takenSims) && db.takenSims.includes(num)) return true;
@@ -25,6 +37,7 @@ function simExists(db, num, excludeUid = "") {
     (u) => u && u.uid !== excludeUid && u.sim?.id === num,
   );
 }
+
 function publicIdExists(db, num, excludeUid = "") {
   if (!num) return false;
   if (Array.isArray(db?.takenPublicIds) && db.takenPublicIds.includes(num))
@@ -33,6 +46,7 @@ function publicIdExists(db, num, excludeUid = "") {
     (u) => u && u.uid !== excludeUid && u.publicId === num,
   );
 }
+
 function uniqueNineDigit(db, seed, prefix, existsFn, excludeUid = "") {
   let candidate = nineDigit(seed, prefix);
   let salt = 0;
@@ -41,7 +55,11 @@ function uniqueNineDigit(db, seed, prefix, existsFn, excludeUid = "") {
   }
   return candidate;
 }
-const item = (id) => assets.find((a) => a.id === id);
+
+const item = (id) =>
+  assets.find((a) => a.id === id) || (id ? legacyCatalog[id] : undefined);
+const activeItem = (id) => assets.find((a) => a.id === id);
+
 export function quotes(t) {
   const tick = Math.floor(t / min);
   return markets.map((a) => {
@@ -71,21 +89,33 @@ export function quotes(t) {
     };
   });
 }
+
 function journal(p, id, t, label, c, delta, ref = "", fee = 0, details = {}) {
-  check(["BC", "WC", "BE"].includes(c));
+  check(CURRENCIES.includes(c), "Invalid currency");
   let next = p[c] + delta;
   check(Number.isSafeInteger(next) && next >= 0, "Insufficient " + c);
   p[c] = next;
   p.log[id] = { id, t, label, c, delta, ref, fee, ...details };
 }
+
+function auditLog(p, t, type, detail = "") {
+  p.audit ??= [];
+  p.audit.unshift({ t, type, detail: String(detail).slice(0, 140) });
+  if (p.audit.length > 80) p.audit.length = 80;
+}
+
+function pushSimUsage(sim, t, type, detail, costWcCents = 0) {
+  sim.usage ??= [];
+  sim.usage.unshift({ t, type, detail, cost: costWcCents });
+  if (sim.usage.length > 60) sim.usage.length = 60;
+}
+
 function player(uid, t, db) {
   const candidate = /^\d{9}$/.test(uid)
     ? uid
     : uniqueNineDigit(db, "uid:" + uid, "", publicIdExists, uid);
   const publicId =
-    /^\d{9}$/.test(uid) && !publicIdExists(db, uid, uid)
-      ? uid
-      : candidate;
+    /^\d{9}$/.test(uid) && !publicIdExists(db, uid, uid) ? uid : candidate;
   let p = {
     uid,
     publicId,
@@ -96,11 +126,12 @@ function player(uid, t, db) {
     bank: 0,
     earned: 0,
   };
-  normalize(p, db);
-  journal(p, "grant", t, "Founding capital", "BC", 1000000);
+  normalize(p, db, t);
+  journal(p, "grant", t, "Founding capital", "BC", ECONOMY_CONFIG.startingCapitalBC * 100);
   return p;
 }
-function normalize(p, db) {
+
+function normalize(p, db, t = 0) {
   for (let k of [
     "own",
     "hold",
@@ -110,9 +141,58 @@ function normalize(p, db) {
     "blocked",
     "read",
     "tickets",
+    "achievements",
   ])
     p[k] ??= {};
-  p.tax ??= { business: 0, property: 0, maintenance: 0, paid: 0, lastAssess: 0 };
+  p.stats ??= {
+    collectedProfit: 0,
+    collectedRent: 0,
+    trades: 0,
+    transfers: 0,
+    conversions: 0,
+    taxPaidTotal: 0,
+    callsMade: 0,
+    smsSent: 0,
+  };
+  p.audit ??= [];
+  p.security ??= {
+    awaySince: 0,
+    challenge: null,
+    tabLock: null,
+    rates: [],
+    warnings: 0,
+  };
+  p.security.rates ??= [];
+
+  // Preserve & migrate tax structure safely without wiping unpaid balances
+  if (!p.tax || !p.tax.principal) {
+    const oldBiz = p.tax?.business || 0;
+    const oldProp = p.tax?.property || 0;
+    const oldMaint = p.tax?.maintenance || 0;
+    const legacyPaid = p.tax?.paid || 0;
+    p.tax = {
+      principal: {
+        BC: oldBiz + oldProp,
+        WC: 0,
+        BE: 0,
+      },
+      penalty: { BC: 0, WC: 0, BE: 0 },
+      maintenance: oldMaint,
+      paid: legacyPaid,
+      paidByCur: { BC: legacyPaid, WC: 0, BE: 0 },
+      lastAssess: p.tax?.lastAssess || t || 0,
+      dueSince: oldBiz + oldProp + oldMaint > 0 ? t || Date.now() : 0,
+      lastPenaltyDay: 0,
+      frozen: false,
+      frozenAt: 0,
+      history: [],
+    };
+  }
+  p.tax.principal ??= { BC: 0, WC: 0, BE: 0 };
+  p.tax.penalty ??= { BC: 0, WC: 0, BE: 0 };
+  p.tax.paidByCur ??= { BC: p.tax.paid || 0, WC: 0, BE: 0 };
+  p.tax.history ??= [];
+
   if (!/^\d{9}$/.test(String(p.publicId || ""))) {
     p.publicId =
       /^\d{9}$/.test(String(p.uid || "")) && !publicIdExists(db, p.uid, p.uid)
@@ -130,68 +210,77 @@ function normalize(p, db) {
       );
     }
     p.sim.owner = p.publicId;
+    p.sim.balance ??= 0;
+    p.sim.sms ??= 0;
+    p.sim.dataMb ??= 0;
+    p.sim.usage ??= [];
   }
 }
+
 // Demand modifiers use the same shift boundary for every player.
 function demand(id, at, r) {
   const slot = Math.floor(at / shift),
     hour = (new Date(at).getUTCHours() + 5) % 24;
   switch (id) {
     case "B0":
-      return r < 0.28 ? 0.9 : 1.04; // small baskets vs family shops
+      return r < 0.28 ? 0.9 : 1.04;
     case "B1":
       return hour >= 7 && hour < 11 ? 1.45 : 0.91;
     case "B2":
-      return slot % 42 < 7 ? 1.6 : 0.88; // collection launch
+      return slot % 42 < 7 ? 1.6 : 0.88;
     case "B3":
       return [12, 13, 19, 20, 21].includes(hour) ? 1.55 : 0.855;
     case "B4":
       return [0, 6].includes(new Date(at).getUTCDay()) ? 1.25 : 0.9;
     case "B5":
-      return r < 0.1 ? 0.35 : 1.07; // contract defaults
+      return r < 0.1 ? 0.35 : 1.07;
     case "B6":
-      return Math.ceil(r * 5) / 3.55; // loaded routes
+      return Math.ceil(r * 5) / 3.55;
     case "B7":
-      return slot % 12 === 0 ? 3.2 : 0.8; // licence renewals
+      return slot % 12 === 0 ? 3.2 : 0.8;
     case "B8":
-      return slot % 6 === 0 ? 3.5 : 0.5; // tournament session
+      return slot % 6 === 0 ? 3.5 : 0.5;
     case "B9":
       return 0.7 + 0.3 * (hour >= 10 && hour < 22 ? 1.5 : 0.5);
-    case "B10":
-      return r < 0.15 ? 0.92 : 1.06; // pharmacy steady demand
-    case "B11":
-      return [0, 5, 6].includes(new Date(at).getUTCDay()) ? 1.35 : 0.88;
-    case "B12":
-      return [4, 5, 6].includes(new Date(at).getUTCDay()) ? 1.42 : 0.85;
-    case "B13":
-      return slot % 18 < 5 ? 1.45 : 0.9; // export batches
-    case "B14":
-      return hour >= 9 && hour <= 17 ? 1.38 : 0.86; // solar generation window
-    case "B15":
-      return r < 0.08 ? 0.55 : 1.09; // digital settlement surges
-    case "B16":
-      return slot % 10 === 0 ? 2.4 : 0.84; // charter departures
-    case "B17":
-      return slot % 24 === 0 ? 3.8 : 0.76; // orbital launch windows
     default:
-      throw Error("Unknown business");
+      // Safe fallback for any legacy business asset preserved in existing save data
+      return r < 0.2 ? 0.9 : 1.05;
   }
 }
+
+// 10-minute shifts calculate collectable BC profit and collectable Rent separately.
+// Neither business profits nor property rent are auto-deposited into the wallet.
 function settle(p, t) {
   for (let [id, o] of Object.entries(p.own)) {
     let a = item(id);
+    if (!a) continue;
+    o.uncollected ??= 0;
+    if (a.kind === "Vehicle") {
+      o.condition ??= 100;
+      const elapsedShifts = Math.floor((t - (o.last || t)) / shift);
+      if (elapsedShifts >= 144) {
+        const days = Math.floor(elapsedShifts / 144);
+        o.last += days * day;
+        o.condition = Math.max(
+          50,
+          Math.round((o.condition - days * ECONOMY_CONFIG.vehicleWearPerDay) * 10) / 10,
+        );
+      }
+      continue;
+    }
     if (!a.driver && !a.rent) continue;
     if (o.paused) {
       if (o.end && t >= o.end) {
         o.level++;
         delete o.end;
       }
+      o.last = t;
       continue;
     }
-    let count = Math.floor((t - o.last) / shift);
-    if (count > 144) {
-      o.last += (count - 144) * shift;
-      count = 144;
+    let count = Math.floor((t - (o.last || t)) / shift);
+    if (count > ECONOMY_CONFIG.maxOfflineShifts) {
+      o.last += (count - ECONOMY_CONFIG.maxOfflineShifts) * shift;
+      count = ECONOMY_CONFIG.maxOfflineShifts;
     }
     if (count > 0 && !o.paused) {
       let gross = 0,
@@ -208,7 +297,7 @@ function settle(p, t) {
         if (a.driver) {
           let cycle =
             1 +
-            0.15 * Math.sin(((at / shift + Number(id.slice(1))) * a.risk) / 10);
+            0.15 * Math.sin(((at / shift + Number(id.slice(1) || 0)) * a.risk) / 10);
           let sales =
             r < 0.015 * a.risk
               ? 0
@@ -218,16 +307,21 @@ function settle(p, t) {
                     demand(id, at, r) *
                     cycle *
                     (0.55 + r * 0.86) *
-                    (1 + 0.18 * (o.level - 1)),
+                    (1 + ECONOMY_CONFIG.businessLevelRevenueBonus * ((o.level || 1) - 1)),
                 ) / 100;
           gross += sales;
-          expense += Math.round(100 * a.cost * (1 + 0.1 * (o.level - 1))) / 100;
+          expense +=
+            Math.round(
+              100 *
+                a.cost *
+                (1 + ECONOMY_CONFIG.businessLevelExpenseGrowth * ((o.level || 1) - 1)),
+            ) / 100;
         } else {
-          if (o.tenant && r < 0.065) {
+          if (o.tenant && r < ECONOMY_CONFIG.propertyTurnoverRate) {
             changes.push("Vacated " + o.tenant);
             o.tenant = "";
           }
-          if (!o.tenant && r > 0.72) {
+          if (!o.tenant && r > 1 - ECONOMY_CONFIG.propertyOccupancyRate) {
             o.tenant = ["Ali", "Hina", "Yasir", "Fatima", "Iman"][
               Math.floor(random(id + at) * 5)
             ];
@@ -238,62 +332,62 @@ function settle(p, t) {
             gross += a.rent;
           }
           expense += a.cost;
+          o.condition = Math.max(
+            50,
+            Math.round(((o.condition ?? 100) - ECONOMY_CONFIG.propertyWearPerShift) * 10) / 10,
+          );
         }
       }
       gross = Math.round(gross * 100) / 100;
       expense = Math.round(expense * 100) / 100;
       let net = Math.round((gross - expense) * 100) - (o.arrears || 0);
-      o.arrears = Math.max(0, -net - p.BC);
-      let wc = Math.max(0, Math.floor((net * (a.share || 0)) / 100)),
-        bc = Math.max(-p.BC, net - wc);
-      let key = "income" + id + o.last;
-      journal(
-        p,
-        key,
-        t,
-        a.driver ? "Operations" : "Rental statement",
-        "BC",
-        bc,
-        id,
-        0,
-        {
+      const key = "shift" + id + o.last;
+      if (net >= 0) {
+        o.arrears = 0;
+        o.uncollected = (o.uncollected || 0) + net;
+        o.profit = (o.profit || 0) + net;
+        // Record statement cleanly with 0 wallet delta until player collects manually
+        p.log[key] = {
+          id: key,
+          t,
+          label: a.driver
+            ? `Shift Ready · ${a.name}`
+            : `Rent Ready · ${a.name}`,
+          c: a.driver ? "BC" : ECONOMY_CONFIG.rentCurrency,
+          delta: 0,
+          collectableDelta: net,
+          ref: id,
+          fee: 0,
           gross,
           expense,
           occupied,
           changes: changes.join(", "),
           shifts: count,
-          arrears: o.arrears,
-        },
-      );
-      if (wc)
+          arrears: 0,
+        };
+      } else {
+        // Negative shift net drains BC first or carries arrears
+        const deficit = -net;
+        const paidFromWallet = Math.min(p.BC, deficit);
+        o.arrears = deficit - paidFromWallet;
         journal(
           p,
-          key + "w",
+          key,
           t,
-          a.driver ? "Business profit WC" : "Rent profit WC",
-          "WC",
-          wc,
+          a.driver ? `Operating Deficit · ${a.name}` : `Upkeep Deficit · ${a.name}`,
+          "BC",
+          -paidFromWallet,
           id,
+          0,
+          {
+            gross,
+            expense,
+            occupied,
+            changes: changes.join(", "),
+            shifts: count,
+            arrears: o.arrears,
+          },
         );
-      o.profit = (o.profit || 0) + Math.round((gross - expense) * 100);
-      p.earned += Math.max(0, bc);
-      if (a.driver) {
-        let stars = Math.min(
-          28,
-          Math.floor(Math.max(0, o.profit) / (a.price * 25)),
-        );
-        if (stars > (o.stars || 0)) {
-          journal(
-            p,
-            key + "e",
-            t,
-            "Milestone",
-            "BE",
-            100 * (stars - (o.stars || 0)),
-            id,
-          );
-          o.stars = stars;
-        }
       }
     }
     if (o.end && t >= o.end) {
@@ -302,102 +396,276 @@ function settle(p, t) {
     }
   }
   assessTax(p, t);
+  refreshAchievements(p, t);
 }
+
+function taxTotalForCurrency(tax, c) {
+  return (tax.principal[c] || 0) + (tax.penalty[c] || 0);
+}
+
+function totalTaxDebtBCEquiv(tax) {
+  let total = tax.maintenance || 0;
+  for (const c of CURRENCIES) {
+    total += taxTotalForCurrency(tax, c) * (ECONOMY_CONFIG.currencyInBC[c] || 1);
+  }
+  return total;
+}
+
+// 24-hour daily ownership tax assessment + capped late penalty + 7-day freeze
 function assessTax(p, t) {
-  p.tax ??= { business: 0, property: 0, maintenance: 0, paid: 0, lastAssess: 0 };
   if (!p.tax.lastAssess) {
     p.tax.lastAssess = t;
     return;
   }
-  const shifts = Math.min(144, Math.floor((t - p.tax.lastAssess) / shift));
-  if (shifts <= 0) return;
-  p.tax.lastAssess = t;
-  for (const [id, o] of Object.entries(p.own)) {
-    const a = item(id);
-    if (!a) continue;
-    const rate = taxRate(a);
-    if (a.driver && !o.paused) {
-      p.tax.business = (p.tax.business || 0) + shifts * rate.business;
-    } else if (a.rent) {
-      p.tax.property = (p.tax.property || 0) + shifts * rate.property;
-      p.tax.maintenance = (p.tax.maintenance || 0) + shifts * rate.maintenance;
-      o.condition = Math.max(
-        50,
-        Math.round(((o.condition ?? 100) - Math.min(35, shifts * 0.25)) * 10) /
-          10,
-      );
+  const daysElapsed = Math.floor((t - p.tax.lastAssess) / day);
+  if (daysElapsed > 0) {
+    const assessDays = Math.min(30, daysElapsed);
+    p.tax.lastAssess += daysElapsed * day;
+    let added = { BC: 0, WC: 0, BE: 0 };
+    for (const [id, o] of Object.entries(p.own)) {
+      const a = item(id);
+      if (!a) continue;
+      const daily = computeDailyAssetTax(a, o);
+      for (const c of CURRENCIES) {
+        if (daily[c] > 0) {
+          added[c] += daily[c] * assessDays;
+        }
+      }
+    }
+    for (const c of CURRENCIES) {
+      p.tax.principal[c] = (p.tax.principal[c] || 0) + added[c];
+    }
+    if (added.BC + added.WC + added.BE > 0) {
+      if (!p.tax.dueSince) p.tax.dueSince = t - (daysElapsed - 1) * day;
+      p.tax.history.unshift({
+        t,
+        days: assessDays,
+        BC: added.BC,
+        WC: added.WC,
+        BE: added.BE,
+      });
+      if (p.tax.history.length > 40) p.tax.history.length = 40;
     }
   }
+
+  // Late penalties & 7-day freeze evaluation
+  const debtEquiv = totalTaxDebtBCEquiv(p.tax);
+  if (debtEquiv <= 0) {
+    p.tax.dueSince = 0;
+    p.tax.lastPenaltyDay = 0;
+    p.tax.frozen = false;
+    p.tax.frozenAt = 0;
+    return;
+  }
+  if (!p.tax.dueSince) p.tax.dueSince = t;
+  const daysSinceDue = Math.floor((t - p.tax.dueSince) / day);
+  if (daysSinceDue >= ECONOMY_CONFIG.taxDueGraceDays) {
+    const overdueDays = Math.min(
+      30,
+      daysSinceDue - (p.tax.lastPenaltyDay || 0),
+    );
+    if (overdueDays > 0) {
+      for (const c of CURRENCIES) {
+        const prin = p.tax.principal[c] || 0;
+        if (prin <= 0) continue;
+        const cap = Math.round(prin * ECONOMY_CONFIG.taxMaxPenaltyRatio);
+        const add = Math.round(
+          prin * ECONOMY_CONFIG.taxLatePenaltyDailyRate * overdueDays,
+        );
+        p.tax.penalty[c] = Math.min(cap, (p.tax.penalty[c] || 0) + add);
+      }
+      p.tax.lastPenaltyDay = daysSinceDue;
+    }
+  }
+  if (daysSinceDue >= ECONOMY_CONFIG.taxFreezeAfterDays && !p.tax.frozen) {
+    p.tax.frozen = true;
+    p.tax.frozenAt = t;
+    auditLog(p, t, "ACCOUNT_FROZEN", "Unpaid daily tax reached 7 days overdue");
+  }
 }
+
+function refreshAchievements(p, t) {
+  const ach = (p.achievements ??= {});
+  const unlock = (key, title) => {
+    if (!ach[key]) ach[key] = { key, title, t };
+  };
+  const ownList = Object.keys(p.own).map(item).filter(Boolean);
+  if (ownList.some((a) => a.kind === "Business")) unlock("biz_1", "First Venture");
+  if (ownList.filter((a) => a.kind === "Business").length >= 5) unlock("biz_5", "Commercial Magnate");
+  if (ownList.filter((a) => a.kind === "Business").length >= 10) unlock("biz_10", "All 10 Businesses");
+  if (ownList.some((a) => a.kind === "Property")) unlock("prop_1", "Property Owner");
+  if (ownList.some((a) => a.tier === "luxury" && a.kind === "Property")) unlock("prop_lux", "Luxury Estate");
+  if (ownList.some((a) => a.kind === "Vehicle")) unlock("veh_1", "First Wheels");
+  if (ownList.some((a) => a.category === "Airplanes")) unlock("veh_air", "Private Aviation");
+  if (p.sim) unlock("sim_1", "Empire Connected");
+  if ((p.stats?.taxPaidTotal || 0) > 0) unlock("tax_1", "Compliant Taxpayer");
+  if (Object.values(p.hold || {}).some((h) => h.qty > 0)) unlock("mkt_1", "Market Investor");
+}
+
 function worth(p, q) {
   return Math.round(
     (p.BC +
       p.bank +
-      p.WC * 4 +
+      p.WC * ECONOMY_CONFIG.currencyInBC.WC +
+      p.BE * ECONOMY_CONFIG.currencyInBC.BE +
       Object.values(p.own).reduce(
-        (n, o) => n + item(o.id).price * 100 - (o.arrears || 0),
+        (n, o) => n + (item(o.id)?.price || 0) * 100 - (o.arrears || 0),
         0,
       ) +
       q.reduce(
         (n, a) =>
-          n + (p.hold[a.id]?.qty || 0) * a.quote * (a.c === "WC" ? 4 : 1),
+          n +
+          (p.hold[a.id]?.qty || 0) *
+            a.quote *
+            (ECONOMY_CONFIG.currencyInBC[a.c] || 1),
         0,
       )) /
       100,
   );
 }
-function active(p, t) {
-  return p.sim && p.sim.expiry > t && p.sim.ms > 0;
+
+function hasCallFunds(p, t) {
+  if (!p.sim) return false;
+  if (p.sim.expiry > t && p.sim.ms > 0) return true;
+  return (p.sim.balance || 0) >= ECONOMY_CONFIG.simTariffs.callWcPerMin * 100;
 }
+
 function finish(c, t, reason) {
   c.state = reason;
   c.end = t;
   delete c.offer;
   delete c.answer;
 }
+
 function meter(db, c, t) {
   if (c.end) return;
   if (!c.start) {
-    if (t - c.t >= 45000) finish(c, c.answer ? "Failed" : "Missed");
+    if (t - c.t >= 45000) finish(c, t, c.answer ? "Failed" : "Missed");
     return;
   }
-  let [a, b] = [db.users[c.from].sim, db.users[c.to].sim];
+  const simA = db.users[c.from]?.sim;
+  const simB = db.users[c.to]?.sim;
+  if (!simA || !simB) {
+    finish(c, c.last || t, "Ended");
+    return;
+  }
+  const capFor = (sim) => {
+    if (sim.expiry > c.last && sim.ms > 0) {
+      return Math.min(sim.ms, Math.max(0, sim.expiry - c.last));
+    }
+    const perMsWcCents = (ECONOMY_CONFIG.simTariffs.callWcPerMin * 100) / min;
+    return perMsWcCents > 0 ? Math.floor((sim.balance || 0) / perMsWcCents) : 0;
+  };
   let until = Math.min(
     t,
-    c.last + a.ms,
-    c.last + b.ms,
-    a.expiry,
-    b.expiry,
+    c.last + capFor(simA),
+    c.last + capFor(simB),
     c.pingA + 15000,
     c.pingB + 15000,
   );
   let d = Math.max(0, until - c.last);
-  a.ms -= d;
-  b.ms -= d;
+  for (const sim of [simA, simB]) {
+    if (d <= 0) continue;
+    if (sim.expiry > c.last && sim.ms > 0) {
+      const usedMs = Math.min(d, sim.ms);
+      sim.ms -= usedMs;
+      const rem = d - usedMs;
+      if (rem > 0) {
+        const charge = Math.ceil((rem / min) * ECONOMY_CONFIG.simTariffs.callWcPerMin * 100);
+        sim.balance = Math.max(0, (sim.balance || 0) - charge);
+        pushSimUsage(sim, t, "Call (Pay-As-You-Go)", `${Math.ceil(rem / 1000)}s connected`, charge);
+      }
+    } else {
+      const charge = Math.ceil((d / min) * ECONOMY_CONFIG.simTariffs.callWcPerMin * 100);
+      sim.balance = Math.max(0, (sim.balance || 0) - charge);
+      pushSimUsage(sim, t, "Call (Pay-As-You-Go)", `${Math.ceil(d / 1000)}s connected`, charge);
+    }
+  }
   c.last += d;
-  if (until < t || !a.ms || !b.ms) finish(c, c.last, "Ended");
+  if (until < t || (!capFor(simA) && !simA.ms) || (!capFor(simB) && !simB.ms))
+    finish(c, c.last, "Ended");
 }
+
 function clean(s, n = 400) {
   check(typeof s === "string" && s.trim() && s.length <= n);
   return s.trim();
 }
+
+function generateChallengeSvg(code) {
+  // Renders vector glyphs inside subtle geometric framing so DOM doesn't expose raw plain text string directly
+  const chars = code.split("");
+  const glyphs = chars
+    .map((ch, i) => {
+      const x = 24 + i * 36 + (i % 2 ? 2 : -1);
+      const y = 38 + ((i * 7) % 9) - 4;
+      const rot = ((i * 11) % 15) - 7;
+      return `<text x="${x}" y="${y}" transform="rotate(${rot} ${x} ${y})" fill="#ffe299" font-family="monospace" font-weight="800" font-size="26">${ch}</text>`;
+    })
+    .join("");
+  return `<svg viewBox="0 0 250 64" width="250" height="64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Security Verification Code"><rect width="250" height="64" rx="12" fill="#071226" stroke="rgba(245,195,94,0.45)"/><path d="M12 20 Q 120 8 238 24 M16 48 Q 130 56 236 40" stroke="rgba(120,175,255,0.22)" stroke-width="1.5" fill="none"/>${glyphs}</svg>`;
+}
+
+function createChallenge(p, t) {
+  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  let code = "";
+  for (let i = 0; i < 6; i++) code += alphabet[randomInt(0, alphabet.length)];
+  p.security.challenge = {
+    id: randomUUID(),
+    serverCode: code,
+    svg: generateChallengeSvg(code),
+    expiresAt: t + ECONOMY_CONFIG.backgroundChallengeTtlMs,
+    attempts: 0,
+    maxAttempts: ECONOMY_CONFIG.backgroundMaxAttempts,
+  };
+}
+
+function enforceRateLimit(p, op, t) {
+  if (["view", "bgLeave", "bgReturn", "bgVerify", "claimTab", "heartbeat", "securityFlag"].includes(op)) return;
+  p.security.rates = (p.security.rates || []).filter(
+    (ts) => t - ts < ECONOMY_CONFIG.rateLimitWindowMs,
+  );
+  if (p.security.rates.length >= ECONOMY_CONFIG.rateLimitMaxActions) {
+    auditLog(p, t, "RATE_LIMIT", `Blocked burst on ${op}`);
+    throw Error("Rate limit exceeded. Slow down and try again.");
+  }
+  p.security.rates.push(t);
+}
+
+const FROZEN_BLOCKED_OPS = new Set([
+  "buy",
+  "upgrade",
+  "trade",
+  "sellVehicle",
+  "repairVehicle",
+  "repairProperty",
+  "transfer",
+  "exchange",
+  "simLoad",
+  "simTransfer",
+  "customSim",
+  "deposit",
+  "pause",
+  "lease",
+]);
+
 export function execute(db, uid, x, t = Date.now(), verified = true) {
   check(/^[\w-]{8,100}$/.test(uid) && !Object.hasOwn(Object.prototype, uid));
   db.users ??= {};
   db.calls ??= {};
   db.messages ??= {};
   let p = (db.users[uid] ??= player(uid, t, db));
-  normalize(p, db);
+  normalize(p, db, t);
   let q = quotes(t);
   let { op, id, ref, c, qty, to } = x;
-  if (to !== undefined) {
+
+  if (to !== undefined && op !== "exchange") {
     check(
       typeof to === "string" && /^[a-zA-Z0-9_-]{8,100}$/.test(to),
       "Invalid player",
     );
     if (!Object.hasOwn(db.users, to) && /^\d{9}$/.test(to)) {
       const hit = Object.values(db.users).find((u) => {
-        normalize(u, db);
+        normalize(u, db, t);
         return u.publicId === to || u.sim?.id === to;
       });
       if (hit) to = hit.uid;
@@ -408,15 +676,56 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       typeof ref === "string" && /^[a-zA-Z0-9_-]{1,150}$/.test(ref),
       "Invalid reference",
     );
+
+  // One Active Game Tab Lock (Phase 13)
+  let tabConflict = false;
+  if (x.tabId && typeof x.tabId === "string" && x.tabId.length <= 64) {
+    const lock = p.security.tabLock;
+    const isFreshOther =
+      lock &&
+      lock.tabId !== x.tabId &&
+      t - lock.heartbeatAt < ECONOMY_CONFIG.tabHeartbeatTtlMs;
+    if (op === "claimTab" && x.force) {
+      p.security.tabLock = { tabId: x.tabId, acquiredAt: t, heartbeatAt: t };
+      auditLog(p, t, "TAB_TAKEOVER", "Active session moved to current tab");
+    } else if (isFreshOther) {
+      tabConflict = true;
+      if (op !== "view" && op !== "logout") {
+        throw Error(
+          "Another active game tab holds the session. Return to your original tab or take over this session.",
+        );
+      }
+    } else {
+      p.security.tabLock = {
+        tabId: x.tabId,
+        acquiredAt: lock?.tabId === x.tabId ? lock.acquiredAt : t,
+        heartbeatAt: t,
+      };
+    }
+  }
+
+  // Background Inactivity Detection (Phase 12)
+  if (op === "bgReturn" || op === "view") {
+    if (
+      p.security.awaySince &&
+      t - p.security.awaySince >= ECONOMY_CONFIG.backgroundAwayThresholdMs &&
+      !p.security.challenge
+    ) {
+      createChallenge(p, t);
+    }
+  }
+
   const mine = (m) => m.from === uid || m.to === uid;
   let calls = Object.values(db.calls);
   for (let call of calls)
     if (mine(call) || call.from === to || call.to === to) meter(db, call, t);
   settle(p, t);
+
   let a = item(ref),
     o = a && p.own[ref],
     r = Object.hasOwn(db.users, to) ? db.users[to] : null;
-  if (r) normalize(r);
+  if (r) normalize(r, db, t);
+
   let peer = () => {
     check(r && r !== p, "Unknown recipient");
     check(!p.blocked[to] && !r.blocked[uid], "Contact blocked");
@@ -428,16 +737,96 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     );
     return qty;
   }
-  if (op !== "view") {
+
+  if (!["view", "heartbeat"].includes(op)) {
     check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
+    enforceRateLimit(p, op, t);
+
     if (!p.seen[id]) {
       p.seen[id] = t;
+
+      // Require completion of active background verification challenge before gameplay mutations
+      if (
+        p.security.challenge &&
+        !["bgVerify", "bgLeave", "bgReturn", "claimTab", "securityFlag"].includes(op)
+      ) {
+        if (t > p.security.challenge.expiresAt) {
+          createChallenge(p, t);
+        }
+        throw Error(
+          "Background verification required. Enter the verification code to resume.",
+        );
+      }
+
+      // Freeze policy enforcement (Phase 8)
+      if (p.tax.frozen && FROZEN_BLOCKED_OPS.has(op)) {
+        throw Error(
+          "Account frozen due to unpaid taxes (7+ days overdue). Pay outstanding taxes in EMPIRE PAY to reactivate.",
+        );
+      }
+
       const post = (label, c, d, f = 0, extra = {}) =>
         journal(p, id, t, label, c, d, a ? ref : "", f, extra);
+
       switch (op) {
+        case "bgLeave": {
+          if (!p.security.awaySince) p.security.awaySince = t;
+          break;
+        }
+        case "bgReturn": {
+          if (
+            p.security.awaySince &&
+            t - p.security.awaySince >= ECONOMY_CONFIG.backgroundAwayThresholdMs &&
+            !p.security.challenge
+          ) {
+            createChallenge(p, t);
+          } else {
+            p.security.awaySince = 0;
+          }
+          break;
+        }
+        case "bgVerify": {
+          const ch = p.security.challenge;
+          check(ch, "No active verification challenge");
+          if (t > ch.expiresAt) {
+            createChallenge(p, t);
+            throw Error("Verification code expired. A fresh code was generated.");
+          }
+          const guess = String(x.code || "").trim().toUpperCase();
+          if (guess !== ch.serverCode) {
+            ch.attempts = (ch.attempts || 0) + 1;
+            auditLog(p, t, "BG_VERIFY_FAIL", `Attempt ${ch.attempts}/${ch.maxAttempts}`);
+            if (ch.attempts >= ch.maxAttempts) {
+              createChallenge(p, t);
+              throw Error("Too many incorrect verification attempts. Code rotated.");
+            }
+            throw Error("Incorrect verification code. Check and try again.");
+          }
+          p.security.challenge = null;
+          p.security.awaySince = 0;
+          auditLog(p, t, "BG_VERIFY_OK", "Session resumed");
+          break;
+        }
+        case "claimTab": {
+          check(x.tabId && typeof x.tabId === "string", "Invalid tab identifier");
+          p.security.tabLock = { tabId: x.tabId, acquiredAt: t, heartbeatAt: t };
+          break;
+        }
+        case "securityFlag": {
+          p.security.warnings = (p.security.warnings || 0) + 1;
+          auditLog(p, t, "CLIENT_SECURITY_WARNING", clean(x.text || "DevTools shortcut", 120));
+          break;
+        }
         case "buy": {
-          check(a && !o, "Already owned or unavailable");
+          const buyItem = activeItem(ref);
+          check(buyItem && !p.own[ref], "Already owned or unavailable");
+          a = buyItem;
           const cur = a.c || "BC";
+          const taxInfo = getPurchaseTaxRate(a);
+          const baseCents = a.price * 100;
+          const taxCents = Math.round(baseCents * taxInfo.rate);
+          const totalCents = baseCents + taxCents;
+
           if (a.kind === "SIM") {
             if (p.sim) {
               check(
@@ -457,23 +846,42 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
                 p.sim?.id !== customNum && !simExists(db, customNum, uid),
                 "SIM number already taken",
               );
-              const totalWc =
-                (cur === "WC" ? a.price * 100 : 0) + CUSTOM_SIM_FEE_WC * 100;
-              check(p.WC >= totalWc, "Insufficient WC");
+              const feeCents = CUSTOM_SIM_FEE_WC * 100;
+              const feeTaxCents = Math.round(feeCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+              const neededWc =
+                (cur === "WC" ? totalCents : 0) + feeCents + feeTaxCents;
+              check(p.WC >= neededWc, "Insufficient WC");
             }
-            check(p[cur] >= a.price * 100, "Insufficient " + cur);
-            post(a.name, cur, -a.price * 100);
+            check(p[cur] >= totalCents, "Insufficient " + cur);
+            post(a.name, cur, -totalCents, taxCents, {
+              baseCents,
+              taxRate: taxInfo.rate,
+              taxCents,
+              isTaxReceipt: true,
+              taxType: "Normal Purchase Tax (2.5%)",
+            });
+            p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + taxCents;
+            p.stats.taxPaidTotal += taxCents;
+
             if (customNum) {
+              const feeCents = CUSTOM_SIM_FEE_WC * 100;
+              const feeTax = Math.round(feeCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
               journal(
                 p,
                 id + "n",
                 t,
                 "Custom SIM Number",
                 "WC",
-                -CUSTOM_SIM_FEE_WC * 100,
+                -(feeCents + feeTax),
                 ref,
-                0,
-                { simNumber: customNum },
+                feeTax,
+                {
+                  simNumber: customNum,
+                  baseCents: feeCents,
+                  taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
+                  taxCents: feeTax,
+                  isTaxReceipt: true,
+                },
               );
             }
             const nextSimId =
@@ -484,26 +892,115 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               id: nextSimId,
               owner: p.publicId,
               type: ref,
+              balance: p.sim?.balance || 0,
               ms: p.sim?.ms || 0,
+              sms: p.sim?.sms || 0,
+              dataMb: p.sim?.dataMb || 0,
               expiry: p.sim?.expiry || 0,
+              usage: p.sim?.usage || [],
               ...(p.sim?.pack ? { pack: p.sim.pack } : {}),
               ...(p.sim?.freeDay !== undefined ? { freeDay: p.sim.freeDay } : {}),
             };
+            pushSimUsage(p.sim, t, "SIM Activated", `${a.name} (${nextSimId})`, 0);
           } else if (a.sim) {
             check(
-              p.sim?.type === a.sim && (p.sim.expiry <= t || !p.sim.ms),
-              "Choose a matching SIM with no active package",
+              p.sim && (a.sim === "ALL" || p.sim.type === a.sim),
+              "Choose a matching SIM for this package",
             );
-            post(a.name, cur, -a.price * 100);
+            check(
+              p.sim.expiry <= t || (!p.sim.ms && !p.sim.sms && !p.sim.dataMb),
+              "Current SIM package is still active",
+            );
+            post(a.name, cur, -totalCents, taxCents, {
+              baseCents,
+              taxRate: taxInfo.rate,
+              taxCents,
+              isTaxReceipt: true,
+              taxType: "SIM Package Tax (2.5%)",
+            });
+            p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + taxCents;
+            p.stats.taxPaidTotal += taxCents;
             Object.assign(p.sim, {
               pack: ref,
               expiry: t + a.days * day,
-              ms: a.minutes * min,
+              ms: (a.minutes || 0) * min,
+              sms: a.sms || 0,
+              dataMb: a.dataMb || 0,
             });
+            pushSimUsage(p.sim, t, "Package Activated", `${a.name} (${a.days}d)`, 0);
           } else {
-            post(a.name, cur, -a.price * 100);
-            p.own[ref] = { id: ref, t, last: t, level: 1, receipt: id };
+            post(a.name, cur, -totalCents, taxCents, {
+              baseCents,
+              taxRate: taxInfo.rate,
+              taxCents,
+              isTaxReceipt: true,
+              taxType: `${a.kind} Asset Tax (${Math.round(taxInfo.rate * 100)}%)`,
+            });
+            p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + taxCents;
+            p.stats.taxPaidTotal += taxCents;
+            p.own[ref] = {
+              id: ref,
+              t,
+              last: t,
+              level: 1,
+              receipt: id,
+              uncollected: 0,
+              condition: 100,
+            };
           }
+          break;
+        }
+        case "simLoad": {
+          check(p.sim, "Install a SIM before loading balance");
+          const v = amount();
+          check(
+            v >= ECONOMY_CONFIG.simLoadMinWC && v <= ECONOMY_CONFIG.simLoadMaxWC,
+            `SIM load must be between ${ECONOMY_CONFIG.simLoadMinWC.toLocaleString()} and ${ECONOMY_CONFIG.simLoadMaxWC.toLocaleString()} WC`,
+          );
+          const baseCents = v * 100;
+          const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+          const totalCents = baseCents + taxCents;
+          post(`SIM Load (${v.toLocaleString()} WC)`, "WC", -totalCents, taxCents, {
+            baseCents,
+            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
+            taxCents,
+            isTaxReceipt: true,
+            taxType: "SIM Load Purchase Tax (2.5%)",
+          });
+          p.sim.balance = (p.sim.balance || 0) + baseCents;
+          p.tax.paidByCur.WC = (p.tax.paidByCur.WC || 0) + taxCents;
+          p.stats.taxPaidTotal += taxCents;
+          pushSimUsage(p.sim, t, "SIM Balance Loaded", `+${v.toLocaleString()} WC prepaid`, baseCents);
+          break;
+        }
+        case "simTransfer": {
+          check(p.sim, "Install a SIM first");
+          peer();
+          check(r.sim, "Recipient does not have an active SIM");
+          const v = amount();
+          const baseCents = v * 100;
+          const feeCents = Math.round(baseCents * ECONOMY_CONFIG.simTransferTaxRate);
+          const totalCents = baseCents + feeCents;
+          check(
+            (p.sim.balance || 0) >= totalCents,
+            "Insufficient SIM prepaid balance",
+          );
+          p.sim.balance -= totalCents;
+          r.sim.balance = (r.sim.balance || 0) + baseCents;
+          pushSimUsage(p.sim, t, "SIM Balance Sent", `To ${r.sim.id} (${feeCents / 100} WC fee)`, totalCents);
+          pushSimUsage(r.sim, t, "SIM Balance Received", `From ${p.sim.id}`, baseCents);
+          p.log[id] = {
+            id,
+            t,
+            label: `SIM Transfer to ${r.sim.id}`,
+            c: "WC",
+            delta: 0,
+            fee: feeCents,
+            baseCents,
+            taxCents: feeCents,
+            taxRate: ECONOMY_CONFIG.simTransferTaxRate,
+            simTransfer: true,
+          };
           break;
         }
         case "customSim": {
@@ -516,18 +1013,27 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           check(/^\d{9}$/.test(customNum), "Enter a valid 9-digit SIM number");
           check(p.sim.id !== customNum, "You already own this SIM number");
           check(!simExists(db, customNum, uid), "SIM number already taken");
+          const baseCents = CUSTOM_SIM_FEE_WC * 100;
+          const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
           journal(
             p,
             id,
             t,
             "Custom SIM Number",
             "WC",
-            -CUSTOM_SIM_FEE_WC * 100,
+            -(baseCents + taxCents),
             p.sim.type,
-            0,
-            { simNumber: customNum },
+            taxCents,
+            {
+              simNumber: customNum,
+              baseCents,
+              taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
+              taxCents,
+              isTaxReceipt: true,
+            },
           );
           p.sim.id = customNum;
+          pushSimUsage(p.sim, t, "Custom Number", customNum, baseCents + taxCents);
           break;
         }
         case "claimFreePack": {
@@ -541,14 +1047,17 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             "Daily free package already claimed today",
           );
           check(
-            p.sim.expiry <= t || !p.sim.ms,
+            p.sim.expiry <= t || (!p.sim.ms && !p.sim.sms && !p.sim.dataMb),
             "Current SIM package is still active",
           );
           p.sim.freeDay = today;
           p.sim.pack = "FREE_S2";
           p.sim.ms = FREE_EXEC_PACK.minutes * min;
+          p.sim.sms = FREE_EXEC_PACK.sms;
+          p.sim.dataMb = FREE_EXEC_PACK.dataMb;
           p.sim.expiry = t + FREE_EXEC_PACK.hours * 60 * min;
           journal(p, id, t, "Executive SIM · Daily Free Pack", "BC", 0, "S2");
+          pushSimUsage(p.sim, t, "Daily Free Pack", `${FREE_EXEC_PACK.minutes}m / ${FREE_EXEC_PACK.sms} SMS`, 0);
           break;
         }
         case "upgrade": {
@@ -557,7 +1066,14 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             "Upgrade unavailable",
           );
           let u = upgrade(a, o.level);
-          post("Upgrade to " + (o.level + 1), u.c, -u.price * 100);
+          const baseCents = u.price * 100;
+          const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+          post("Upgrade " + a.name + " → L" + (o.level + 1), u.c, -(baseCents + taxCents), taxCents, {
+            baseCents,
+            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
+            taxCents,
+            isTaxReceipt: true,
+          });
           o.end = t + u.minutes * min;
           break;
         }
@@ -566,19 +1082,46 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           if (o.paused) o.last = t;
           o.paused = !o.paused;
           break;
+        case "collectProfit": {
+          const targets =
+            ref && ref !== "all"
+              ? (() => {
+                  check(a?.driver && o, "Business not owned");
+                  return [[ref, a, o]];
+                })()
+              : Object.entries(p.own)
+                  .map(([k, own]) => [k, item(k), own])
+                  .filter(([, meta]) => meta?.driver);
+          check(targets.length > 0, "No owned businesses");
+          let collected = 0;
+          for (const [, , own] of targets) {
+            const avail = own.uncollected || 0;
+            if (avail > 0) {
+              own.uncollected = 0;
+              own.lastCollected = t;
+              collected += avail;
+            }
+          }
+          check(collected > 0, "No business profit ready to collect yet");
+          journal(
+            p,
+            id,
+            t,
+            targets.length === 1
+              ? "Profit Collected · " + targets[0][1].name
+              : `Business Profit Collected (${targets.length})`,
+            "BC",
+            collected,
+            targets.length === 1 ? targets[0][0] : "",
+          );
+          p.earned += collected;
+          p.stats.collectedProfit += collected;
+          break;
+        }
         case "lease": {
           check(a?.rent && o, "Property not owned");
           check(!o.tenant, "Property already occupied");
-          const names = [
-            "Ali",
-            "Hina",
-            "Yasir",
-            "Fatima",
-            "Iman",
-            "Zain",
-            "Sana",
-            "Bilal",
-          ];
+          const names = ["Ali", "Hina", "Yasir", "Fatima", "Iman", "Zain", "Sana", "Bilal"];
           o.tenant = names[Math.floor(random(p.uid + ref + t) * names.length)];
           o.last = t;
           break;
@@ -588,136 +1131,207 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             ref && ref !== "all"
               ? (() => {
                   check(a?.rent && o, "Property not owned");
-                  check(o.tenant, "Property is vacant. Find a tenant first.");
                   return [[ref, a, o]];
                 })()
               : Object.entries(p.own)
                   .map(([k, own]) => [k, item(k), own])
-                  .filter(([, meta, own]) => meta?.rent && own?.tenant);
-          check(targets.length > 0, "No occupied properties to collect rent from");
-          let totalCollected = 0;
-          let totalWc = 0;
-          for (const [propId, meta, own] of targets) {
-            if (!own.tenant) continue;
-            const netPerShift = Math.max(
-              0,
-              Math.round((meta.rent - meta.cost) * 100),
-            );
-            const elapsed = Math.max(0, t - (own.last || t));
-            const accrued = Math.floor((elapsed * netPerShift) / shift);
-            if (accrued >= 1) {
-              own.last = t;
-              own.profit = (own.profit || 0) + accrued;
-              totalCollected += accrued;
-              totalWc += Math.floor((accrued * (meta.share || 10)) / 100);
+                  .filter(([, meta]) => meta?.rent);
+          check(targets.length > 0, "No owned properties");
+          let collected = 0;
+          for (const [, , own] of targets) {
+            const avail = own.uncollected || 0;
+            if (avail > 0) {
+              own.uncollected = 0;
+              own.lastCollected = t;
+              collected += avail;
             }
           }
           check(
-            totalCollected >= 1,
-            "Rent is still accruing. Wait a few seconds and collect again.",
+            collected >= 1,
+            "No rent ready yet. Rent accrues every 10 minutes while occupied.",
           );
+          const rentCur = ECONOMY_CONFIG.rentCurrency;
           journal(
             p,
             id,
             t,
             targets.length === 1
-              ? "Rent · " + targets[0][1].name
-              : `Rent collected (${targets.length} properties)`,
-            "BC",
-            totalCollected,
+              ? "Rent Collected · " + targets[0][1].name
+              : `Property Rent Collected (${targets.length})`,
+            rentCur,
+            collected,
             targets.length === 1 ? targets[0][0] : "",
           );
-          if (totalWc >= 1) {
-            journal(
-              p,
-              id + "w",
-              t,
-              targets.length === 1
-                ? "Rent profit WC · " + targets[0][1].name
-                : `Rent profit WC (${targets.length} properties)`,
-              "WC",
-              totalWc,
-              targets.length === 1 ? targets[0][0] : "",
-            );
-          }
-          p.earned += totalCollected;
+          p.earned += collected * (ECONOMY_CONFIG.currencyInBC[rentCur] || 1);
+          p.stats.collectedRent += collected;
+          break;
+        }
+        case "repairProperty": {
+          check(a?.rent && o, "Property not owned");
+          const wear = Math.max(0, 100 - (o.condition ?? 100));
+          check(wear > 0, "Property is already at 100% condition");
+          const baseCents = Math.max(
+            100,
+            Math.round(a.price * 100 * ECONOMY_CONFIG.propertyRepairCostRatio * (wear / 50)),
+          );
+          const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+          post(`Property Maintenance · ${a.name}`, "BC", -(baseCents + taxCents), taxCents, {
+            baseCents,
+            taxCents,
+            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
+            isTaxReceipt: true,
+          });
+          o.condition = 100;
+          break;
+        }
+        case "repairVehicle": {
+          check(a?.kind === "Vehicle" && o, "Vehicle not owned");
+          const wear = Math.max(0, 100 - (o.condition ?? 100));
+          check(wear > 0, "Vehicle is already in mint condition");
+          const baseCents = Math.max(
+            100,
+            Math.round(a.price * 100 * ECONOMY_CONFIG.vehicleRepairCostRatio * (wear / 10)),
+          );
+          const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+          post(`Garage Service · ${a.name}`, "BC", -(baseCents + taxCents), taxCents, {
+            baseCents,
+            taxCents,
+            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
+            isTaxReceipt: true,
+          });
+          o.condition = 100;
+          break;
+        }
+        case "sellVehicle": {
+          check(a?.kind === "Vehicle" && o, "Vehicle not owned");
+          const condFactor = Math.max(0.5, (o.condition ?? 100) / 100);
+          const grossCents = Math.round(
+            a.price * 100 * ECONOMY_CONFIG.vehicleResaleRatio * condFactor,
+          );
+          const taxCents = Math.round(grossCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+          const netCents = grossCents - taxCents;
+          post(`Dealership Trade-In · ${a.name}`, "BC", netCents, taxCents, {
+            baseCents: grossCents,
+            taxCents,
+            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
+            isTaxReceipt: true,
+          });
+          delete p.own[ref];
           break;
         }
         case "payTax": {
-          const kind = ["business", "property", "maintenance", "all"].includes(
-            ref,
-          )
+          const target = ["all", "BC", "WC", "BE", "maintenance"].includes(ref)
             ? ref
             : "all";
-          p.tax ??= {
-            business: 0,
-            property: 0,
-            maintenance: 0,
-            paid: 0,
-            lastAssess: t,
-          };
-          const due =
-            kind === "all"
-              ? (p.tax.business || 0) +
-                (p.tax.property || 0) +
-                (p.tax.maintenance || 0)
-              : p.tax[kind] || 0;
-          check(
-            due >= 1,
-            "No " +
-              (kind === "all" ? "taxes or maintenance" : kind) +
-              " due right now",
-          );
-          const labels = {
-            business: "Business Tax",
-            property: "Property Tax",
-            maintenance: "House Maintenance",
-            all: "Empire Tax & Maintenance",
-          };
-          journal(p, id, t, labels[kind], "BC", -due, kind);
-          if (kind === "all") {
-            p.tax.business = 0;
-            p.tax.property = 0;
-            p.tax.maintenance = 0;
-          } else {
-            p.tax[kind] = 0;
+          let paidAny = 0;
+          if (target === "maintenance" || target === "all") {
+            const mDue = p.tax.maintenance || 0;
+            if (mDue > 0) {
+              journal(p, id + "m", t, "Property Maintenance Settlement", "BC", -mDue, "maintenance", 0, {
+                isTaxReceipt: true,
+              });
+              p.tax.maintenance = 0;
+              p.tax.paid += mDue;
+              p.tax.paidByCur.BC = (p.tax.paidByCur.BC || 0) + mDue;
+              p.stats.taxPaidTotal += mDue;
+              paidAny += mDue;
+              for (const [assetId, own] of Object.entries(p.own)) {
+                if (item(assetId)?.rent) own.condition = 100;
+              }
+            }
           }
-          p.tax.paid = (p.tax.paid || 0) + due;
-          if (kind === "maintenance" || kind === "all") {
-            for (const [assetId, own] of Object.entries(p.own)) {
-              if (item(assetId)?.rent) own.condition = 100;
+          const curs = target === "all" ? CURRENCIES : CURRENCIES.includes(target) ? [target] : [];
+          for (const cur of curs) {
+            const due = taxTotalForCurrency(p.tax, cur);
+            if (due > 0) {
+              journal(
+                p,
+                id + cur,
+                t,
+                `Empire Ownership Tax (${cur})`,
+                cur,
+                -due,
+                cur,
+                0,
+                {
+                  principal: p.tax.principal[cur] || 0,
+                  penalty: p.tax.penalty[cur] || 0,
+                  isTaxReceipt: true,
+                },
+              );
+              p.tax.principal[cur] = 0;
+              p.tax.penalty[cur] = 0;
+              p.tax.paid += due * (ECONOMY_CONFIG.currencyInBC[cur] || 1);
+              p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + due;
+              p.stats.taxPaidTotal += due * (ECONOMY_CONFIG.currencyInBC[cur] || 1);
+              paidAny += due;
+            }
+          }
+          check(paidAny > 0, "No matching taxes or maintenance due right now");
+          if (totalTaxDebtBCEquiv(p.tax) === 0) {
+            p.tax.dueSince = 0;
+            p.tax.lastPenaltyDay = 0;
+            if (p.tax.frozen) {
+              p.tax.frozen = false;
+              p.tax.frozenAt = 0;
+              auditLog(p, t, "ACCOUNT_UNFROZEN", "All outstanding taxes cleared");
             }
           }
           break;
         }
         case "exchange": {
+          const fromCur = CURRENCIES.includes(x.from) ? x.from : "BC";
+          const toCur = CURRENCIES.includes(c) ? c : CURRENCIES.includes(x.to) ? x.to : "WC";
+          check(fromCur !== toCur, "Select two different currencies to convert");
           let v = amount();
-          check(v % 100 === 0, "Use multiples of 100");
+          const equivBC = v * ECONOMY_CONFIG.currencyInBC[fromCur];
           let today = Math.floor(t / day);
           if (p.day !== today) {
             p.day = today;
             p.used = 0;
           }
-          check(p.used + v <= 500000, "Daily limit reached");
-          post("Exchange", "BC", -v * 100);
+          check(
+            p.used + equivBC <= ECONOMY_CONFIG.dailyConversionCapBC,
+            "Daily conversion limit reached",
+          );
+          const fromVal = ECONOMY_CONFIG.currencyInBC[fromCur];
+          const toVal = ECONOMY_CONFIG.currencyInBC[toCur];
+          const grossToCents = Math.floor((v * 100 * fromVal) / toVal);
+          const taxToCents = Math.round(grossToCents * ECONOMY_CONFIG.conversionTaxRate);
+          const netToCents = grossToCents - taxToCents;
+          check(netToCents >= 1, "Conversion amount too small after 5% tax");
+
+          post(`FX Out (${fromCur} → ${toCur})`, fromCur, -v * 100, 0, {
+            conversionPair: `${fromCur}->${toCur}`,
+          });
           journal(
             p,
             id + "w",
             t,
-            "Exchange credit",
-            "WC",
-            v * 24.5,
+            `FX Credit (${fromCur} → ${toCur})`,
+            toCur,
+            netToCents,
             "",
-            v * 0.5,
+            taxToCents,
+            {
+              baseCents: grossToCents,
+              taxCents: taxToCents,
+              taxRate: ECONOMY_CONFIG.conversionTaxRate,
+              isTaxReceipt: true,
+              taxType: "Currency Conversion Tax (5%)",
+            },
           );
-          p.used += v;
+          p.tax.paidByCur[toCur] = (p.tax.paidByCur[toCur] || 0) + taxToCents;
+          p.stats.taxPaidTotal += taxToCents * (ECONOMY_CONFIG.currencyInBC[toCur] || 1);
+          p.stats.conversions += 1;
+          p.used += equivBC;
           break;
         }
         case "deposit":
         case "withdraw": {
           let v = amount() * 100 * (op === "deposit" ? 1 : -1);
           check(p.bank + v >= 0, "Insufficient deposit");
-          post(op, "BC", -v);
+          post(op === "deposit" ? "Bank Deposit" : "Bank Withdrawal", "BC", -v);
           p.bank += v;
           break;
         }
@@ -725,16 +1339,33 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           peer();
           check(
             verified && ["WC", "BC"].includes(c),
-            "Sign in with a Google account to send BC or WC",
+            "Link or sign in with a Google account to transfer BC or WC",
           );
           let v = amount() * 100;
+          const taxRate = getTransferTaxRate(c, qty);
+          const taxCents = Math.round(v * taxRate);
+          const netCents = v - taxCents;
+          check(netCents >= 1, "Transfer amount too small after transfer tax");
           check(
-            p.earned >= v * (c === "BC" ? 1 : 4),
+            p.earned >= v * (c === "BC" ? 1 : ECONOMY_CONFIG.currencyInBC.WC),
             "Transfer limit is based on earned operating income",
           );
-          p.earned -= v * (c === "BC" ? 1 : 4);
-          post("To " + to, c, -v);
-          journal(r, "in" + uid + id, t, "From " + uid, c, v);
+          p.earned -= v * (c === "BC" ? 1 : ECONOMY_CONFIG.currencyInBC.WC);
+          post("Transfer to " + to, c, -v, taxCents, {
+            baseCents: v,
+            taxCents,
+            taxRate,
+            recipientNet: netCents,
+            isTaxReceipt: true,
+            taxType: `Transfer Slab Tax (${Math.round(taxRate * 100)}%)`,
+          });
+          journal(r, "in" + uid + id, t, "Transfer from " + uid, c, netCents, "", 0, {
+            grossSent: v,
+            taxDeducted: taxCents,
+          });
+          p.tax.paidByCur[c] = (p.tax.paidByCur[c] || 0) + taxCents;
+          p.stats.taxPaidTotal += taxCents * (ECONOMY_CONFIG.currencyInBC[c] || 1);
+          p.stats.transfers += 1;
           break;
         }
         case "trade": {
@@ -745,22 +1376,28 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           );
           let n = amount(),
             v = n * m.quote,
-            f = Math.ceil(v * 0.0125),
+            buy = x.side === "Buy",
+            rate = buy ? ECONOMY_CONFIG.normalPurchaseTaxRate : ECONOMY_CONFIG.marketSellFeeRate,
+            f = Math.ceil(v * rate),
             h = (p.hold[ref] ??= { qty: 0, basis: 0 });
           check(
-            x.side === "Buy" || (x.side === "Sell" && n <= h.qty),
+            buy || (x.side === "Sell" && n <= h.qty),
             "Invalid sale",
           );
-          let buy = x.side === "Buy";
           post(x.side + " " + n + " " + ref, m.c, (buy ? -v : v) - f, f, {
             ref,
             quantity: n,
             unit: m.quote,
+            baseCents: v,
+            taxCents: f,
+            taxRate: rate,
+            isTaxReceipt: buy,
           });
           h.basis = buy
             ? h.basis + v + f
             : Math.round((h.basis * (h.qty - n)) / h.qty);
           h.qty += buy ? n : -n;
+          p.stats.trades += 1;
           break;
         }
         case "name":
@@ -790,17 +1427,32 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           peer();
           p.read[to] = t;
           break;
-        case "message":
+        case "message": {
           peer();
           check(!p.sent || t - p.sent >= 1200, "Please slow down");
+          let simCost = 0;
+          if (p.sim && x.viaSim !== false) {
+            if (p.sim.expiry > t && (p.sim.sms || 0) > 0) {
+              p.sim.sms -= 1;
+              pushSimUsage(p.sim, t, "SMS Sent (Package)", `To ${r.publicId}`, 0);
+            } else if ((p.sim.balance || 0) >= ECONOMY_CONFIG.simTariffs.smsWcPerMsg * 100) {
+              simCost = Math.round(ECONOMY_CONFIG.simTariffs.smsWcPerMsg * 100);
+              p.sim.balance -= simCost;
+              pushSimUsage(p.sim, t, "SMS Sent (Balance)", `To ${r.publicId}`, simCost);
+            } else if (x.viaSim === true) {
+              throw Error("Insufficient SIM balance or SMS allowance");
+            }
+          }
           p.sent = t;
+          p.stats.smsSent += 1;
           db.messages[uid + id] = { t, from: uid, to, text: clean(x.text) };
           break;
+        }
         case "dial": {
           peer();
           check(
-            active(p, t) && active(r, t),
-            "Both players need active minutes",
+            hasCallFunds(p, t) && hasCallFunds(r, t),
+            "Both players need an active SIM package or prepaid balance",
           );
           check(
             !calls.some(
@@ -810,6 +1462,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           );
           check(!p.dial || t - p.dial > 5000, "Please wait");
           p.dial = t;
+          p.stats.callsMade += 1;
           db.calls[uid + id] = {
             id: uid + id,
             t,
@@ -834,7 +1487,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             );
             break;
           }
-          check(active(p, t), "Package expired");
+          check(hasCallFunds(p, t), "Package or prepaid SIM balance exhausted");
           if (op === "answer") {
             check(uid === b.to && !b.answer);
             b.answer = clean(x.sdp, 18000);
@@ -854,11 +1507,13 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         default:
           throw Error("Unknown command");
       }
+      refreshAchievements(p, t);
     }
   }
+
   const directory = Object.values(db.users)
     .map((v) => {
-      normalize(v);
+      normalize(v, db, t);
       return {
         uid: v.uid,
         publicId: v.publicId,
@@ -868,10 +1523,22 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       };
     })
     .sort((a, b) => b.count - a.count);
-  let { seen, ...me } = p;
+
+  // Strip server-private fields (seen, security.rates, challenge.serverCode) before returning to client
+  let { seen, ...meRaw } = p;
+  let me = structuredClone(meRaw);
+  if (me.security?.challenge) {
+    const { serverCode, ...pubChallenge } = me.security.challenge;
+    me.security.challenge = pubChallenge;
+  }
+  if (me.security) {
+    me.security.tabConflict = tabConflict;
+  }
+  delete me.security?.rates;
+  delete me.log;
+
   const page = Math.max(0, Math.min(1000000, Number(x.page) | 0));
   let logs = Object.values(p.log).sort((a, b) => b.t - a.t);
-  delete me.log;
   let messages = Object.values(db.messages)
     .filter(mine)
     .sort((a, b) => a.t - b.t);
@@ -882,17 +1549,22 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     if (m.to === uid && m.t > (p.read[m.from] || 0))
       counts[m.from] = (counts[m.from] || 0) + 1;
   let purchases = logs.filter((l) => item(l.ref) && !l.shifts && l.delta < 0);
+  let taxReceipts = logs.filter((l) => l.isTaxReceipt);
   let byAsset = {};
   for (let l of logs)
     if (item(l.ref))
       (byAsset[l.ref] ??= []).length < 5 && byAsset[l.ref].push(l);
+
   return {
     counts,
     byAsset,
     purchases,
+    taxReceipts: taxReceipts.slice(0, 40),
     thread: thread.slice(-offset - 50, offset ? -offset : undefined),
     more: thread.length > offset + 50,
-    documents: Object.values(p.own).map((o) => p.log[o.receipt]),
+    documents: Object.values(p.own)
+      .map((o) => p.log[o.receipt])
+      .filter(Boolean),
     me,
     t,
     q,
