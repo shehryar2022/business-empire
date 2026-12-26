@@ -15,7 +15,7 @@ import {
 } from "./economy.config.js";
 import * as voice from "./voice.js";
 import {
-  nav,
+  nav, matchesFleet,
   ni,
   apps,
   icon,
@@ -342,11 +342,11 @@ function login(reason = "", isError = false) {
     <div class="authHeroPane">
       ${logo}
       <div class="authHeroCopy">
-        <div class="authKicker">Strategic Commercial Tycoon · v${esc(APP_VERSION)}</div>
-        <h1>Build Your <span>Commercial</span> Empire</h1>
+        <div class="authKicker">Online tycoon · v${esc(APP_VERSION)}</div>
+        <h1>Build your <span>empire</span></h1>
         <p class="authLead">Acquire industrial companies, curate real estate holdings, trade live markets, assemble an exotic showroom, and command mobile banking inside Empire Pay.</p>
         <div class="authPillars">
-          <div class="glassSubCard"><strong>10 Industries</strong><p>Scale operations from Grocery to Shopping Malls through 10 upgrade levels.</p></div>
+          <div class="glassSubCard"><strong>18 Industries</strong><p>Scale operations from Grocery to Shopping Malls through 10 upgrade levels.</p></div>
           <div class="glassSubCard"><strong>6 Asset Classes</strong><p>Real estate rentals, stock &amp; crypto terminals, vehicles, and aircraft.</p></div>
           <div class="glassSubCard"><strong>Empire Pay &amp; SIM</strong><p>Multi-currency vault, FX desk, tax authority, SIM packages, and BC Bank transfers.</p></div>
         </div>
@@ -355,8 +355,8 @@ function login(reason = "", isError = false) {
     </div>
     <div class="authActionPane">
       <div class="glassPanel authBox">
-        <small class="kicker">Access Terminal</small>
-        <h2>${signed ? "Session Ready" : "Enter Game World"}</h2>
+        <small class="kicker">Business Empire · By Downfall</small>
+        <h2>${signed ? "Session Ready" : "Start playing"}</h2>
         <div class="authButtons">
           ${
             signed
@@ -370,7 +370,7 @@ function login(reason = "", isError = false) {
           reason ||
             (signed
               ? "Authenticated · Reconnect to your saved empire."
-              : "Start instantly as a Guest or sign in with Google. Guests can link Google later without losing progress."),
+              : "Start instantly as a Guest or sign in with Google. Guest saves stay separate. Signing out loses guest access."),
         )}</p>
       </div>
     </div>
@@ -750,9 +750,10 @@ function ensureAppShell(taxStatus, readyProfit, totalAssets, isGuestAccount) {
       <nav class="mobBottomBar" aria-label="Mobile Navigation">
         ${[
           [0, "Home"],
+          [5,"Mobile"],
           [1, "Ventures"],
           [2, "Estates"],
-          [5, "Mobile"],
+
         ]
           .map(([idx, lbl]) =>
             button(
@@ -768,7 +769,7 @@ function ensureAppShell(taxStatus, readyProfit, totalAssets, isGuestAccount) {
   } else {
     root.innerHTML = `<div id="appShell" class="desktopShell" data-mode="desktop">
       <header class="cmdTopBar">
-        <div class="cmdTopTitle">
+        <div class="cmdTopTitle"><i class="jewel"></i>
           <span class="cmdTopWordmark">BUSINESS <span>EMPIRE</span></span>
           <span id="cmdTopMeta" class="cmdTopSectionLabel">${esc(nav[section])} · ${esc(p.name)} · UID ${esc(myId(p))} · ${isGuestAccount ? "Guest" : "Verified"}</span>
         </div>
@@ -783,10 +784,9 @@ function ensureAppShell(taxStatus, readyProfit, totalAssets, isGuestAccount) {
         </div>
       </header>
       <aside class="cmdRail" aria-label="Primary Game Sectors">
-        ${nav
-          .map((label, i) =>
+        ${[0,5,1,2,3,4,6,7].map(i =>
             button(
-              icon(ni[i]) + `<span>${esc(label.split(" ")[0])}</span>`,
+              icon(ni[i]) + `<span>${esc(nav[i])}</span>`,
               "nav:" + i,
               `railItem ${section === i ? "active" : ""} ${i === 5 && (d.unread || taxStatus.debtEquiv > 0) ? "hasIndicator" : ""}`,
             ),
@@ -845,6 +845,7 @@ async function render(force = false) {
   }
 
   const stageEl = $("#stage");
+  if(stageEl) stageEl.dataset.sector=section;
   if (!stageEl) return;
 
   // Keep local selection valid
@@ -868,7 +869,7 @@ async function render(force = false) {
     }
   } else if (section === 4) {
     const chosen = (tab ? owned(p, vehicles) : vehicles).filter(
-      (a) => !filter || a.category === filter,
+      (a) => matchesFleet(a, filter),
     );
     const activeVeh = chosen.find((v) => v.id === featured) || chosen[0];
     if (activeVeh) featured = activeVeh.id;
@@ -1016,6 +1017,7 @@ function reportSheet() {
 
 function wallet(op) {
   const transfer = op === "transfer";
+  if(transfer && !local && auth.isAnonymous()) return dialog("Send money",blank("Only Google players can send funds. Guest accounts stay separate."));
   if (transfer && !others(d, p).length)
     return dialog("P2P Transfer", blank("No other players online in directory yet."));
   const title =
@@ -1273,6 +1275,7 @@ function go(i) {
   filter = chat = "";
   page = offset = 0;
   if (modal.open) modal.close();
+  document.querySelector("main")?.scrollTo(0,0);
   window.scrollTo(0, 0);
 }
 
@@ -1371,9 +1374,10 @@ async function act(action) {
     document.querySelector(".showroomStage")?.scrollIntoView({ block: "nearest" });
     return;
   }
+  if(op==="fleet"){filter=id; featured="";return render(true)}
   if (op === "cycle") {
     const list = (tab ? owned(p, vehicles) : vehicles).filter(
-      (a) => !filter || a.category === filter,
+      (a) => matchesFleet(a, filter),
     );
     if (!list.length) return;
     const index = Math.max(
@@ -1384,53 +1388,6 @@ async function act(action) {
     return render(true);
   }
   if (op === "resume") return sync();
-  if (op === "linkGoogle") {
-    if (local) {
-      return dialog(
-        "Link Google Account (Keep Progress)",
-        '<p class="mutedProse">Link your Guest empire to a Google account so all cash, SIM, businesses, properties, and vehicles stay attached to this profile.</p>' +
-          form(
-            "googleLogin",
-            input("email", "Google email", "email") + input("name", "Display name"),
-            "Link Google Account",
-          ),
-      );
-    }
-    try {
-      await auth.google();
-      toast("Google account linked in-place!");
-      sync();
-    } catch (err) {
-      if (err.code === "auth/credential-already-in-use") {
-        dialog(
-          "Google Account Already Used",
-          '<p class="mutedProse">That Google account already has a saved empire. Switch to that existing Google empire instead?</p>' +
-            `<div class="actionCluster">${button("Switch to Existing Google Empire", "switchGoogleAccount", "btnPrimary")}${button("Keep Current Guest Empire", "close", "btnGhost")}</div>`,
-        );
-      } else {
-        reportError(err, "Auth");
-      }
-    }
-    return;
-  }
-  if (op === "switchGoogleAccount") {
-    modal.close();
-    try {
-      await auth.switchToGoogle();
-      sync();
-    } catch (err) {
-      reportError(err, "Auth");
-    }
-    return;
-  }
-  if (op === "confirmGoogleSwitch") {
-    if (!pending || pending.op !== "googleLogin") return modal.close();
-    const cmd = pending;
-    pending = null;
-    modal.close();
-    await sync(cmd);
-    return;
-  }
   if (op === "guest" || op === "google") {
     if (local) {
       if (op === "google")
@@ -1470,7 +1427,7 @@ async function act(action) {
     if (localStorage.retry) return toast("Resolve the pending request first");
     return dialog(
       "Sign out",
-      '<p class="mutedProse">Sign out of this session? Your empire saves remain preserved.</p>' +
+      '<p class="mutedProse">Sign out? Guest access is lost permanently on sign-out. Google accounts can sign back in.</p>' +
         `<div class="actionCluster">${button("Sign out", "confirmLogout", "btnPrimary")}${button("Cancel", "close", "btnGhost")}</div>`,
     );
   }
@@ -1820,14 +1777,7 @@ document.onsubmit = async (e) => {
       modal.close();
       f.reset();
     } catch (err) {
-      if (err.code === "ERR_GOOGLE_CONFLICT") {
-        dialog(
-          "Google Account Conflict",
-          '<p class="mutedProse">This Google email already belongs to another empire. Switch accounts instead, or cancel to keep your Guest progress.</p>' +
-            `<div class="actionCluster">${button("Switch to Existing Google Empire", "confirmGoogleSwitch", "btnPrimary")}${button("Cancel", "close", "btnGhost")}</div>`,
-        );
-        pending = { ...x, forceSwitch: true };
-      }
+      reportError(err,"Auth");
     }
     return;
   }
@@ -2211,3 +2161,4 @@ async function poll() {
   );
 }
 poll();
+

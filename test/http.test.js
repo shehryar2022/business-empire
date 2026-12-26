@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { APP_VERSION } from "../version.js";
 
-test("13. Standalone HTTP server: Guest->Google UID link, conflict handling, tab lock, version gate & dist assets", async () => {
+test("13. Standalone HTTP server: separate authentication, tab lock, version gate & dist assets", async () => {
   const port = 4319;
   const saveFile = `/tmp/be_http_test_${process.pid}_${Date.now()}.json`;
   const proc = spawn("node", ["local.js"], {
@@ -69,36 +69,18 @@ test("13. Standalone HTTP server: Guest->Google UID link, conflict handling, tab
     assert.equal(bought.status, 200);
     assert.equal(bought.data.me.BC, 546400);
 
-    // 2. Link Guest to Google in-place -> keeps exact UID and B0 ownership!
+    // 2. Google gets a separate save
     const linked = await callApi(
       { op: "googleLogin", email: "founder.one@example.com", name: "Founder Alpha" },
       g1.sid,
       "tab-1",
     );
     assert.equal(linked.status, 200);
-    assert.equal(linked.data.me.publicId, guestUid);
-    assert.ok(linked.data.me.own.B0);
+    assert.notEqual(linked.data.me.publicId, guestUid);
+    assert.ok(!linked.data.me.own.B0);
     assert.equal(linked.data.account.isGuest, false);
 
-    // 3. Second guest tries linking to SAME Google email -> 409 conflict unless forceSwitch: true
-    const g2 = await callApi({ op: "login" }, "", "tab-2");
-    assert.notEqual(g2.data.me.publicId, guestUid);
-    const conflict = await callApi(
-      { op: "googleLogin", email: "founder.one@example.com" },
-      g2.sid,
-      "tab-2",
-    );
-    assert.equal(conflict.status, 409);
-    assert.equal(conflict.data.code, "ERR_GOOGLE_CONFLICT");
-
-    const switched = await callApi(
-      { op: "googleLogin", email: "founder.one@example.com", forceSwitch: true },
-      g2.sid,
-      "tab-2",
-    );
-    assert.equal(switched.status, 200);
-    assert.equal(switched.data.me.publicId, guestUid);
-
+    const switched = linked;
     // 4. Tab conflict check & claimTab takeover
     const secondTabView = await callApi({ op: "view" }, switched.sid, "tab-other");
     assert.equal(secondTabView.data.me.security.tabConflict, true);
@@ -132,7 +114,7 @@ test("13. Standalone HTTP server: Guest->Google UID link, conflict handling, tab
     assert.equal(dataUse.data.me.sim.dataMb, 400);
 
     // 6. Verify SIM-to-BC-Bank transfer over HTTP (recipient has NO SIM, recipient BC Bank credited)
-    const sender = await callApi({ op: "login" }, "", "tab-sender");
+    const sender = await callApi({ op: "googleLogin", email: "payments@example.com" }, "", "tab-sender");
     const recPlayer = await callApi({ op: "login" }, "", "tab-rec");
     const recUid = recPlayer.data.me.publicId;
     assert.equal(recPlayer.data.me.sim, undefined);
@@ -164,3 +146,4 @@ test("13. Standalone HTTP server: Guest->Google UID link, conflict handling, tab
     try { fs.unlinkSync(saveFile + ".tmp"); } catch {}
   }
 });
+

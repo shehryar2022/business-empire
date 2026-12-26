@@ -21,7 +21,7 @@ await build({
   splitting: true,
   target: "es2021",
   define: {
-    __EMPIRE_ONLINE__: JSON.stringify(onlineReady),
+    __EMPIRE_ONLINE__: JSON.stringify(Boolean(process.env.VERCEL_ENV)),
     __FIREBASE_API_KEY__: JSON.stringify(onlineReady ? apiKey : ""),
     __FIREBASE_PROJECT__: JSON.stringify(onlineReady ? project : ""),
     __APP_VERSION__: JSON.stringify(APP_VERSION),
@@ -44,6 +44,7 @@ fs.mkdirSync(".runtime", { recursive: true, mode: 0o700 });
 // Only production builds with Firebase env vars receive a Firebase server identity.
 // Never ship refresh material to dist/.
 if (onlineReady) {
+  if(project!=="pakora-message") throw Error("Unexpected Firebase project");
   const response = await fetch(
     "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + apiKey,
     {
@@ -79,3 +80,4 @@ if (onlineReady) {
     { mode: 0o600 },
   );
 }
+

@@ -1,10 +1,10 @@
 import { vehicles } from "../catalog.js";
 import { getPurchaseTaxRate } from "../economy.config.js";
-import { icon, esc, button, row, blank, tabs, box, art, owned } from "./shared.js";
+import { matchesFleet, icon, esc, button, row, blank, tabs, box, art, owned } from "./shared.js";
 
 export function renderVehicles({ p, tab, filter, featured, isMobile }) {
   const list = tab ? owned(p, vehicles) : vehicles;
-  const chosen = list.filter((a) => !filter || a.category === filter);
+  const chosen = list.filter((a) => matchesFleet(a,filter));
   const a = chosen.find((v) => v.id === featured) || chosen[0];
   const filters = [...new Set(list.map((v) => v.category))];
   const ownVeh = a ? p.own[a.id] : null;
@@ -13,17 +13,14 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
 
   const toolbar = `<div class="sectorToolbar glassPanel">
     ${tabs(["Vehicle Showroom · " + vehicles.length, "My Garage · " + owned(p, vehicles).length], tab)}
-    <select id="filter" aria-label="Vehicle category">
-      <option value="">All ${filters.length} Vehicle Categories</option>
-      ${filters.map((c) => `<option ${filter === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
-    </select>
+    <div class="fleetModes">${[["","All"],["Cars","Cars"],["Motorcycles","Bikes"],["Airplanes","Aircraft"]].map(([key,label])=>button(label,"fleet:"+key,"chipBtn "+(filter===key?"active":""))).join("")}</div>
   </div>`;
 
   if (!a) {
     return `<div class="workspaceShell">
       ${toolbar}
       ${box(
-        "Your Garage Is Empty",
+        "No vehicles here yet",
         blank("Acquire motorcycles, luxury cars, supercars, or private aircraft from the showroom.") +
           button("Open Vehicle Showroom", "tab:0", "btnPrimary"),
       )}
@@ -77,3 +74,4 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
     </div>
   </div>`;
 }
+

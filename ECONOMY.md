@@ -10,20 +10,20 @@ All currency values are virtual game units (`BC` Black Cash, `WC` White Cash, `B
 - Supported conversions: any pair across `BC`, `WC`, `BE` through one authoritative conversion engine.
 - **Conversion Tax**: **5%** flat conversion tax on all conversions, capped at `500,000 BC` equivalent per UTC day.
 
-## 2. Businesses (10 Approved Businesses, B0–B9)
-- Exactly 10 approved businesses across approved categories, each with 10 upgrade levels (`1..10`).
+## 2. Businesses (18 businesses, B0–B9 and B18–B25)
+- 18 businesses across approved categories, each with 10 upgrade levels (`1..10`).
 - Unlock purely by purchase price (+ purchase tax) — no Player Rank, XP, or Level unlock gates.
 - 10-minute shift income accrues as **manually collectable BC profit** (`o.uncollected`). Never auto-deposited into wallet.
 - All business profits are paid strictly in **BC only** (all automatic WC profit-sharing and BE milestone auto-minting removed).
 - Revenue scales +14% per level above 1; expenses scale +10% per level; upgrade delay `10 × L²` minutes.
 
-## 3. Properties (6 Approved Categories, P0–P8)
+## 3. Properties (6 Approved Categories, P0–P8 and P17–P24)
 - Categories: `Budget Houses`, `Standard Houses`, `Premium Houses`, `Luxury Houses`, `Apartments`, `Commercial Properties` with `Normal`, `Premium`, and `Luxury` tiers.
 - Configured rent currency: **`BC`** (`ECONOMY_CONFIG.rentCurrency`).
 - 10-minute shift rent accrues as **manually collectable rent** (`o.uncollected`). Never auto-deposited into wallet.
 - Maintenance wear applies per shift; owners can maintain/repair properties back to 100% condition.
 
-## 4. Vehicles (6 Approved Categories, V0–V17)
+## 4. Vehicles (6 Approved Categories, V0–V17 and V31–V42)
 - Categories: `Budget Cars`, `Standard Cars`, `Premium Cars`, `Luxury Cars`, `Motorcycles`, `Airplanes` with `Normal`, `Premium`, and `Luxury` tiers.
 - Includes garage condition tracking, paid maintenance/repair (`BC` + 2.5% tax), and dealership resale/trade-in (`75% × condition`).
 
@@ -50,4 +50,5 @@ Assessed every 24 hours regardless of uncollected profit/rent:
 - **Rare 1% BC Offers**: Independent per-player cryptographic `1%` appearance chance once per Weekly/Monthly cycle (`RW_BC`, `RM_BC`), visible and purchasable only by qualifying players.
 - **SIM Monetary Transfers & Non-Stacking Policy**: Daily transfer counts (`3`–`35/day`), max-per-transfer (`10,000`–`500,000`), and daily volume limits (`20,000`–`7,500,000`) follow the active package tier (`+2.5%` SIM transfer fee). When multiple active packages exist simultaneously, **effective limits use the `MAX_ACTIVE_TIER` non-stacking policy** (taking the maximum of each limit across active packages without summing them). Daily counters reset automatically at UTC day boundaries.
 - **Zero-Charge Unconnected Rules**: Missed, rejected, cancelled, and blocked calls/SMS deduct zero minutes/SMS. Data usage deducts strictly connected package MB without unlimited plans.
+
 

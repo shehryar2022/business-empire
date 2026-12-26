@@ -73,13 +73,13 @@ test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negativ
   assert.ok(act().taxReceipts.length >= 1);
 });
 
-test("2. Catalog verification: 10 businesses, 6 property categories, 6 vehicle categories", () => {
-  assert.equal(businesses.length, 10);
+test("2. Catalog verification: 18 businesses, 6 property categories, 6 vehicle categories", () => {
+  assert.equal(businesses.length, 18);
   const propCats = new Set(houses.map((h) => h.category));
   assert.equal(propCats.size, 6);
   const vehCats = new Set(vehicles.map((v) => v.category));
   assert.equal(vehCats.size, 6);
-  assert.equal(vehicles.length, 18);
+  assert.equal(vehicles.length, 30);
 });
 
 test("3. Business shifts accrue uncollected profit; manual collectProfit pays strictly in BC; 1..10 upgrades (no XP/Rank)", () => {
@@ -288,10 +288,10 @@ test("8. P2P transfer 2%-5% slabs, earned cap, Google verification, and frozen-r
 });
 
 test("9. Shared market: +2.5% buy purchase tax, -1.25% sell fee, no round-trip profit", () => {
-  let { act, p } = fixture();
+  let { act, p, advance } = fixture();
   p().WC = 5000000;
   p().BC = 5000000;
-  for (let a of act().q) {
+  for (let {id} of act().q) { advance(2);const a=act().q.find(v=>v.id===id);
     let x = { ref: a.id, quote: a.quote, qty: 1, side: "Buy" };
     assert.equal(
       act("view", {}, B).q.find((s) => s.id === a.id).quote,
@@ -360,6 +360,7 @@ test("10. SIM tiers, custom 9-digit number, prepaid load, active-package SIM tra
 
   // SIM-to-BC-Bank transfer (2.5% fee): send 1,000 -> deducts 1,025 from A's SIM balance, credits 1,000 BC to B's BC Bank (B has NO SIM)
   const bBankBefore = p(B).bank;
+  assert.throws(() => act("simTransfer",{to:bPubId,qty:10},A,false), /Google/);
   const xferRes = act("simTransfer", { to: bPubId, qty: 1000 });
   assert.equal(xferRes.me.sim.balance, 200000 - 102500);
   const bView = act("view", {}, B);
@@ -705,3 +706,4 @@ test("16. Rare 1% BC offer security: mid-cycle stability, server-private rolls, 
   }
   assert.ok(hits > 40 && hits < 180, `Expected ~1% rare drops across ${trials} rolls, got ${hits}`);
 });
+

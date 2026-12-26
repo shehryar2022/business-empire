@@ -19,6 +19,7 @@ with sync_playwright() as pw:
         pg.on("pageerror", lambda err: errors.append(str(err)))
         pg.set_default_timeout(13000)
         pg.goto("http://127.0.0.1:4173")
+        pg.screenshot(path=f"/tmp/login{w}.jpg")
         pg.get_by_text("Continue as Guest").click()
         pg.wait_for_selector("main")
         pg.evaluate("document.fonts.ready")
@@ -38,11 +39,13 @@ with sync_playwright() as pw:
     def buy(pg, ref):
         click(pg, "detail:" + ref)
         click(pg, "buy:" + ref)
+        pg.locator("[data-act=hold]").scroll_into_view_if_needed()
         x = pg.locator("[data-act=hold]").bounding_box()
         pg.mouse.move(x["x"] + 10, x["y"] + 10)
         pg.mouse.down()
-        pg.wait_for_timeout(950)
+        pg.wait_for_timeout(1150)
         pg.mouse.up()
+        pg.screenshot(path=f"/tmp/commit{ref}.jpg")
         click(pg, "commit")
         pg.wait_for_selector('dialog:has-text("Settled")')
         click(pg, "close")
@@ -60,12 +63,17 @@ with sync_playwright() as pw:
             if pg == B and i in [3, 4, 6, 7]:
                 click(pg, "more")
             click(pg, "nav:" + str(i))
+            pg.wait_for_timeout(230)
+            pg.screenshot(path=f"/tmp/s{pg.viewport_size['width']}-{i}.jpg")
             check(pg)
             if i == 4:  # Vehicles
                 pg.evaluate(
                     "Promise.all(Array.from(document.querySelectorAll('.fleet img')).map(i=>{i.loading='eager';return i.decode()}))"
                 )
-                assert pg.locator(".fleet img").count() == 18
+                assert pg.locator(".fleet img").count() == 30
+                for key,n in [("Cars",17),("Motorcycles",10),("Airplanes",3),("",30)]:
+                    click(pg,"fleet:"+key)
+                    pg.wait_for_function("n=>document.querySelectorAll('.fleet img').length===n",arg=n)
                 click(pg, "cycle:1")
                 check(pg)
             if i in [1, 2]:
@@ -78,6 +86,8 @@ with sync_playwright() as pw:
         click(pg, "nav:5")
         for i in range(7):
             click(pg, "app:" + str(i))
+            pg.wait_for_timeout(100)
+            if not i: pg.screenshot(path=f"/tmp/pay{pg.viewport_size['width']}.jpg")
             check(pg)
             click(pg, "nav:5")
 
@@ -96,7 +106,7 @@ with sync_playwright() as pw:
     # FX Exchange & Market trade
     click(A, "app:0")
     click(A, "wallet:exchange")
-    A.fill("[name=qty]", "1000")
+    A.fill("[name=qty]", "540")
     A.click("form button")
     click(A, "commit")
     A.wait_for_selector('dialog:has-text("Settled")')
@@ -112,7 +122,7 @@ with sync_playwright() as pw:
 
     # Messaging & WebRTC voice call
     click(B, "nav:5")
-    click(B, "app:5")
+    click(B, "app:4")
     click(A, "nav:5")
     click(A, "app:4")
     A.locator('[data-act^="chat:"]').last.click()
@@ -124,7 +134,7 @@ with sync_playwright() as pw:
     B.get_by_text("Testing hello").wait_for()
 
     click(A, "nav:5")
-    click(A, "app:4")
+    click(A, "app:3")
     A.locator('[data-act^="dial:"]').last.click()
     click(B, "voice:accept")
     for pg in [A, B]:
@@ -137,17 +147,18 @@ with sync_playwright() as pw:
 
     # Vehicle, Property, and Logout
     click(A, "nav:4")
+    click(A, "fleet:Motorcycles")
     click(A, "showcase:V11")
     buy(A, "V11")
     click(A, "tab:1")
-    assert "Registered" in A.locator("main").inner_text()
+    A.get_by_text("Registered",exact=False).first.wait_for()
 
     pg2 = open_player(390)
     click(pg2, "nav:2")
     click(pg2, "tab:0")
     buy(pg2, "P0")
     click(pg2, "tab:1")
-    assert "Vacant" in pg2.locator("main").inner_text()
+    pg2.get_by_text("Vacant",exact=False).first.wait_for()
 
     click(A, "logout")
     click(A, "confirmLogout")
@@ -155,3 +166,4 @@ with sync_playwright() as pw:
     print("Vehicle, property and logout passed", errors)
     assert not errors
     b.close()
+

@@ -61,7 +61,7 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
         ["FX Convert (5%)", "ArrowLeftRight", "wallet:exchange"],
         ["SIM → Bank", "CardSim", "openSimTab:transfer"],
         ["Empire Card", "CreditCard", "empireCard"],
-        ["Receive QR", "QrCode", "receiveQR"],
+        ["Receive ID", "QrCode", "receiveQR"],
         ["Pay Daily Tax", "Receipt", "payTab:tax"],
       ]
         .map(([label, ic, act]) => button(`${icon(ic)}<span>${label}</span>`, act, "payActionTile"))
@@ -136,7 +136,7 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
   return `<div class="payVaultHero">
       <div class="panelHead">
         <div>
-          <small class="kicker">EMPIRE PAY · AUTHORITATIVE VAULT</small>
+          <small class="kicker">Empire Pay · Game wallet</small>
           <h3>${esc(p.name)} · UID ${esc(myId(p))}${p.tax?.frozen ? " · FROZEN" : ""}</h3>
         </div>
         ${button(icon(hideBalance ? "EyeOff" : "Eye") + (hideBalance ? "Show" : "Hide"), "toggleMask", "btnGhost")}
@@ -830,3 +830,4 @@ export function renderMobileSection({
     }
   </div>`;
 }
+

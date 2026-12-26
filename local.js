@@ -169,22 +169,7 @@ http
           }
           db.googleMap ??= {};
           let gUid = db.googleMap[email];
-          const wasGuest = Boolean(uid && (typeof sess === "string" || sess?.isGuest) && db.users?.[uid]);
-          if (wasGuest && (!gUid || gUid === uid)) {
-            // Link Guest UID in-place so player retains 100% of Guest progress
-            gUid = db.googleMap[email] = uid;
-          } else if (wasGuest && gUid && gUid !== uid && !x.forceSwitch) {
-            res.statusCode = 409;
-            return res.end(
-              JSON.stringify({
-                error: "This Google email is already linked to another saved empire. Retry with switch confirmation to switch accounts.",
-                code: "ERR_GOOGLE_CONFLICT",
-                source: "auth",
-                time: Date.now(),
-                meta,
-              }),
-            );
-          } else if (!gUid) {
+          if (!gUid) {
             let candidate = nineDigit("google:" + email);
             let salt = 0;
             while (db.users?.[candidate]) {
@@ -192,7 +177,7 @@ http
             }
             gUid = db.googleMap[email] = candidate;
           }
-          sid = wasGuest && gUid === uid && sid ? sid : randomUUID();
+          sid = randomUUID();
           db.sessions[sid] = { uid: gUid, email, isGuest: false };
           sess = db.sessions[sid];
           uid = gUid;
@@ -224,7 +209,7 @@ http
           out =
             x.op === "logout"
               ? {}
-              : execute(db, uid, cmd);
+              : execute(db, uid, cmd, Date.now(), sess?.isGuest === false);
         } catch (err) {
           res.statusCode = 400;
           return res.end(
@@ -300,3 +285,4 @@ http
     }
   })
   .listen(port, "0.0.0.0", () => console.log("http://0.0.0.0:" + port));
+

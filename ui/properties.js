@@ -88,7 +88,7 @@ function renderPropertyCard(a, p, now, isSelected) {
           <h3>${esc(a.name)}</h3>
           <small>${esc(a.area)} · +${net10m} BC / 10m</small>
         </div>
-        ${button("Focus", "selectProp:" + a.id, "btnText")}
+        ${o ? button("Focus", "selectProp:" + a.id, "btnText") : ""}
       </div>
       ${
         o
@@ -141,7 +141,7 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
       ${toolbar}
       ${
         filtered.length
-          ? (spotlight ? renderSpotlight(spotlight, p, now) : "") +
+          ? (tab && spotlight ? renderSpotlight(spotlight, p, now) : "") +
             `<div class="mobPropList">${filtered.map((a) => renderPropertyCard(a, p, now, spotlight?.id === a.id)).join("")}</div>`
           : box(
               "No Properties Yet",
@@ -166,3 +166,4 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
     }
   </div>`;
 }
+

@@ -59,7 +59,7 @@ function uniqueNineDigit(db, seed, prefix, existsFn, excludeUid = "") {
 }
 
 const item = (id) =>
-  assets.find((a) => a.id === id) || (id ? legacyCatalog[id] : undefined);
+  assets.find((a) => a.id === id) || (Object.hasOwn(legacyCatalog,id) ? legacyCatalog[id] : undefined);
 const activeItem = (id) => assets.find((a) => a.id === id);
 
 export function quotes(t) {
@@ -437,6 +437,11 @@ function demand(id, at, r) {
   const slot = Math.floor(at / shift),
     hour = (new Date(at).getUTCHours() + 5) % 24;
   switch (id) {
+    case "B18": case "B19": return hour>=6 && hour<12 ? 1.3 : .9;
+    case "B20": case "B21": return r<.5 ? .87 : 1.13;
+    case "B22": case "B23": return 0.92+r*.16;
+    case "B24": return slot%7===0?1.6:.9;
+    case "B25": return hour>=6 && hour<18 ? 1.35 : .65;
     case "B0":
       return r < 0.28 ? 0.9 : 1.04;
     case "B1":
@@ -707,7 +712,7 @@ function refreshAchievements(p, t) {
   const ownList = Object.keys(p.own).map(item).filter(Boolean);
   if (ownList.some((a) => a.kind === "Business")) unlock("biz_1", "First Venture");
   if (ownList.filter((a) => a.kind === "Business").length >= 5) unlock("biz_5", "Commercial Magnate");
-  if (ownList.filter((a) => a.kind === "Business").length >= 10) unlock("biz_10", "All 10 Businesses");
+  if (ownList.filter((a) => a.kind === "Business").length >= 10) unlock("biz_10", "Ten Businesses");
   if (ownList.some((a) => a.kind === "Property")) unlock("prop_1", "Property Owner");
   if (ownList.some((a) => a.tier === "luxury" && a.kind === "Property")) unlock("prop_lux", "Luxury Estate");
   if (ownList.some((a) => a.kind === "Vehicle")) unlock("veh_1", "First Wheels");
@@ -1315,6 +1320,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           break;
         }
         case "simTransfer": {
+          check(verified, "A Google account is required to send SIM funds");
           check(p.sim, "Install a SIM first");
           peer();
           const policy = effectiveTransferPolicy(p.sim, t);
@@ -1787,7 +1793,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           peer();
           check(
             verified && ["WC", "BC"].includes(c),
-            "Link or sign in with a Google account to transfer BC or WC",
+            "Sign in with a Google account to transfer BC or WC",
           );
           let v = amount() * 100;
           const taxRate = getTransferTaxRate(c, qty);
@@ -2065,3 +2071,4 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       .slice(0, 30),
   };
 }
+

@@ -424,7 +424,7 @@ export function studioArtwork(a) {
 export function art(a, eager = false) {
   const fallback = studioArtwork(a);
   return a?.image
-    ? `<div class="mediaBox"><img ${eager ? 'loading="eager"' : 'loading="lazy"'} decoding="async" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.querySelector('.studioArt').style.display='block'">${fallback.replace('class="studioArt"', 'style="display:none" class="studioArt"')}</div>`
+    ? `<div class="mediaBox"><img ${eager ? 'loading="eager"' : 'loading="lazy"'} decoding="async" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.parentElement.querySelector('.studioArt').style.display='block';this.remove()">${fallback.replace('class="studioArt"', 'style="display:none" class="studioArt"')}</div>`
     : fallback;
 }
 
@@ -488,3 +488,6 @@ export function history(logs) {
       .join("") || blank("No entries yet.")
   );
 }
+
+
+export const matchesFleet = (a,f) => !f || a.category === f || (f==="Cars" && a.category.endsWith("Cars"));

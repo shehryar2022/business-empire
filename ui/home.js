@@ -78,242 +78,32 @@ export function renderHome({ d, p, now, isMobile }) {
     : "";
   const countdownText = m.first ? "" : "Idle";
 
-  if (isMobile) {
-    return `<div class="mobHomeWrap">
-      <section class="glassHero mobEmpireBanner">
-        <div class="heroMetaLine">
-          <span>Founder ${esc(myId(p))}</span>
-          <span aria-hidden="true">·</span>
-          <span>${m.totalAssets} Holdings</span>
-          <span aria-hidden="true">·</span>
-          <span class="${m.taxInfo.tone}">Tax ${esc(m.taxInfo.label)}</span>
-        </div>
-        <div class="heroValueRow">
-          <div>
-            <small class="mutedLabel">Empire Net Worth</small>
-            <h1 class="num heroWorth">${d.worth.toLocaleString()} <small>BC</small></h1>
-          </div>
-          <div class="velocityBadge num pos">+${velocity.toLocaleString()} BC / 10m</div>
-        </div>
-        <div class="actionCluster">
-          ${
-            m.readyProfit > 0
-              ? button(
-                  icon("Coins") + `Collect +${money(m.readyProfit)} BC`,
-                  "collectProfit:all",
-                  "btnPrimary",
-                )
-              : button(
-                  !m.ownBiz.length
-                    ? "Buy First Business"
-                    : m.next
-                      ? "Acquire " + m.next.name
-                      : "Manage Businesses",
-                  m.primaryAction,
-                  "btnPrimary",
-                )
-          }
-          ${
-            m.ownProp.length && m.occupiedCount
-              ? button(icon("Building2") + "Collect Rent", "collectRent:all", "btnAccent")
-              : ""
-          }
-        </div>
-      </section>
-
-      <div class="mobSnapRail">
-        <div class="snapCell">
-          <small>Business Ready</small>
-          <strong class="num pos">${money(m.readyProfit)} BC</strong>
-          <small>${m.active.length} operating</small>
-        </div>
-        <div class="snapCell">
-          <small>Rent Ready</small>
-          <strong class="num pos" data-rent="all">+${money(m.readyRent)} BC</strong>
-          <small>${m.occupiedCount} leased</small>
-        </div>
-        <div class="snapCell">
-          <small>Next Settlement</small>
-          <strong class="num" ${countdownAttr}>${countdownText}</strong>
-          <small>10m cycle</small>
-        </div>
-      </div>
-
-      <section class="glassPanel">
-        <div class="panelHead">
-          <div>
-            <small class="kicker">Shift Velocity</small>
-            <h3>Output Trajectory</h3>
-          </div>
-          ${button("Shift Report", "reportSheet", "btnText")}
-        </div>
-        ${chart(d.trend.map((l) => l.gross - l.expense), "plotSvg", "#e2b857")}
-      </section>
-
-      <div class="mobQuickList">
-        ${button(`<span>${icon("Wallet")} Empire Pay · Vault, FX &amp; Tax</span>${icon("ChevronRight")}`, "app:0", "quickNavItem")}
-        ${button(`<span>${icon("ChartNoAxesCombined")} Markets · Stocks &amp; Crypto</span>${icon("ChevronRight")}`, "nav:3", "quickNavItem")}
-        ${button(`<span>${icon("Car")} Vehicles · Showroom &amp; Garage</span>${icon("ChevronRight")}`, "nav:4", "quickNavItem")}
-        ${button(`<span>${icon("Files")} My Records · Ledger &amp; Deeds</span>${icon("ChevronRight")}`, "nav:6", "quickNavItem")}
-        ${button(`<span>${icon("User")} Profile &amp; Support</span>${icon("ChevronRight")}`, "nav:7", "quickNavItem")}
-      </div>
-
-      <section class="glassPanel">
-        <div class="panelHead">
-          <h3>Recent Activity</h3>
-          ${button("All Records", "nav:6", "btnText")}
-        </div>
-        ${history(d.logs.slice(0, 4))}
-      </section>
-    </div>`;
-  }
-
-  const sectorShortcuts = [
-    ["Businesses", `${m.ownBiz.length}/${businesses.length} Active`, "Briefcase", "nav:1"],
-    ["Properties", m.ownProp.length ? `${m.occupiedCount}/${m.ownProp.length} Leased` : `${houses.length} Estates`, "Building2", "nav:2"],
-    ["Markets", `${d.q?.length || 10} Live Tickers`, "ChartNoAxesCombined", "nav:3"],
-    ["Vehicles", `${m.ownVeh.length}/${vehicles.length} Owned`, "Car", "nav:4"],
-    ["Empire Pay", "Vault, FX & Tax", "Wallet", "app:0"],
-    ["Mobile OS", p.sim ? `SIM ${esc(p.sim.id)}` : "Setup SIM", "Smartphone", "nav:5"],
-    ["My Records", `${d.total || 0} Statements`, "Files", "nav:6"],
-    ["Profile", "Identity & Audit", "ShieldCheck", "nav:7"],
-  ];
-
-  return `<div class="homeCommandLayout">
-    <section class="homeCommandBanner glassHero">
-      <div class="bannerIdentity">
-        <div class="heroMetaLine">
-          <span>Command Headquarters</span>
-          <span aria-hidden="true">·</span>
-          <span>UID ${esc(myId(p))}</span>
-          <span aria-hidden="true">·</span>
-          <span>${m.ownBiz.length} Biz · ${m.ownProp.length} Prop · ${m.ownVeh.length} Veh</span>
-        </div>
-        <h1>${esc(p.name)}</h1>
-      </div>
-      <div class="bannerValuation">
-        <div>
-          <small>Total Valuation (BC eq)</small>
-          <strong class="num heroWorth">${d.worth.toLocaleString()} BC</strong>
-        </div>
-        <div>
-          <small>10m Operating Velocity</small>
-          <strong class="num pos">+${velocity.toLocaleString()} BC</strong>
-        </div>
-        <div>
-          <small>Next Settlement</small>
-          <strong class="num" ${countdownAttr}>${countdownText}</strong>
-        </div>
-      </div>
-      <div class="bannerActions">
-        ${
-          m.readyProfit > 0
-            ? button(icon("Coins") + `Collect Profit (+${money(m.readyProfit)} BC)`, "collectProfit:all", "btnPrimary")
-            : button((!m.ownBiz.length ? "Buy First Business" : m.next ? "Acquire " + m.next.name : "Manage Ventures") + icon("ChevronRight"), m.primaryAction, "btnPrimary")
-        }
-        ${m.ownProp.length && m.occupiedCount ? button(icon("Building2") + "Collect Rent", "collectRent:all", "btnAccent") : ""}
-        ${button(icon("TrendingUp") + "Shift Report", "reportSheet", "btnGhost")}
-      </div>
+  const gem=n=>`<i class="jewel" style="background-position:${(n%4)*100/3}% ${Math.floor(n/4)*100/3}%"></i>`;
+  const tile=(n,label,value,action)=>button(gem(n)+`<span>${label}<b>${value}</b></span>`,action,"prism");
+  const picks=[[2,"Business","nav:1"],[3,"Property","nav:2"],[7,"Showroom","nav:4"],[8,"Mobile","nav:5"],[5,"Bank","app:0"],[4,"Stocks","marketTab:0"],[14,"Crypto","marketTab:1"],[6,"Exchange","wallet:exchange"],[9,"Records","nav:6"],[10,"Profile","nav:7"]];
+  const lead=m.ownBiz[0];
+  const movers=d.q.map(a=>({...a,change:100*(a.quote/a.history[0]-1)})).sort((a,b)=>Math.abs(b.change)-Math.abs(a.change)).slice(0,isMobile?3:6);
+  return `<div class="night">
+    <section class="panorama">
+     <div><small>WELCOME BACK</small><h1>${esc(p.name)}</h1>
+     ${button(m.readyProfit?"Collect "+money(m.readyProfit)+" BC":"Grow my empire  →",m.readyProfit?"collectProfit:all":m.primaryAction,"btnPrimary")}</div>
+     <button class="fortune" data-act="nav:7">${gem(13)}<span>Net worth<b>${d.worth.toLocaleString()} BC</b></span></button>
     </section>
-
-    <div class="homeMainSplit">
-      <div class="homeAnalyticsCol">
-        <section class="glassPanel">
-          <div class="panelHead">
-            <div>
-              <small class="kicker">Production Curve</small>
-              <h3>10-Minute Profit &amp; Rent Velocity</h3>
-            </div>
-            <div class="inlineMetrics">
-              <span>Profit Ready: <strong class="num pos">${money(m.readyProfit)} BC</strong></span>
-              <span aria-hidden="true">·</span>
-              <span>Rent Ready: <strong class="num pos" data-rent="all">+${money(m.readyRent)} BC</strong></span>
-            </div>
-          </div>
-          ${chart(d.trend.map((l) => l.gross - l.expense), "plotSvg tall", "#e2b857")}
-        </section>
-
-        <section class="glassPanel">
-          <div class="panelHead">
-            <div>
-              <small class="kicker">Operations Deck</small>
-              <h3>Active Ventures &amp; Estates</h3>
-            </div>
-            ${button("Open Businesses", "nav:1", "btnText")}
-          </div>
-          ${
-            m.ownBiz.length || m.ownProp.length
-              ? `<div class="opsMatrix">
-                  ${m.ownBiz
-                    .slice(0, 5)
-                    .map((a) => {
-                      const o = p.own[a.id];
-                      const uncol = o.uncollected || 0;
-                      return button(
-                        `<div><strong>${esc(a.name)}</strong><small>Lv ${o.level} · ${o.paused ? "Paused" : "Operating"}</small></div><span class="num ${uncol > 0 ? "pos" : ""}">${uncol > 0 ? "+" + money(uncol) + " BC" : money(o.profit || 0) + " BC"}</span>`,
-                        "detail:" + a.id,
-                        "matrixRow",
-                      );
-                    })
-                    .join("")}
-                  ${m.ownProp
-                    .slice(0, 3)
-                    .map((a) => {
-                      const o = p.own[a.id];
-                      return button(
-                        `<div><strong>${esc(a.name)}</strong><small>${o.tenant ? "Leased · " + esc(o.tenant) : "Vacant"} · Cond ${Math.round(o.condition ?? 100)}%</small></div><span class="num pos" ${o.tenant ? `data-rent="${a.id}"` : ""}>${o.tenant ? "+" + money(o.uncollected || 0) + " BC" : "Vacant"}</span>`,
-                        "detail:" + a.id,
-                        "matrixRow",
-                      );
-                    })
-                    .join("")}
-                </div>`
-              : blank("Acquire Grocery Store (B0) or Gali Cottage (P0) to begin 10-minute BC settlements.")
-          }
-        </section>
-      </div>
-
-      <aside class="homeIntelCol">
-        <section class="glassPanel">
-          <div class="panelHead">
-            <div>
-              <small class="kicker">Compliance &amp; Treasury</small>
-              <h3>24h Ownership Tax</h3>
-            </div>
-            <span class="${m.taxInfo.tone} statusLabel">${esc(m.taxInfo.label)}</span>
-          </div>
-          ${row("Tax Standing", `<span class="${m.taxInfo.tone}">${esc(m.taxInfo.label)}</span>`)}
-          ${row("Freeze Buffer", p.tax?.frozen ? '<span class="neg">Account Frozen</span>' : `${m.taxInfo.daysLeft} days until freeze`)}
-          ${row("SIM Network", p.sim ? `<span class="num">${esc(p.sim.id)}</span>` : "Not installed")}
-          <div class="actionCluster" style="margin-top:10px;">
-            ${button(icon("Receipt") + "Open Tax Desk in Empire Pay", "openPayTax", "btnGhost")}
-            ${button(icon("Wallet") + "Open Empire Pay", "app:0", "btnAccent")}
-          </div>
-        </section>
-
-        <section class="glassPanel">
-          <div class="panelHead">
-            <div>
-              <small class="kicker">Ledger Stream</small>
-              <h3>Recent Financial Events</h3>
-            </div>
-            ${button("Full Ledger", "nav:6", "btnText")}
-          </div>
-          ${history(d.logs.slice(0, 6))}
-        </section>
-      </aside>
+    <div class="prisms">
+    ${tile(1,"Empire Pay","Open wallet ↗","app:0")}
+    ${tile(2,"Businesses",m.ownBiz.length+" / "+businesses.length,"bizTab:1")}
+    ${tile(3,"Properties",m.ownProp.length+" / "+houses.length,"propTab:1")}
+    ${tile(4,"Profit ready",money(m.readyProfit)+" BC","reportSheet")}
     </div>
-
-    <section class="sectorDockStrip">
-      ${sectorShortcuts
-        .map(([title, sub, ic, a]) =>
-          button(
-            `${icon(ic)}<span class="dockMeta"><strong>${title}</strong><small>${sub}</small></span>${icon("ChevronRight")}`,
-            a,
-            "sectorDockBtn",
-          ),
-        )
-        .join("")}
-    </section>
+    <div class="nightGrid">
+      <section class="glassPanel"><h3>⚡ Quick access</h3><div class="launch">${picks.map(([n,title,op])=>button(gem(n)+title,op,"launcher")).join("")}</div></section>
+      <section class="glassPanel"><h3>My businesses</h3><div class="firstBiz">${gem(11)}<b>${lead?esc(lead.name):"Your first store awaits"}</b><small>${lead?m.active.length+" operating · Next shift <span "+countdownAttr+">"+countdownText+"</span>":"Grocery Store · 4,200 BC + tax"}</small>${button(lead?"Manage businesses":"Buy first business",lead?"bizTab:1":"detail:B0","btnPrimary")}</div></section>
+      <section class="glassPanel"><h3>Notifications</h3><div class="signals">
+      ${button(gem(12)+(d.unread?d.unread+" unread":"Inbox clear"),"app:4","signal")}
+      ${button(gem(9)+"Tax · "+esc(m.taxInfo.label),"openPayTax","signal")}
+      ${button(gem(3)+(m.readyRent?"Collect rent":m.occupiedCount+" tenants"),m.readyRent?"collectRent:all":"nav:2","signal")}
+      </div></section>
+    </div>
+    <section class="glassPanel tape"><h3>Market movers · 30m</h3>${movers.map(a=>button(esc(a.id)+"<b class='"+(a.change>=0?"pos":"neg")+"'>"+(a.change>=0?"+":"")+a.change.toFixed(1)+"%</b>","marketTab:"+(a.c==="BC"?1:0),"ticker")).join("")}</section>
   </div>`;
 }

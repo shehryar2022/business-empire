@@ -29,7 +29,7 @@ export async function runWorld({
     !uidOK(uid) ||
     !cmd ||
     typeof cmd !== "object" ||
-    (cmd.to !== undefined && !uidOK(cmd.to))
+    (cmd.op !== "exchange" && cmd.to !== undefined && !uidOK(cmd.to))
   )
     return { error: "Invalid player" };
   const db = "projects/" + project + "/databases/(default)/documents";
@@ -78,7 +78,7 @@ export async function runWorld({
         throw Error("Incomplete snapshot");
     }
     const parties = new Set([uid]);
-    if (cmd.to) parties.add(cmd.to);
+    if (cmd.op !== "exchange" && cmd.to) parties.add(cmd.to);
     await read(["index", ...[...parties].map(person)]);
     const index = records.get("index") || {
       players: {},
@@ -122,6 +122,9 @@ export async function runWorld({
     }
     let result;
     try {
+      const provider = google ? "google" : "guest";
+      if (world.users[uid]?.loginType && world.users[uid].loginType !== provider)
+        throw Error("Guest and Google saves are separate. Sign in with your original method.");
       process.env.GAME_SECRET = index.seed;
       world.takenSims = Object.values(index.players)
         .filter((pl) => pl.uid !== uid && pl.simId)
@@ -130,6 +133,7 @@ export async function runWorld({
         .filter((pl) => pl.uid !== uid && pl.publicId)
         .map((pl) => pl.publicId);
       result = execute(world, uid, resolvedCmd, Date.now(), google);
+      world.users[uid].loginType = provider;
     } catch (e) {
       return { error: e.message };
     } finally {
@@ -181,3 +185,4 @@ export async function runWorld({
   }
   throw Error("World busy");
 }
+

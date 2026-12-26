@@ -38,12 +38,12 @@ export function renderProfile({
       ${row(
         "Session Authentication",
         isGuestAccount
-          ? '<span class="warn">Guest Session (Link Google Recommended)</span>'
+          ? '<span class="warn">Guest Session (Separate save)</span>'
           : `<span class="pos">${esc(d.account?.email || user?.email || "Google Connected")}</span>`,
       )}
       ${
         isGuestAccount
-          ? `<div style="margin:8px 0;">${button(icon("ShieldCheck") + "Link Google Account (Keep Progress)", "linkGoogle", "btnPrimary fullWidth")}</div>`
+          ? "<p>Keep this browser signed in to retain guest access.</p>"
           : ""
       }
       ${row("9-Digit UID", `<span class="num">${esc(myId(p))}</span> ` + button("Copy", "copyVal:" + myId(p), "btnText"))}
@@ -94,3 +94,4 @@ export function renderProfile({
     </section>
   </div>`;
 }
+

@@ -2,7 +2,7 @@
 
 [Play online](https://business-empire-six.vercel.app/) · [Architecture](ARCHITECTURE.md) · [Proposed economy](ECONOMY.md) · [Test notes](QA.md)
 
-Sign in with Google for the same account on multiple devices. Guest access is tied to the original Firebase UID. Link Google from Profile before signing out. Use Mobile → Contacts to find other players. Work toward business upgrades through signed transactions and ten-minute shifts.
+Sign in with Google for the same account on multiple devices. Guest access is tied to the original Firebase UID. Guest and Google saves are separate. Signing out or clearing storage loses guest access. Use Mobile → Contacts to find other players. Work toward business upgrades through signed transactions and ten-minute shifts.
 
 ## Production operations
 
@@ -12,6 +12,6 @@ Each clean production build provisions a new server-only identity. Check the new
 
 ## Local QA
 
-Use Node 24. Run npm ci, npm run build, npm test and npm start. The loopback multiplayer harness at http://127.0.0.1:4173 uses a separate JSON file. For browser QA use a new SAVE path on the server, then CHROME=/path/to/chromium python test/browser.py with Playwright installed.
+Use Node 24. Run npm ci, npm run build, npm test and npm start. The loopback multiplayer harness at http://127.0.0.1:4173 uses a separate JSON file. For browser QA use a new SAVE path on the server, with PORT=4173, then CHROME=/path/to/chromium python test/browser.py with Playwright installed.
 
 With Java 21, run npx firebase-tools@14 emulators:exec --project demo-business --only auth,firestore 'node test/firestore.mjs'. The isolated emulator test dynamically pins its own temporary identity. No production player credentials are used.

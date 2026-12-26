@@ -2,7 +2,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /empireCloud/{record} {
-      allow get, create, update: if request.auth != null && request.auth.uid == "PRODUCTION_SERVER_UID";
+      function server() {
+        return request.auth != null && request.auth.uid == "PRODUCTION_SERVER_UID"
+          && (record == 'index' || record.matches('p_[a-zA-Z0-9_-]{8,100}'));
+      }
+      allow get: if server();
+      allow create, update: if server() && request.resource.data.keys().hasOnly(['payload'])
+        && request.resource.data.payload is bytes && request.resource.data.payload.size() <= 975000;
     }
     match /empirePreferences/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
@@ -15,3 +21,4 @@ service cloud.firestore {
     }
   }
 }
+

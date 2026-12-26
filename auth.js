@@ -4,7 +4,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
-  linkWithPopup,
+
   signInAnonymously,
   signOut,
   onAuthStateChanged,
@@ -23,18 +23,7 @@ export const token = () => auth.currentUser.getIdToken();
 export const isAnonymous = () => Boolean(auth.currentUser?.isAnonymous);
 export const guest = () => signInAnonymously(auth);
 
-// Links an existing Guest (anonymous) UID to Google rather than creating a new disconnected UID.
-export const google = () => {
-  const provider = new GoogleAuthProvider();
-  if (auth.currentUser && auth.currentUser.isAnonymous) {
-    return linkWithPopup(auth.currentUser, provider);
-  }
-  return signInWithPopup(auth, provider);
-};
-
-export const switchToGoogle = () =>
-  signInWithPopup(auth, new GoogleAuthProvider());
-
+export const google = () => signInWithPopup(auth, new GoogleAuthProvider());
 export const logout = () => signOut(auth);
 
 const db = getFirestore(auth.app);
@@ -55,3 +44,4 @@ export async function savePrefs(uid, s) {
   };
   return setDoc(preferences(uid), clean);
 }
+

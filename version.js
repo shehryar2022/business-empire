@@ -1,7 +1,5 @@
-export const APP_VERSION = "4.0.0";
-export const UPDATE_NOTES =
-  "Business Empire 4.0: Premium Glass Touch Desktop & Mobile Interface, Complete SIM Package Marketplace (Daily BC, Weekly & Monthly BC/WC Rotation, 1% Rare BC Offers), Active Package Mandate, Package-Bound SIM Transfer Limits, and Independent Package Lifecycle.";
-
+export const APP_VERSION = "4.1.0";
+export const UPDATE_NOTES = "Midnight Edition · Online multiplayer, separate accounts, Empire Pay and expanded markets.";
 export function getMinVersion() {
   return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
 }
@@ -93,3 +91,4 @@ export function errorCodeFor(message = "", fallback = "ERR_REQUEST_FAILED") {
   if (m.includes("unavailable") || m.includes("busy")) return "ERR_WORLD_UNAVAILABLE";
   return fallback;
 }
+

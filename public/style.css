@@ -2193,3 +2193,115 @@ dialog::backdrop {
   font-size: 0.82rem;
   font-weight: 600;
 }
+
+/* Midnight Edition */
+:root{--font-display:Outfit,sans-serif;--font-mono:Outfit,sans-serif;--gold:#ffce63;--text:#f7f9ff;--muted:#bbcae9;--dim:#99afd4;--bg:#060c20;--line:#749cfa38;--glass-surface:#0e1935e8;--glass-sub:#192749;--glass-elevated:#17254b}
+body,.desktopShell,.mobileShell{background:radial-gradient(ellipse at 68% 4%,#333474,transparent 60%),#040a1c}
+.num{font-variant-numeric:tabular-nums}
+.btnPrimary,.railItem.active,.segTab.active,.chipBtn.active{background:linear-gradient(#ffde7a,#ffa531 72%,#e8861c);color:#361900;border:1px solid #ffe9a6;box-shadow:inset 0 1px 3px #fff8,0 3px 14px #ffac282e;font-weight:750}
+.btnPrimary:hover{background:#ffe598;color:#230f00}
+.glassPanel,.prism,.fortune,.iconBtn,.launcher,.vehicle,.glassSubCard,.sectorToolbar{background:linear-gradient(148deg,#253966ed,#101b39fa 49%,#0b122b);border:1px solid #92aefa52;box-shadow:inset 0 1px 0 #eff6ff30,0 5px 14px #0003;border-radius:17px}
+#stage[data-sector="1"]{--accent:#ffad46}
+#stage[data-sector="2"]{--accent:#52ebcc}
+#stage[data-sector="3"]{--accent:#b594ff}
+#stage[data-sector="4"]{--accent:#57ccff}
+#stage[data-sector="5"]{--accent:#ff738b}
+#stage[data-sector="6"]{--accent:#96b6ff}
+#stage[data-sector="7"]{--accent:#ffce64}
+#stage .kicker,#stage .heroMetaLine,#stage .goldText{color:var(--accent,var(--gold))}
+#stage .sectorToolbar,#stage .segTabs{border-top:2px solid var(--accent,#809cec)}
+.cmdTopBar,.cmdRail,.mobBottomBar,.mobTopBar{background:#07122eef}
+.cmdTopTitle{display:grid;grid-template-columns:auto 1fr;column-gap:10px}
+.cmdTopTitle .jewel{grid-row:span 2;width:44px}
+.cmdTopWordmark{color:#ffdb7b;letter-spacing:1px}
+.iconBtn{border-radius:50%}
+@media(min-width:1100px){
+.desktopShell{grid-template-columns:184px minmax(0,1fr);grid-template-rows:72px minmax(0,1fr)}
+.cmdRail{padding:18px 10px;gap:9px}
+.railItem{flex-direction:row;justify-content:flex-start;gap:11px;padding:15px 12px;font-size:15px;text-align:left;border-radius:12px}
+.railItem.active{background:linear-gradient(110deg,#634018,#44304a);color:#fff4be;box-shadow:inset 0 0 11px #ffcb72ae,0 0 14px #ffbb4552}
+}
+.night,.nightGrid,.prisms,.launch,.firstBiz,.signals{display:grid;gap:13px;min-width:0}
+.night{grid-template-columns:100%;max-width:1620px;margin:auto;padding-bottom:10px}
+.panorama{position:relative;display:flex;justify-content:space-between;align-items:center;min-height:clamp(216px,21vw,350px);padding:2.5%;border-radius:22px;box-shadow:inset 0 0 0 1px #a6bfff70,0 9px 26px #06092577;background:linear-gradient(90deg,#061032db,transparent 57%),url(/art/night.webp) center/cover}
+.panorama h1{font:800 clamp(25px,2.7vw,55px)/1.04 Outfit;letter-spacing:-.03em;overflow-wrap:anywhere;max-width:13ch;margin:6px 0 20px}
+.panorama small{color:#ffdd80;font-weight:800;letter-spacing:.14em}
+.fortune,.prism,.signal{display:flex;align-items:center;gap:10px;text-align:left;color:white;padding:14px}
+.fortune{align-self:flex-start;background:#0b1737cb;backdrop-filter:blur(10px)}
+.fortune b,.prism b{display:block;font-size:clamp(16px,1.38vw,25px);margin-top:4px;overflow-wrap:anywhere}
+.jewel{display:inline-block;width:clamp(40px,4.6vw,80px);aspect-ratio:1;background:url(/art/jewels.webp) 0 0/400% 400%;flex:none;mix-blend-mode:screen}
+.prisms{grid-template-columns:repeat(4,1fr)}
+.prism{font-size:14px;color:#c5d6fa;min-width:0}
+.prism b{color:white}
+.prism:last-child b{color:#63ffa0}
+.nightGrid{grid-template-columns:1.65fr 1fr 1fr}
+.night .glassPanel{padding:15px;min-width:0}
+.night h3{letter-spacing:0;font:bold 18px Outfit;margin:0 0 12px}
+.launch{grid-template-columns:repeat(5,1fr);gap:7px}
+.launcher,.ticker{display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:13px;font-weight:600;color:white;padding:8px 1px;min-width:0}
+.launcher{border-radius:12px;background:linear-gradient(145deg,#344777,#172445)}
+.launcher .jewel{width:min(3.6vw,60px)}
+.firstBiz{justify-items:center;text-align:center;gap:6px}
+.signal{padding:7px 0;font-size:14px;justify-content:flex-start;border-bottom:1px solid var(--line)}
+.signal .jewel{width:31px}
+.tape{display:flex;align-items:center;justify-content:space-around}
+.tape h3{margin:0}
+.ticker b{font-size:18px}
+.launcher:hover,.signal:hover,.prism:hover,.vehicle.selected{border-color:#ffcf68;filter:brightness(1.17)}
+.fleetModes{display:flex;gap:5px;flex-wrap:wrap}
+.payVaultHero{background:radial-gradient(circle at 85% 20%,#ff9c2940,transparent 34%),linear-gradient(120deg,#b8153d,#700b35 55%,#270f33);border:1px solid #ffbb77;border-radius:22px;padding:16px}
+.payVaultHero .kicker{color:#ffdf87!important;font-size:17px;letter-spacing:.04em}
+.payActionTile{background:#1c284b;border:1px solid #516a9e;border-radius:15px}
+.payActionTile svg{color:#ffcf69}
+.payActionTile:nth-child(3n) svg{color:#52efc1}
+.payActionTile:nth-child(3n+1) svg{color:#ff7990}
+.authViewport{background:linear-gradient(90deg,#050b21a8,transparent 65%),url(/art/night.webp) center/cover}
+.authHeroPane,.authActionPane{background:none}
+.authLead,.authFoot,.authPillars{display:none}
+.authHeroCopy h1{font-family:Outfit;font-weight:900;text-shadow:0 4px 15px #04091b}
+@media(max-width:1100px){
+.nightGrid{grid-template-columns:1fr 1fr}
+.nightGrid>section:first-child{grid-column:span 2}
+.prism{padding:9px;font-size:12px;gap:6px}
+.launcher .jewel{width:45px}
+}
+@media(max-width:760px){
+.night,.nightGrid,.prisms{gap:8px}
+.prisms{grid-template-columns:1fr 1fr}
+.prism b{font-size:14px}
+.panorama{min-height:186px;padding:14px;align-items:flex-start;background-position:56% center}
+.panorama h1{font-size:21px;max-width:11ch;margin:4px 0 12px}
+.panorama small{font-size:10px}
+.panorama .btnPrimary,.firstBiz .btnPrimary{font-size:12px;padding:7px 11px;min-height:38px}
+.fortune{position:absolute;right:8px;bottom:8px;padding:5px 9px;gap:6px;font-size:10px;border-radius:11px}
+.fortune .jewel{width:28px}
+.fortune b{font-size:14px;margin:0}
+.night .glassPanel{padding:10px}
+.night h3{font-size:15px;margin-bottom:8px}
+.launch{gap:4px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.launcher{font-size:clamp(9px,2.6vw,12px);padding:6px 0}
+.launcher .jewel{width:34px}
+.firstBiz,.signal{font-size:12px;gap:5px}
+.signal .jewel{width:21px}
+.tape{flex-wrap:wrap}
+.tape h3{width:100%}
+.fleet,.mobPropList,.payCurrencyStrip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.fleetModes .chipBtn{padding:9px;font-size:12px}
+.payActionsGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.payActionTile{font-size:11px;padding:6px 1px}
+.authViewport{background-position:64% center}
+}
+@font-face{font-family:Rubik;src:url(/rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}:root{--font-ui:Rubik,Outfit,sans-serif;--font-display:Rubik,Outfit,sans-serif}.night h1,.night h3,.cmdTopWordmark,.authHeroCopy h1{font-family:Rubik,Outfit,sans-serif}
+.quickBiz{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.bizBuy{display:grid;gap:6px;padding:8px;text-align:left;justify-items:start;justify-content:stretch;grid-template-columns:100%;color:white;min-width:0}
+.bizBuy .mediaBox{width:100%;aspect-ratio:1.45}
+.bizBuy small{color:#ffdb8d;font-size:12px}
+@media(max-width:760px){
+.mobPropList .propCard{padding:8px;gap:6px;min-width:0}
+.mobPropList h3{font-size:15px}
+.mobPropList .propCardHead{display:block}
+.mobPropList .propCardFoot>*{flex-wrap:wrap;font-size:12px}
+.mobPropList .propCardFoot button{padding:5px;font-size:11px;white-space:normal}
+.mobPropList .kicker{font-size:9px;letter-spacing:0}
+.nightGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

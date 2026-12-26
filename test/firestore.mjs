@@ -96,11 +96,14 @@ const buy = { op: "buy", ref: "B0", id: randomUUID() };
 await Promise.all([run(a, buy), run(a, buy)]);
 assert.equal((await run(a)).me.BC, 546400);
 assert.equal((await run(b)).me.BC, 1000000);
-await run(a, { op: "message", text: "Hi!", to: b.localId });
-assert.equal((await run(b)).messages[0].text, "Hi!");
 for (const u of [a, b])
   for (const ref of ["S0", "D00"])
     assert.ok((await run(u, { op: "buy", ref })).me.sim);
+assert.equal((await run(a,{op:"message",text:"Hi!",to:b.localId})).error,undefined);
+assert.equal((await run(b)).messages[0].text,"Hi!");
+assert.equal((await run(a,{op:"exchange",from:"BC",to:"WC",qty:100})).error,undefined);
+assert.equal(await access(server,"empireCloud/foreign",fields),403);
+assert.equal(await access(server,"empireCloud/index",fields),403);
 const call = (await run(a, { op: "dial", to: b.localId, sdp: "offer" }))
   .calls[0];
 assert.equal((await run(b)).calls[0].id, call.id);
@@ -111,3 +114,20 @@ assert.equal(await access(a, "empireCloud/index", fields), 403);
 console.log(
   "PASS isolated cloud players, chat, calls, atomic purchase replay and direct access denied",
 );
+
+const signGoogle=async()=> {
+ const id_token=JSON.stringify({sub:"test-founder",email:"founder@example.com",email_verified:true});
+ const res=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=test",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestUri:"http://localhost",postBody:new URLSearchParams({providerId:"google.com",id_token}).toString(),returnSecureToken:true})});
+ const who=await res.json();
+ assert.ok(who.localId,who.error?.message);
+ return who;
+};
+const guestPlayer=await guest(),googlePlayer=await signGoogle();
+const play=(u,google,cmd={op:"view"})=>runWorld({project:"demo-business",token:server.idToken,uid:u.localId,google,host:"http://127.0.0.1:8080",cmd:{id:randomUUID(),...cmd}});
+assert.ok((await play(guestPlayer,false,{op:"buy",ref:"B18"})).me.own.B18);
+assert.match((await play(guestPlayer,true)).error,/separate/);
+assert.equal((await play(googlePlayer,true)).me.own.B18,undefined);
+assert.ok((await play(googlePlayer,true,{op:"buy",ref:"P17"})).me.own.P17);
+assert.ok((await play(await signGoogle(),true)).me.own.P17);
+assert.ok((await play(guestPlayer,false)).me.own.B18);
+console.log("PASS Google IdP emulator, anonymous guest, no save linking and persistent purchases");

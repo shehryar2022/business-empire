@@ -1,6 +1,5 @@
 import { ECONOMY_CONFIG } from "./economy.config.js";
 
-// Exactly 10 approved businesses (B0..B9) matching ECONOMY.md and verified art assets.
 export const businesses = [
   ["Grocery Store", 4200, 52, 30, "Baskets", 3, "Retail", "Normal"],
   ["Coffee Shop", 6800, 85, 51, "Cups", 5, "Hospitality", "Normal"],
@@ -12,8 +11,16 @@ export const businesses = [
   ["Tech Company", 410000, 4250, 2450, "Licences", 7, "Technology", "Luxury"],
   ["eSports Arena", 760000, 9000, 5600, "Tournament tickets", 11, "Entertainment", "Luxury"],
   ["Shopping Mall", 1500000, 15100, 8550, "Retail concessions", 5, "Real Estate", "Luxury"],
+  ["Chai Corner", 3100, 38, 22, "Tea orders", 4, "Hospitality", "Normal"],
+  ["Dawn Bakery", 8500, 108, 66, "Fresh batches", 5, "Retail", "Normal"],
+  ["Studio Barber", 11000, 116, 61, "Appointments", 4, "Services", "Normal"],
+  ["Express Car Wash", 22500, 285, 178, "Vehicles washed", 6, "Automotive", "Normal"],
+  ["Velocity Gym", 47000, 528, 311, "Memberships", 4, "Fitness", "Premium"],
+  ["Motorway Fuel", 158000, 2100, 1400, "Fuel stops", 7, "Energy", "Premium"],
+  ["Marina Resort", 870000, 9910, 6010, "Room nights", 9, "Hospitality", "Luxury"],
+  ["Sunbelt Solar", 2100000, 21600, 12600, "Grid supply", 5, "Energy", "Luxury"],
 ].map(([name, price, gross, cost, driver, risk, category, tier], i) => {
-  const id = "B" + i;
+  const id = "B" + (i < 10 ? i : i + 8);
   return {
     id,
     name,
@@ -31,7 +38,6 @@ export const businesses = [
   };
 });
 
-// Exactly 6 approved property categories (P0..P8) with Normal/Premium/Luxury tiers.
 export const houses = [
   [
     "Gali Cottage",
@@ -132,8 +138,16 @@ export const houses = [
     "Glass-fronted commercial space",
     "premium",
   ],
+  ["Noor Courtyard", "Budget Houses", "Saddar", "2 marla", 7400, 25, 6, "Shaded garden court", "normal"],
+  ["Brick Lane", "Standard Houses", "Gulshan", "4 marla", 19300, 65, 15, "Family home with balcony", "normal"],
+  ["Palm Duplex", "Premium Houses", "DHA", "8 marla", 79000, 265, 63, "Twin terraces", "premium"],
+  ["Ivory Hills", "Luxury Houses", "Bahria", "2 kanal", 890000, 2982, 712, "Private pool and gardens", "luxury"],
+  ["Garden Flats", "Apartments", "PECHS", "6 units", 112000, 375, 90, "Shared courtyard", "premium"],
+  ["Cloud Nine", "Apartments", "Clifton", "Penthouse", 580000, 1943, 464, "Skyline rooftop garden", "luxury"],
+  ["Port Depot", "Commercial Properties", "Korangi", "2 loading bays", 225000, 754, 180, "Industrial freight hub", "premium"],
+  ["Marina Arcade", "Commercial Properties", "Seaview", "9 shops", 1240000, 4154, 992, "Waterfront retail strip", "luxury"],
 ].map(([name, category, area, size, price, rent, cost, desc, tier], i) => {
-  const id = "P" + i;
+  const id = "P" + (i < 9 ? i : i + 8);
   return {
     name,
     category,
@@ -153,7 +167,6 @@ export const houses = [
   };
 });
 
-// Exactly 6 approved vehicle categories (V0..V17) with matching verified illustrations.
 export const vehicles = [
   ["Suzuki Mehran VX", 4500, "796 cc", "Discontinued", "Budget Cars", "normal"],
   ["Suzuki Alto VXR", 12500, "658 cc", "Dealer stock", "Budget Cars", "normal"],
@@ -187,8 +200,20 @@ export const vehicles = [
     "Airplanes",
     "luxury",
   ],
+  ["Toyota Fortuner", 93000, "Sport SUV", "Dealer stock", "Premium Cars", "premium"],
+  ["Hilux Revo", 79000, "Double cab", "Dealer stock", "Premium Cars", "premium"],
+  ["Range Rover", 248000, "Flagship SUV", "Dealer stock", "Luxury Cars", "luxury"],
+  ["Mercedes G 63", 355000, "Off-road V8", "Dealer stock", "Luxury Cars", "luxury"],
+  ["Porsche 911", 420000, "Sports coupe", "Dealer stock", "Luxury Cars", "luxury"],
+  ["Ferrari Roma", 685000, "Grand tourer", "Dealer stock", "Luxury Cars", "luxury"],
+  ["Kawasaki Ninja ZX-10R", 31200, "Superbike", "Dealer stock", "Motorcycles", "premium"],
+  ["Ducati Panigale V4", 55000, "Italian superbike", "Dealer stock", "Motorcycles", "luxury"],
+  ["Suzuki Hayabusa", 38500, "Sport touring", "Dealer stock", "Motorcycles", "premium"],
+  ["Honda Gold Wing", 65000, "Touring", "Dealer stock", "Motorcycles", "luxury"],
+  ["Gulfstream G650", 9800000, "Long-range jet", "Dealer stock", "Airplanes", "luxury"],
+  ["Pilatus PC-12", 3250000, "Turboprop", "Dealer stock", "Airplanes", "luxury"],
 ].map(([name, price, desc, status = "Dealer stock", category, tier], i) => {
-  const id = "V" + i;
+  const id = "V" + (i < 18 ? i : i + 13);
   return {
     id,
     name,
@@ -634,7 +659,31 @@ export const markets = [
   ["LUM", "Lumen · Storage token", 110],
   ["AUR", "Aura · AI Cloud token", 185],
   ["NEX", "Nexus · DeFi token", 88],
-].map(([id, name, price], i) => ({ id, name, price, c: i < 5 ? "WC" : "BC" }));
+  ["SEA", "Seaport", 68],
+  ["COT", "Cotton Mills", 59],
+  ["CRN", "Crown Retail", 90],
+  ["MTR", "Metro Motors", 210],
+  ["GLD", "Gold Foundry", 312],
+  ["CEM", "Crescent Cement", 71],
+  ["MED", "MedLabs", 115],
+  ["WND", "Wind Farms", 85],
+  ["RLY", "Rail Freight", 119],
+  ["AER", "Aero Lines", 163],
+  ["TEL", "Telelink", 56],
+  ["PWR", "Power Works", 98],
+  ["FLX", "Flux", 21],
+  ["PRM", "Prism", 61],
+  ["IXO", "IonX", 109],
+  ["SKY", "Skynet", 34],
+  ["VLT", "Volt", 16],
+  ["WAV", "Wave", 202],
+  ["AXN", "Axon", 149],
+  ["SOLA", "Solara", 55],
+  ["PXL", "Pixel", 36],
+  ["RON", "Rondo", 221],
+  ["OAS", "Oasis", 181],
+  ["FRO", "Frost", 98],
+].map(([id, name, price], i) => ({ id, name, price, c: i < 5 || (i>=10 && i<22) ? "WC" : "BC" }));
 
 export function upgrade(a, l) {
   return {

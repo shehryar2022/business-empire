@@ -116,6 +116,11 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
   const operating = ownBiz.filter((a) => !p.own[a.id]?.paused).length;
   const lifetime = ownBiz.reduce((s, a) => s + (p.own[a.id]?.profit || 0), 0);
 
+  if (isMobile && !tab) {
+    return `<div class="mobSectionStack">
+      ${tabs(["Market · "+businesses.length,"Owned · "+ownBiz.length],tab)}
+      <div class="quickBiz">${list.map(a=>button(art(a)+"<strong>"+esc(a.name)+"</strong><small>"+a.price.toLocaleString()+" BC · "+(p.own[a.id]?"Owned":"+"+Math.round(getPurchaseTaxRate(a).rate*100)+"% tax")+"</small>","detail:"+a.id,"glassPanel bizBuy")).join("")}</div></div>`;
+  }
   if (isMobile) {
     return `<div class="mobSectionStack">
       ${tabs(["Market · " + businesses.length, "Owned · " + ownBiz.length], tab)}
@@ -192,3 +197,4 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
     }
   </div>`;
 }
+
