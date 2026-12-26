@@ -373,6 +373,7 @@ function normalize(p, db, t = 0) {
     rates: [],
     warnings: 0,
   };
+  p.bank ??= 0;
   p.security.rates ??= [];
 
   // Preserve & migrate tax structure safely without wiping unpaid balances
@@ -971,7 +972,19 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     return qty;
   }
 
-  if (!["view", "heartbeat"].includes(op)) {
+  let validatedRecipient = null;
+  if (op === "lookupRecipient") {
+    peer();
+    validatedRecipient = {
+      uid: r.uid,
+      publicId: r.publicId,
+      name: r.name,
+      simId: r.sim?.id || "",
+      destination: "BC Bank Account",
+    };
+  }
+
+  if (!["view", "heartbeat", "lookupRecipient"].includes(op)) {
     check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
     enforceRateLimit(p, op, t);
 
@@ -1304,16 +1317,15 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         case "simTransfer": {
           check(p.sim, "Install a SIM first");
           peer();
-          check(r.sim, "Recipient does not have an active SIM");
           const policy = effectiveTransferPolicy(p.sim, t);
           check(
             policy.hasActivePackage,
-            "Active SIM package required to perform SIM monetary transfers",
+            "Active SIM package required to perform SIM-to-BC-Bank transfers",
           );
           const v = amount();
           check(
             v <= policy.maxPerTransfer,
-            `Transfer exceeds max per-transfer limit (${policy.maxPerTransfer.toLocaleString()} WC)`,
+            `Transfer exceeds max per-transfer limit (${policy.maxPerTransfer.toLocaleString()} units)`,
           );
           check(
             policy.usedTodayCount + 1 <= policy.transfersPerDay,
@@ -1321,7 +1333,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           );
           check(
             policy.usedTodayAmount + v <= policy.dailyAmount,
-            `Daily SIM transfer volume limit reached (${policy.remainingAmount.toLocaleString()} WC remaining today)`,
+            `Daily SIM transfer volume limit reached (${policy.remainingAmount.toLocaleString()} remaining today)`,
           );
           const baseCents = v * 100;
           const feeCents = Math.round(baseCents * ECONOMY_CONFIG.simTransferTaxRate);
@@ -1331,38 +1343,61 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             "Insufficient SIM monetary balance",
           );
           p.sim.balance -= totalCents;
-          r.sim.balance = (r.sim.balance || 0) + baseCents;
+          r.bank = (r.bank || 0) + baseCents;
           p.sim.dailyTransfer.count += 1;
           p.sim.dailyTransfer.amount += v;
           const txCode = "STX-" + id.slice(0, 8).toUpperCase();
           pushSimUsage(
             p.sim,
             t,
-            "SIM Money Sent",
-            `To ${r.sim.id} (${r.name}) · Fee ${feeCents / 100} WC · ${txCode}`,
+            "SIM → BC Bank Sent",
+            `To ${r.name} (BC Bank · UID ${r.publicId}) · Fee ${feeCents / 100} · ${txCode}`,
             totalCents,
-            { category: "money_sent", currency: "WC", amountCents: baseCents, feeCents, peerSim: r.sim.id, txId: txCode },
-          );
-          pushSimUsage(
-            r.sim,
-            t,
-            "SIM Money Received",
-            `From ${p.sim.id} (${p.name}) · ${txCode}`,
-            baseCents,
-            { category: "money_received", currency: "WC", amountCents: baseCents, peerSim: p.sim.id, txId: txCode },
+            {
+              category: "money_sent",
+              currency: "WC",
+              destCurrency: "BC",
+              destination: "BC Bank Account",
+              amountCents: baseCents,
+              feeCents,
+              peerUid: r.publicId,
+              peerName: r.name,
+              txId: txCode,
+            },
           );
           p.log[id] = {
             id,
             t,
             txId: txCode,
-            label: `SIM Transfer to ${r.sim.id}`,
+            label: `SIM → BC Bank · ${r.name} (${r.publicId})`,
             c: "WC",
             delta: 0,
+            simDelta: -totalCents,
+            bankDelta: 0,
             fee: feeCents,
             baseCents,
             taxCents: feeCents,
             taxRate: ECONOMY_CONFIG.simTransferTaxRate,
-            simTransfer: true,
+            recipientUid: r.publicId,
+            recipientName: r.name,
+            destination: "BC Bank Account",
+            simToBank: true,
+          };
+          r.log["sb" + uid + id] = {
+            id: "sb" + uid + id,
+            t,
+            txId: txCode,
+            label: `BC Bank Credit ← SIM ${p.sim.id} (${p.name})`,
+            c: "BC",
+            delta: 0,
+            bankDelta: baseCents,
+            fee: 0,
+            baseCents,
+            senderSim: p.sim.id,
+            senderUid: p.publicId,
+            senderName: p.name,
+            destination: "BC Bank Account",
+            simToBank: true,
           };
           break;
         }
@@ -2023,6 +2058,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     messages: messages.slice(-100),
     unread: messages.filter((m) => m.to === uid && m.t > (p.read[m.from] || 0))
       .length,
+    ...(validatedRecipient ? { validatedRecipient } : {}),
     calls: Object.values(db.calls)
       .filter(mine)
       .sort((a, b) => b.t - a.t)

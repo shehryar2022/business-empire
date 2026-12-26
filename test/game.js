@@ -336,10 +336,15 @@ test("10. SIM tiers, custom 9-digit number, prepaid load, active-package SIM tra
   assert.equal(a.sim.balance, 200000);
   assert.equal(a.WC, wcStart - 205000);
 
-  // SIM-to-SIM transfer REJECTS before an active package is purchased
-  act("buy", { ref: "S0" }, B);
-  const bSimId = act("view", {}, B).me.sim.id;
-  assert.throws(() => act("simTransfer", { to: bSimId, qty: 1000 }), /active sim package/i);
+  // SIM-to-BC-Bank transfer REJECTS before an active package is purchased (recipient does NOT need a SIM)
+  const bPubId = act("view", {}, B).me.publicId;
+  assert.throws(() => act("simTransfer", { to: bPubId, qty: 1000 }), /active sim package/i);
+
+  // Server-authoritative recipient lookup validates valid recipient and rejects unknown/self
+  const lookupRes = act("lookupRecipient", { to: bPubId });
+  assert.equal(lookupRes.validatedRecipient.publicId, bPubId);
+  assert.equal(lookupRes.validatedRecipient.destination, "BC Bank Account");
+  assert.throws(() => act("lookupRecipient", { to: "000000000" }), /unknown recipient/i);
 
   // Daily Basic D00: 3,000 BC + 2.5% tax = 3,075 BC (307,500 cents) -> 500 MB, 20 min, 15 SMS
   const bcBeforePack = p().BC;
@@ -353,12 +358,25 @@ test("10. SIM tiers, custom 9-digit number, prepaid load, active-package SIM tra
   assert.equal(packRes.simPolicy.maxPerTransfer, 10000);
   assert.equal(packRes.simPolicy.dailyAmount, 20000);
 
-  // SIM-to-SIM transfer (2.5% fee): send 1,000 WC to B's SIM -> deducts 1,025 WC from A's SIM, credits 1,000 WC to B's SIM
-  const xferRes = act("simTransfer", { to: bSimId, qty: 1000 });
+  // SIM-to-BC-Bank transfer (2.5% fee): send 1,000 -> deducts 1,025 from A's SIM balance, credits 1,000 BC to B's BC Bank (B has NO SIM)
+  const bBankBefore = p(B).bank;
+  const xferRes = act("simTransfer", { to: bPubId, qty: 1000 });
   assert.equal(xferRes.me.sim.balance, 200000 - 102500);
-  assert.equal(act("view", {}, B).me.sim.balance, 100000);
+  const bView = act("view", {}, B);
+  assert.equal(bView.me.bank, bBankBefore + 100000);
+  assert.equal(bView.me.sim, undefined, "Recipient without SIM still receives in BC Bank");
+  assert.ok(bView.logs.some((l) => l.simToBank && l.bankDelta === 100000), "Recipient transaction history records BC Bank credit");
+  assert.ok(xferRes.logs.some((l) => l.simToBank && l.simDelta === -102500 && l.txId?.startsWith("STX-")), "Sender transaction history records STX receipt");
   assert.equal(xferRes.simPolicy.usedTodayCount, 1);
   assert.equal(xferRes.simPolicy.usedTodayAmount, 1000);
+
+  // Give B a SIM too and verify a subsequent SIM transfer to B's SIM/UID STILL goes to B's BC Bank and NEVER to B's SIM balance
+  act("buy", { ref: "S0" }, B);
+  const bSimId = act("view", {}, B).me.sim.id;
+  act("simTransfer", { to: bSimId, qty: 500 });
+  const bAfterSecond = act("view", {}, B).me;
+  assert.equal(bAfterSecond.bank, bBankBefore + 150000);
+  assert.equal(bAfterSecond.sim.balance, 0, "Recipient SIM monetary balance must NEVER receive SIM transfers");
 
   // Expire D00 after 24h -> unused balances zeroed with zero rollover & "Package Expired" logged
   advance(1440);
@@ -626,6 +644,8 @@ test("15. Multi-package MAX_ACTIVE_TIER transfer policy, rollback-safe rejection
 
   // Also test daily transfer count ceiling with standalone D00 (3/d) on player B
   p(B).BC = 5000000;
+  p(B).WC = 500000;
+  act("simLoad", { qty: 1000 }, B);
   act("buy", { ref: "D00" }, B);
   const aSimId = p(A).sim.id;
   for (let i = 0; i < 3; i++) act("simTransfer", { to: aSimId, qty: 100 }, B);

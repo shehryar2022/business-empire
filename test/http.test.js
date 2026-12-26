@@ -108,6 +108,14 @@ test("13. Standalone HTTP server: Guest->Google UID link, conflict handling, tab
     assert.equal(takeover.status, 200);
     assert.equal(takeover.data.me.security.tabConflict, false);
 
+    // Verify split ESM chunks produced by esbuild load cleanly over HTTP
+    const splitChunks = distFiles.filter((f) => f.endsWith(".js") && f !== "client.js");
+    assert.ok(splitChunks.length >= 6, `Expected lazy split chunks in dist/, found ${splitChunks.length}`);
+    for (const chunk of splitChunks) {
+      const cr = await fetch(`${base}/${chunk}`);
+      assert.equal(cr.status, 200, `Expected 200 for chunk ${chunk}`);
+    }
+
     // 5. Verify SIM catalog offers & active-package data consumption over HTTP
     assert.ok(takeover.data.simOffers?.dailyRotating?.id);
     assert.ok(takeover.data.simOffers?.weeklyRotating?.id);
@@ -122,6 +130,34 @@ test("13. Standalone HTTP server: Guest->Google UID link, conflict handling, tab
     const dataUse = await callApi({ op: "useData", qty: 100, text: "Empire Telemetry" }, switched.sid, "tab-other");
     assert.equal(dataUse.status, 200);
     assert.equal(dataUse.data.me.sim.dataMb, 400);
+
+    // 6. Verify SIM-to-BC-Bank transfer over HTTP (recipient has NO SIM, recipient BC Bank credited)
+    const sender = await callApi({ op: "login" }, "", "tab-sender");
+    const recPlayer = await callApi({ op: "login" }, "", "tab-rec");
+    const recUid = recPlayer.data.me.publicId;
+    assert.equal(recPlayer.data.me.sim, undefined);
+    const recBankBefore = recPlayer.data.me.bank || 0;
+
+    assert.equal((await callApi({ op: "buy", ref: "S0" }, sender.sid, "tab-sender")).status, 200);
+    assert.equal((await callApi({ op: "buy", ref: "D00" }, sender.sid, "tab-sender")).status, 200);
+    const exRes = await callApi({ op: "exchange", from: "BC", c: "WC", qty: 6000 }, sender.sid, "tab-sender");
+    assert.equal(exRes.status, 200);
+    const simLoaded = await callApi({ op: "simLoad", qty: 1200 }, sender.sid, "tab-sender");
+    assert.equal(simLoaded.status, 200);
+    assert.equal(simLoaded.data.me.sim.balance, 120000);
+
+    const lookup = await callApi({ op: "lookupRecipient", to: recUid }, sender.sid, "tab-sender");
+    assert.equal(lookup.status, 200);
+    assert.equal(lookup.data.validatedRecipient.publicId, recUid);
+    assert.equal(lookup.data.validatedRecipient.destination, "BC Bank Account");
+
+    const simTx = await callApi({ op: "simTransfer", to: recUid, qty: 1000 }, sender.sid, "tab-sender");
+    assert.equal(simTx.status, 200);
+    assert.equal(simTx.data.me.sim.balance, 17500);
+
+    const recAfter = await callApi({ op: "view" }, recPlayer.sid, "tab-rec");
+    assert.equal(recAfter.data.me.bank, recBankBefore + 100000);
+    assert.equal(recAfter.data.me.sim, undefined);
   } finally {
     proc.kill("SIGTERM");
     try { fs.unlinkSync(saveFile); } catch {}

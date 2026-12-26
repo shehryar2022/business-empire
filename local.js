@@ -54,10 +54,15 @@ http
         )
           .split(",")[0]
           .trim();
+        const isProxiedLoopback =
+          !req.headers["x-forwarded-host"] &&
+          Boolean(req.headers["x-forwarded-proto"] || req.headers["x-forwarded-for"]) &&
+          /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/.test(expectedHost);
         if (
           req.method !== "POST" ||
           !req.headers["content-type"]?.startsWith("application/json") ||
-          (originHost &&
+          (!isProxiedLoopback &&
+            originHost &&
             expectedHost &&
             originHost !== expectedHost &&
             originHost !== req.headers.host)

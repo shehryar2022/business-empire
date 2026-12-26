@@ -1,0 +1,194 @@
+import {
+  icon,
+  esc,
+  money,
+  button,
+  row,
+  blank,
+  tabs,
+  box,
+  chart,
+} from "./shared.js";
+
+export function renderMarkets({ d, p, tab, selectedMarket, isMobile }) {
+  if (tab === 2) {
+    const held = d.q.filter((a) => (p.hold[a.id]?.qty || 0) > 0);
+    return `<div class="workspaceShell">
+      <div class="sectorToolbar glassPanel">
+        ${tabs(["Stocks · WC", "Crypto · BC", "Portfolio"], tab)}
+        <small class="mutedProse">Holdings settle in native quote currency (+2.5% Buy Tax · -1.25% Sell Fee)</small>
+      </div>
+      <div class="glassPanel">
+        <div class="panelHead">
+          <div>
+            <small class="kicker">Open Positions</small>
+            <h3>Market Portfolio (${held.length})</h3>
+          </div>
+        </div>
+        ${
+          held.length
+            ? isMobile
+              ? `<div class="mobPosStack">${held
+                  .map((a) => {
+                    const h = p.hold[a.id];
+                    const pnl = a.quote * h.qty - h.basis;
+                    return `<article class="glassSubCard">
+                      <div class="panelHead">
+                        <div><strong>${esc(a.id)}</strong><small>${esc(a.name)}</small></div>
+                        <span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${a.c}</span>
+                      </div>
+                      ${row("Shares / Avg Basis", `<span class="num">${h.qty} · ${money(h.qty ? h.basis / h.qty : 0)} ${a.c}</span>`)}
+                      ${row("Live Quote", `<span class="num">${money(a.quote)} ${a.c}</span>`)}
+                      <div class="actionCluster">
+                        ${button("Buy", "Buy:" + a.id, "btnPrimary")}
+                        ${button("Sell", "Sell:" + a.id, "btnAccent")}
+                      </div>
+                    </article>`;
+                  })
+                  .join("")}</div>`
+              : `<div class="tableScroll"><table class="portfolioTable">
+                  <thead><tr><th>Symbol</th><th>Shares</th><th>Avg Basis</th><th>Quote</th><th>Net P&amp;L</th><th>Action</th></tr></thead>
+                  <tbody>
+                    ${held
+                      .map((a) => {
+                        const h = p.hold[a.id];
+                        const pnl = a.quote * h.qty - h.basis;
+                        return `<tr>
+                          <td><strong>${esc(a.id)}</strong><small>${esc(a.name)}</small></td>
+                          <td class="num">${h.qty}</td>
+                          <td class="num">${money(h.qty ? h.basis / h.qty : 0)} ${a.c}</td>
+                          <td class="num">${money(a.quote)} ${a.c}</td>
+                          <td class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${a.c}</td>
+                          <td><div class="actionCluster">${button("Buy", "Buy:" + a.id, "btnGhost")} ${button("Sell", "Sell:" + a.id, "btnAccent")}</div></td>
+                        </tr>`;
+                      })
+                      .join("")}
+                  </tbody>
+                </table></div>`
+            : blank("No market positions open yet. Select Stocks or Crypto to place your first trade.")
+        }
+      </div>
+    </div>`;
+  }
+
+  const targetCur = tab === 1 ? "BC" : "WC";
+  const instruments = d.q.filter((a) => a.c === targetCur);
+  const active =
+    instruments.find((a) => a.id === selectedMarket) || instruments[0];
+  const h = active
+    ? p.hold[active.id] || { qty: 0, basis: 0 }
+    : { qty: 0, basis: 0 };
+  const pnl = active ? active.quote * h.qty - h.basis : 0;
+  const firstPt = active?.history?.[0] ?? active?.quote ?? 0;
+  const deltaPct =
+    firstPt > 0 ? (((active.quote - firstPt) / firstPt) * 100).toFixed(2) : "0.00";
+  const up = Number(deltaPct) >= 0;
+
+  if (isMobile) {
+    return `<div class="mobSectionStack">
+      ${tabs(["Stocks · WC", "Crypto · BC", "Portfolio"], tab)}
+      <div class="mobChipScroller">
+        ${instruments
+          .map((m) =>
+            button(
+              `${esc(m.id)} · ${money(m.quote)} ${m.c}`,
+              "selectMarket:" + m.id,
+              `chipBtn ${active?.id === m.id ? "active" : ""}`,
+            ),
+          )
+          .join("")}
+      </div>
+      ${
+        active
+          ? `<section class="glassPanel">
+              <div class="panelHead">
+                <div>
+                  <small class="kicker">${esc(active.id)} · ${esc(active.event)}</small>
+                  <h2>${esc(active.name)}</h2>
+                </div>
+                <div class="rightStack">
+                  <strong class="num goldText">${money(active.quote)} ${active.c}</strong>
+                  <small class="num ${up ? "pos" : "neg"}">${up ? "+" : ""}${deltaPct}% (30m)</small>
+                </div>
+              </div>
+              ${chart(active.history, "plotSvg", "#38bdf8")}
+              <div class="mobSnapRail">
+                <div class="snapCell"><small>30m Low</small><strong class="num">${money(Math.min(...active.history))} ${active.c}</strong></div>
+                <div class="snapCell"><small>30m High</small><strong class="num">${money(Math.max(...active.history))} ${active.c}</strong></div>
+                <div class="snapCell"><small>Held</small><strong class="num">${h.qty}</strong></div>
+              </div>
+              ${row("Position Value", `<span class="num">${money(active.quote * h.qty)} ${active.c}</span>`)}
+              ${row("Unrealized P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
+              <div class="actionCluster">
+                ${button(icon("TrendingUp") + `Buy ${active.id} (+2.5%)`, "Buy:" + active.id, "btnPrimary")}
+                ${h.qty ? button(`Sell ${active.id} (-1.25%)`, "Sell:" + active.id, "btnAccent") : ""}
+              </div>
+            </section>`
+          : ""
+      }
+    </div>`;
+  }
+
+  return `<div class="workspaceShell">
+    <div class="sectorToolbar glassPanel">
+      ${tabs(["Stocks · WC", "Crypto · BC", "Portfolio"], tab)}
+      <small class="mutedProse">Live minute quotes · +2.5% Buy Tax · -1.25% Sell Brokerage Fee</small>
+    </div>
+
+    <div class="terminalGrid">
+      <div class="glassPanel termWatchCol">
+        <small class="kicker">Watchlist (${targetCur})</small>
+        <div class="rosterList">
+          ${instruments
+            .map((m) => {
+              const base = m.history?.[0] ?? m.quote;
+              const pct = base > 0 ? (((m.quote - base) / base) * 100).toFixed(1) : "0.0";
+              return button(
+                `<div class="rosterMeta"><strong>${esc(m.id)}</strong><small>${esc(m.event)}</small></div><div class="rightStack"><strong class="num">${money(m.quote)} ${m.c}</strong><small class="num ${Number(pct) >= 0 ? "pos" : "neg"}">${Number(pct) >= 0 ? "+" : ""}${pct}%</small></div>`,
+                "selectMarket:" + m.id,
+                `rosterRow ${active?.id === m.id ? "selected" : ""}`,
+              );
+            })
+            .join("")}
+        </div>
+      </div>
+
+      ${
+        active
+          ? `<div class="glassPanel termChartCol">
+              <div class="panelHead">
+                <div>
+                  <small class="kicker">${esc(active.id)} · ${esc(active.event)}</small>
+                  <h2>${esc(active.name)}</h2>
+                </div>
+                <div class="rightStack">
+                  <strong class="num heroWorth goldText">${money(active.quote)} ${active.c}</strong>
+                  <small class="num ${up ? "pos" : "neg"}">${up ? "+" : ""}${deltaPct}% · 30m window</small>
+                </div>
+              </div>
+              ${chart(active.history, "plotSvg termTall", "#38bdf8")}
+              <div class="kpiStrip">
+                <div><small>30m Low</small><strong class="num">${money(Math.min(...active.history))} ${active.c}</strong></div>
+                <div><small>30m High</small><strong class="num">${money(Math.max(...active.history))} ${active.c}</strong></div>
+                <div><small>Position Value</small><strong class="num">${money(active.quote * h.qty)} ${active.c}</strong></div>
+              </div>
+            </div>
+
+            <div class="glassPanel termOrderCol">
+              <small class="kicker">Order Execution Desk</small>
+              <h3>${esc(active.id)} Ticket</h3>
+              ${row("Held Shares", `<span class="num">${h.qty}</span>`)}
+              ${row("Average Basis", `<span class="num">${money(h.qty ? h.basis / h.qty : 0)} ${active.c}</span>`)}
+              ${row("Unrealized P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
+              ${row("Buy Purchase Tax", "2.5%")}
+              ${row("Sell Brokerage Fee", "1.25%")}
+              <div class="orderBtns">
+                ${button(icon("TrendingUp") + `Buy ${active.id} (+2.5% Tax)`, "Buy:" + active.id, "btnPrimary fullWidth")}
+                ${h.qty ? button(`Sell ${active.id} (-1.25% Fee)`, "Sell:" + active.id, "btnAccent fullWidth") : ""}
+              </div>
+            </div>`
+          : ""
+      }
+    </div>
+  </div>`;
+}
