@@ -1,3 +1,11 @@
+# Karachi district update
+
+The first report below is historical. Current storage and hosting supersede its original sections 5–10 and 25–28. The login correction matches the case-sensitive Firebase web configuration. The deployed domain is authorized. Firestore now holds authenticated personal settings and is the server target for multiplayer transactions. Direct RTDB access stays disabled. Solo sessions are browser-local and separate from multiplayer.
+
+The Firestore emulator passed owner get and update, denied another account and unauthenticated access, rejected extra balance fields, denied direct online ledger access and verified a repeated concurrent purchase committed once. The local browser test covered 1366px and 360px layouts, checkout, messaging, simulated microphones, vehicles, properties and logout. No physical Android or hosted multiplayer test is implied.
+
+## Historical first delivery
+
 # Delivery report · Business Empire by Downfall
 
 Test environment on 26 December 2026. The release is a sandbox. There is no verified public game URL.

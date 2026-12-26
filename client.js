@@ -147,7 +147,7 @@ function login(reason = "") {
   root.innerHTML = `<section class="start"><div class="splash"><div class="crest">${logo}</div>
  <small>FOUNDERS EDITION</small><h1>Business<br><i>Empire</i></h1>
  <div class="signature">BY DOWNFALL</div>
- <div class="choices">${signed ? button("Resume empire", "resume", "gold") + button("Switch account", "logout") : button(icon("Store") + "Continue as Guest", "guest", "gold") + (local ? "" : button("Sign in with Google", "google"))}</div>
+ <div class="choices">${signed ? button("Resume empire", "resume", "gold") + button("Play solo on this device", "solo") + button("Switch account", "logout") : button(icon("Store") + "Continue as Guest", "guest", "gold") + (local ? "" : button("Sign in with Google", "google"))}</div>
  <p id="authNote" role="status">${esc(reason || (signed ? "Signed in · Reconnect to your world" : "Keep this browser to retain guest access."))}</p></div></section>`;
   paint();
 }
@@ -606,7 +606,7 @@ function profile() {
     ) +
     preferences() +
     box(
-      "Public leaderboard · assets",
+      practice ? "Solo collection · assets" : "Public leaderboard · assets",
       d.directory.map((u) => row(esc(u.name), u.count)).join(""),
     )
   );
@@ -628,17 +628,18 @@ function help() {
       "<p>Buy a Grocery Store or Coffee Shop in Empire. A shift closes every 10 minutes. Review actual costs in My Records. Earn one BE per 25% of purchase cost in cumulative business profit, up to 28 per business.</p><p>Empire Pay lives in Mobile. Prices and limits are proposed sandbox rules. Guest sign-out may permanently lose access. Link Google before switching devices online.</p>",
     ) +
     box(
-      "Contact support",
+      practice ? "Private notes" : "Contact support",
       form(
         "support",
         '<select name="subject"><option>Bug report</option><option>Account assistance</option><option>Support request</option></select>' +
           input("text", "Describe the issue"),
-        "File ticket",
-      ) +
-        "<p>Saved for administrator review. Local tickets stay on this server.</p>",
+        practice ? "Save note" : "File ticket",
+      ) + practice
+        ? "<p>Notes stay on this device and are not sent to support.</p>"
+        : "<p>Saved for administrator review. Local tickets stay on this server.</p>",
     ) +
     box(
-      "Issue history",
+      practice ? "Saved notes" : "Issue history",
       Object.values(p.tickets)
         .map((v) => row(esc(v.subject), esc(v.text)))
         .join("") || blank("No tickets"),
@@ -773,6 +774,10 @@ async function act(action) {
     return modal.close();
   }
   if (op === "resume") return sync();
+  if (op === "solo" && user && !worldReady && !busy) {
+    practice = true;
+    return sync();
+  }
   if (op === "guest" || op === "google") {
     if (local) return sync({ op: "login" });
     if (user) return sync();
