@@ -1,0 +1,574 @@
+import { createHmac } from "node:crypto";
+import { assets, markets, upgrade } from "./catalog.js";
+const min = 60000,
+  day = 1440 * min,
+  shift = 10 * min;
+function check(b, msg = "Invalid request") {
+  if (!b) throw Error(msg);
+}
+function random(key) {
+  return (
+    createHmac("sha256", process.env.GAME_SECRET || "local-test")
+      .update(key)
+      .digest()
+      .readUInt32LE() /
+    2 ** 32
+  );
+}
+const item = (id) => assets.find((a) => a.id === id);
+export function quotes(t) {
+  const tick = Math.floor(t / min);
+  return markets.map((a) => {
+    let buf = Array.from(
+      { length: 50 },
+      (_, i) => random(a.id + ":" + (tick + i - 49)) - 0.5,
+    );
+    let history = Array.from({ length: 30 }, (_, i) =>
+      Math.round(
+        a.price *
+          100 *
+          (1 +
+            buf.slice(i + 1, i + 21).reduce((x, y) => x + y, 0) *
+              (a.c === "WC" ? 0.012 : 0.055)),
+      ),
+    );
+    return {
+      ...a,
+      history,
+      quote: history.at(-1),
+      event:
+        Math.abs(buf.at(-1)) > 0.44
+          ? buf.at(-1) > 0
+            ? "Demand surge"
+            : "Selling pressure"
+          : "Normal trading",
+    };
+  });
+}
+function journal(p, id, t, label, c, delta, ref = "", fee = 0, details = {}) {
+  check(["BC", "WC", "BE"].includes(c));
+  let next = p[c] + delta;
+  check(Number.isSafeInteger(next) && next >= 0, "Insufficient " + c);
+  p[c] = next;
+  p.log[id] = { id, t, label, c, delta, ref, fee, ...details };
+}
+function player(uid, t) {
+  let p = {
+    uid,
+    name: "Founder " + uid.slice(-6),
+    BC: 0,
+    WC: 0,
+    BE: 0,
+    bank: 0,
+    earned: 0,
+  };
+  normalize(p);
+  journal(p, "grant", t, "Founding capital", "BC", 1000000);
+  return p;
+}
+function normalize(p) {
+  for (let k of [
+    "own",
+    "hold",
+    "log",
+    "seen",
+    "contacts",
+    "blocked",
+    "read",
+    "tickets",
+  ])
+    p[k] ??= {};
+}
+// Demand modifiers use the same shift boundary for every player.
+function demand(id, at, r) {
+  const slot = Math.floor(at / shift),
+    hour = (new Date(at).getUTCHours() + 5) % 24;
+  switch (id) {
+    case "B0":
+      return r < 0.28 ? 0.9 : 1.04; // small baskets vs family shops
+    case "B1":
+      return hour >= 7 && hour < 11 ? 1.45 : 0.91;
+    case "B2":
+      return slot % 42 < 7 ? 1.6 : 0.88; // collection launch
+    case "B3":
+      return [12, 13, 19, 20, 21].includes(hour) ? 1.55 : 0.855;
+    case "B4":
+      return [0, 6].includes(new Date(at).getUTCDay()) ? 1.25 : 0.9;
+    case "B5":
+      return r < 0.1 ? 0.35 : 1.07; // contract defaults
+    case "B6":
+      return Math.ceil(r * 5) / 3.55; // loaded routes
+    case "B7":
+      return slot % 12 === 0 ? 3.2 : 0.8; // licence renewals
+    case "B8":
+      return slot % 6 === 0 ? 3.5 : 0.5; // tournament session
+    case "B9":
+      return 0.7 + 0.3 * (hour >= 10 && hour < 22 ? 1.5 : 0.5);
+    default:
+      throw Error("Unknown business");
+  }
+}
+function settle(p, t) {
+  for (let [id, o] of Object.entries(p.own)) {
+    let a = item(id);
+    if (!a.driver && !a.rent) continue;
+    if (o.paused) {
+      if (o.end && t >= o.end) {
+        o.level++;
+        delete o.end;
+      }
+      continue;
+    }
+    let count = Math.floor((t - o.last) / shift);
+    if (count > 144) {
+      o.last += (count - 144) * shift;
+      count = 144;
+    }
+    if (count > 0 && !o.paused) {
+      let gross = 0,
+        expense = 0,
+        occupied = 0,
+        changes = [];
+      for (let i = 0; i < count; i++) {
+        let at = (o.last += shift);
+        if (o.end && at >= o.end) {
+          o.level++;
+          delete o.end;
+        }
+        let r = random(p.uid + id + at);
+        if (a.driver) {
+          let cycle =
+            1 + 0.15 * Math.sin(((at / shift + Number(id[1])) * a.risk) / 10);
+          let sales =
+            r < 0.015 * a.risk
+              ? 0
+              : Math.round(
+                  100 *
+                    a.gross *
+                    demand(id, at, r) *
+                    cycle *
+                    (0.55 + r * 0.86) *
+                    (1 + 0.18 * (o.level - 1)),
+                ) / 100;
+          gross += sales;
+          expense += Math.round(100 * a.cost * (1 + 0.1 * (o.level - 1))) / 100;
+        } else {
+          if (o.tenant && r < 0.065) {
+            changes.push("Vacated " + o.tenant);
+            o.tenant = "";
+          }
+          if (!o.tenant && r > 0.72) {
+            o.tenant = ["Ali", "Hina", "Yasir", "Fatima", "Iman"][
+              Math.floor(random(id + at) * 5)
+            ];
+            changes.push("Leased to " + o.tenant);
+          }
+          if (o.tenant) {
+            occupied++;
+            gross += a.rent;
+          }
+          expense += a.cost;
+        }
+      }
+      gross = Math.round(gross * 100) / 100;
+      expense = Math.round(expense * 100) / 100;
+      let net = Math.round((gross - expense) * 100) - (o.arrears || 0);
+      o.arrears = Math.max(0, -net - p.BC);
+      let wc = Math.max(0, Math.floor((net * (a.share || 0)) / 100)),
+        bc = Math.max(-p.BC, net - wc);
+      let key = "income" + id + o.last;
+      journal(
+        p,
+        key,
+        t,
+        a.driver ? "Operations" : "Rental statement",
+        "BC",
+        bc,
+        id,
+        0,
+        {
+          gross,
+          expense,
+          occupied,
+          changes: changes.join(", "),
+          shifts: count,
+          arrears: o.arrears,
+        },
+      );
+      if (wc) journal(p, key + "w", t, "Operating share", "WC", wc, id);
+      o.profit = (o.profit || 0) + Math.round((gross - expense) * 100);
+      p.earned += Math.max(0, bc);
+      if (a.driver) {
+        let stars = Math.min(
+          28,
+          Math.floor(Math.max(0, o.profit) / (a.price * 25)),
+        );
+        if (stars > (o.stars || 0)) {
+          journal(
+            p,
+            key + "e",
+            t,
+            "Milestone",
+            "BE",
+            100 * (stars - (o.stars || 0)),
+            id,
+          );
+          o.stars = stars;
+        }
+      }
+    }
+    if (o.end && t >= o.end) {
+      o.level++;
+      delete o.end;
+    }
+  }
+}
+function worth(p, q) {
+  return Math.round(
+    (p.BC +
+      p.bank +
+      p.WC * 4 +
+      Object.values(p.own).reduce(
+        (n, o) => n + item(o.id).price * 100 - (o.arrears || 0),
+        0,
+      ) +
+      q.reduce(
+        (n, a) =>
+          n + (p.hold[a.id]?.qty || 0) * a.quote * (a.c === "WC" ? 4 : 1),
+        0,
+      )) /
+      100,
+  );
+}
+function active(p, t) {
+  return p.sim && p.sim.expiry > t && p.sim.ms > 0;
+}
+function finish(c, t, reason) {
+  c.state = reason;
+  c.end = t;
+  delete c.offer;
+  delete c.answer;
+}
+function meter(db, c, t) {
+  if (c.end) return;
+  if (!c.start) {
+    if (t - c.t >= 45000) finish(c, c.answer ? "Failed" : "Missed");
+    return;
+  }
+  let [a, b] = [db.users[c.from].sim, db.users[c.to].sim];
+  let until = Math.min(
+    t,
+    c.last + a.ms,
+    c.last + b.ms,
+    a.expiry,
+    b.expiry,
+    c.pingA + 15000,
+    c.pingB + 15000,
+  );
+  let d = Math.max(0, until - c.last);
+  a.ms -= d;
+  b.ms -= d;
+  c.last += d;
+  if (until < t || !a.ms || !b.ms) finish(c, c.last, "Ended");
+}
+function clean(s, n = 400) {
+  check(typeof s === "string" && s.trim() && s.length <= n);
+  return s.trim();
+}
+export function execute(db, uid, x, t = Date.now(), verified = true) {
+  check(/^[\w-]{8,100}$/.test(uid) && !Object.hasOwn(Object.prototype, uid));
+  db.users ??= {};
+  db.calls ??= {};
+  db.messages ??= {};
+  let p = (db.users[uid] ??= player(uid, t));
+  normalize(p);
+  let q = quotes(t);
+  let { op, id, ref, c, qty, to } = x;
+  if (to !== undefined)
+    check(
+      typeof to === "string" && /^[a-zA-Z0-9_-]{8,100}$/.test(to),
+      "Invalid player",
+    );
+  if (ref !== undefined)
+    check(
+      typeof ref === "string" && /^[a-zA-Z0-9_-]{1,150}$/.test(ref),
+      "Invalid reference",
+    );
+  const mine = (m) => m.from === uid || m.to === uid;
+  let calls = Object.values(db.calls);
+  for (let call of calls)
+    if (mine(call) || call.from === to || call.to === to) meter(db, call, t);
+  settle(p, t);
+  let a = item(ref),
+    o = a && p.own[ref],
+    r = Object.hasOwn(db.users, to) ? db.users[to] : null;
+  if (r) normalize(r);
+  let peer = () => {
+    check(r && r !== p, "Unknown recipient");
+    check(!p.blocked[to] && !r.blocked[uid], "Contact blocked");
+  };
+  function amount() {
+    check(
+      Number.isSafeInteger(qty) && qty > 0 && qty <= 1e8,
+      "Invalid quantity",
+    );
+    return qty;
+  }
+  if (op !== "view") {
+    check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
+    if (!p.seen[id]) {
+      p.seen[id] = t;
+      const post = (label, c, d, f = 0, extra = {}) =>
+        journal(p, id, t, label, c, d, a ? ref : "", f, extra);
+      switch (op) {
+        case "buy":
+          check(a && !o, "Already owned or unavailable");
+          post(a.name, "BC", -a.price * 100);
+          if (a.kind === "SIM") {
+            check(!p.sim, "Already have a SIM");
+            p.sim = { id, owner: uid, type: ref, ms: 0, expiry: 0 };
+          } else if (a.sim) {
+            check(
+              p.sim?.type === a.sim && (p.sim.expiry <= t || !p.sim.ms),
+              "Choose a matching SIM with no active package",
+            );
+            Object.assign(p.sim, {
+              pack: ref,
+              expiry: t + a.days * day,
+              ms: a.minutes * min,
+            });
+          } else p.own[ref] = { id: ref, t, last: t, level: 1, receipt: id };
+          break;
+        case "upgrade": {
+          check(
+            a?.driver && o && !o.end && o.level < 10 && o.level === x.level,
+            "Upgrade unavailable",
+          );
+          let u = upgrade(a, o.level);
+          post("Upgrade to " + (o.level + 1), u.c, -u.price * 100);
+          o.end = t + u.minutes * min;
+          break;
+        }
+        case "pause":
+          check(a?.driver && o);
+          if (o.paused) o.last = t;
+          o.paused = !o.paused;
+          break;
+        case "exchange": {
+          let v = amount();
+          check(v % 100 === 0, "Use multiples of 100");
+          let today = Math.floor(t / day);
+          if (p.day !== today) {
+            p.day = today;
+            p.used = 0;
+          }
+          check(p.used + v <= 500000, "Daily limit reached");
+          post("Exchange", "BC", -v * 100);
+          journal(
+            p,
+            id + "w",
+            t,
+            "Exchange credit",
+            "WC",
+            v * 24.5,
+            "",
+            v * 0.5,
+          );
+          p.used += v;
+          break;
+        }
+        case "deposit":
+        case "withdraw": {
+          let v = amount() * 100 * (op === "deposit" ? 1 : -1);
+          check(p.bank + v >= 0, "Insufficient deposit");
+          post(op, "BC", -v);
+          p.bank += v;
+          break;
+        }
+        case "transfer": {
+          peer();
+          check(
+            verified && ["WC", "BC"].includes(c),
+            "Link Google to send BC or WC",
+          );
+          let v = amount() * 100;
+          check(
+            p.earned >= v * (c === "BC" ? 1 : 4),
+            "Transfer limit is based on earned operating income",
+          );
+          p.earned -= v * (c === "BC" ? 1 : 4);
+          post("To " + to, c, -v);
+          journal(r, "in" + uid + id, t, "From " + uid, c, v);
+          break;
+        }
+        case "trade": {
+          let m = q.find((s) => s.id === ref);
+          check(
+            m && m.quote === x.quote,
+            "Quote changed. Review the new price.",
+          );
+          let n = amount(),
+            v = n * m.quote,
+            f = Math.ceil(v * 0.0125),
+            h = (p.hold[ref] ??= { qty: 0, basis: 0 });
+          check(
+            x.side === "Buy" || (x.side === "Sell" && n <= h.qty),
+            "Invalid sale",
+          );
+          let buy = x.side === "Buy";
+          post(x.side + " " + n + " " + ref, m.c, (buy ? -v : v) - f, f, {
+            ref,
+            quantity: n,
+            unit: m.quote,
+          });
+          h.basis = buy
+            ? h.basis + v + f
+            : Math.round((h.basis * (h.qty - n)) / h.qty);
+          h.qty += buy ? n : -n;
+          break;
+        }
+        case "name":
+          p.name = clean(x.text, 24);
+          break;
+        case "contact":
+          peer();
+          p.contacts[to] = true;
+          break;
+        case "block":
+          check(r && r !== p);
+          p.blocked[to] = !p.blocked[to];
+          for (let b of calls)
+            if (!b.end && mine(b) && [b.from, b.to].includes(to))
+              finish(b, t, "Ended");
+          break;
+        case "report":
+        case "support":
+          if (op === "report") check(r && r !== p);
+          p.tickets[id] = {
+            text: clean(x.text),
+            t,
+            subject: op === "report" ? "Player " + to : clean(x.subject, 30),
+          };
+          break;
+        case "read":
+          peer();
+          p.read[to] = t;
+          break;
+        case "message":
+          peer();
+          check(!p.sent || t - p.sent >= 1200, "Please slow down");
+          p.sent = t;
+          db.messages[uid + id] = { t, from: uid, to, text: clean(x.text) };
+          break;
+        case "dial": {
+          peer();
+          check(
+            active(p, t) && active(r, t),
+            "Both players need active minutes",
+          );
+          check(
+            !calls.some(
+              (k) => !k.end && (mine(k) || [k.from, k.to].includes(to)),
+            ),
+            "Busy",
+          );
+          check(!p.dial || t - p.dial > 5000, "Please wait");
+          p.dial = t;
+          db.calls[uid + id] = {
+            id: uid + id,
+            t,
+            from: uid,
+            to,
+            state: "Ringing",
+            offer: clean(x.sdp, 18000),
+          };
+          break;
+        }
+        case "answer":
+        case "connected":
+        case "ping":
+        case "end": {
+          let b = calls.find((k) => k.id === ref && mine(k) && !k.end);
+          check(b, "Call unavailable");
+          if (op === "end") {
+            finish(
+              b,
+              t,
+              b.start ? "Ended" : b.to === uid ? "Rejected" : "Cancelled",
+            );
+            break;
+          }
+          check(active(p, t), "Package expired");
+          if (op === "answer") {
+            check(uid === b.to && !b.answer);
+            b.answer = clean(x.sdp, 18000);
+            b.state = "Connecting";
+          } else {
+            check(b.answer);
+            let key = uid === b.from ? "pingA" : "pingB";
+            check(op === "connected" || b[key]);
+            b[key] = t;
+            if (!b.start && b.pingA && b.pingB) {
+              b.start = b.last = t;
+              b.state = "Connected";
+            }
+          }
+          break;
+        }
+        default:
+          throw Error("Unknown command");
+      }
+    }
+  }
+  const directory = Object.values(db.users)
+    .map((v) => ({
+      uid: v.uid,
+      name: v.name,
+      count: Object.keys(v.own || {}).length,
+    }))
+    .sort((a, b) => b.count - a.count);
+  let { seen, ...me } = p;
+  const page = Math.max(0, Math.min(1000000, Number(x.page) | 0));
+  let logs = Object.values(p.log).sort((a, b) => b.t - a.t);
+  delete me.log;
+  let messages = Object.values(db.messages)
+    .filter(mine)
+    .sort((a, b) => a.t - b.t);
+  let thread = messages.filter((m) => m.from === x.thread || m.to === x.thread);
+  let offset = Math.max(0, Number(x.offset) | 0);
+  let counts = {};
+  for (let m of messages)
+    if (m.to === uid && m.t > (p.read[m.from] || 0))
+      counts[m.from] = (counts[m.from] || 0) + 1;
+  let purchases = logs.filter((l) => item(l.ref) && !l.shifts && l.delta < 0);
+  let byAsset = {};
+  for (let l of logs)
+    if (item(l.ref))
+      (byAsset[l.ref] ??= []).length < 5 && byAsset[l.ref].push(l);
+  return {
+    counts,
+    byAsset,
+    purchases,
+    thread: thread.slice(-offset - 50, offset ? -offset : undefined),
+    more: thread.length > offset + 50,
+    documents: Object.values(p.own).map((o) => p.log[o.receipt]),
+    me,
+    t,
+    q,
+    directory,
+    worth: worth(p, q),
+    logs: logs.slice(page * 40, page * 40 + 40),
+    total: logs.length,
+    trend: logs
+      .filter((l) => l.shifts)
+      .slice(0, 24)
+      .reverse(),
+    messages: messages.slice(-100),
+    unread: messages.filter((m) => m.to === uid && m.t > (p.read[m.from] || 0))
+      .length,
+    calls: Object.values(db.calls)
+      .filter(mine)
+      .sort((a, b) => b.t - a.t)
+      .slice(0, 30),
+  };
+}
