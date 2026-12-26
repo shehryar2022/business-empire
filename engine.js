@@ -6,6 +6,11 @@ const min = 60000,
 function check(b, msg = "Invalid request") {
   if (!b) throw Error(msg);
 }
+export function nineDigit(seed, prefix = "") {
+  const num = 100000000 + Math.floor(random(String(seed)) * 900000000);
+  if (prefix) return prefix + String(num).slice(prefix.length);
+  return String(num);
+}
 const item = (id) => assets.find((a) => a.id === id);
 export function quotes(t) {
   const tick = Math.floor(t / min);
@@ -44,9 +49,11 @@ function journal(p, id, t, label, c, delta, ref = "", fee = 0, details = {}) {
   p.log[id] = { id, t, label, c, delta, ref, fee, ...details };
 }
 function player(uid, t) {
+  const publicId = /^\d{9}$/.test(uid) ? uid : nineDigit("uid:" + uid);
   let p = {
     uid,
-    name: "Founder " + uid.slice(-6),
+    publicId,
+    name: "Founder " + publicId.slice(-4),
     BC: 0,
     WC: 0,
     BE: 0,
@@ -69,6 +76,17 @@ function normalize(p) {
     "tickets",
   ])
     p[k] ??= {};
+  if (!/^\d{9}$/.test(String(p.publicId || ""))) {
+    p.publicId = /^\d{9}$/.test(String(p.uid || ""))
+      ? p.uid
+      : nineDigit("uid:" + p.uid);
+  }
+  if (p.sim) {
+    if (!/^\d{9}$/.test(String(p.sim.id || ""))) {
+      p.sim.id = nineDigit(p.uid + ":sim:" + (p.sim.id || p.sim.type), "3");
+    }
+    p.sim.owner = p.publicId;
+  }
 }
 // Demand modifiers use the same shift boundary for every player.
 function demand(id, at, r) {
@@ -292,11 +310,19 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   normalize(p);
   let q = quotes(t);
   let { op, id, ref, c, qty, to } = x;
-  if (to !== undefined)
+  if (to !== undefined) {
     check(
       typeof to === "string" && /^[a-zA-Z0-9_-]{8,100}$/.test(to),
       "Invalid player",
     );
+    if (!Object.hasOwn(db.users, to) && /^\d{9}$/.test(to)) {
+      const hit = Object.values(db.users).find((u) => {
+        normalize(u);
+        return u.publicId === to || u.sim?.id === to;
+      });
+      if (hit) to = hit.uid;
+    }
+  }
   if (ref !== undefined)
     check(
       typeof ref === "string" && /^[a-zA-Z0-9_-]{1,150}$/.test(ref),
@@ -334,7 +360,13 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           post(a.name, "BC", -a.price * 100);
           if (a.kind === "SIM") {
             check(!p.sim, "Already have a SIM");
-            p.sim = { id, owner: uid, type: ref, ms: 0, expiry: 0 };
+            p.sim = {
+              id: nineDigit(uid + ":sim:" + id, "3"),
+              owner: p.publicId,
+              type: ref,
+              ms: 0,
+              expiry: 0,
+            };
           } else if (a.sim) {
             check(
               p.sim?.type === a.sim && (p.sim.expiry <= t || !p.sim.ms),
@@ -362,6 +394,68 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           if (o.paused) o.last = t;
           o.paused = !o.paused;
           break;
+        case "lease": {
+          check(a?.rent && o, "Property not owned");
+          check(!o.tenant, "Property already occupied");
+          const names = [
+            "Ali",
+            "Hina",
+            "Yasir",
+            "Fatima",
+            "Iman",
+            "Zain",
+            "Sana",
+            "Bilal",
+          ];
+          o.tenant = names[Math.floor(random(p.uid + ref + t) * names.length)];
+          o.last = t;
+          break;
+        }
+        case "collectRent": {
+          const targets =
+            ref && ref !== "all"
+              ? (() => {
+                  check(a?.rent && o, "Property not owned");
+                  check(o.tenant, "Property is vacant. Find a tenant first.");
+                  return [[ref, a, o]];
+                })()
+              : Object.entries(p.own)
+                  .map(([k, own]) => [k, item(k), own])
+                  .filter(([, meta, own]) => meta?.rent && own?.tenant);
+          check(targets.length > 0, "No occupied properties to collect rent from");
+          let totalCollected = 0;
+          for (const [propId, meta, own] of targets) {
+            if (!own.tenant) continue;
+            const netPerShift = Math.max(
+              0,
+              Math.round((meta.rent - meta.cost) * 100),
+            );
+            const elapsed = Math.max(0, t - (own.last || t));
+            const accrued = Math.floor((elapsed * netPerShift) / shift);
+            if (accrued >= 1) {
+              own.last = t;
+              own.profit = (own.profit || 0) + accrued;
+              totalCollected += accrued;
+            }
+          }
+          check(
+            totalCollected >= 1,
+            "Rent is still accruing. Wait a few seconds and collect again.",
+          );
+          journal(
+            p,
+            id,
+            t,
+            targets.length === 1
+              ? "Rent · " + targets[0][1].name
+              : `Rent collected (${targets.length} properties)`,
+            "BC",
+            totalCollected,
+            targets.length === 1 ? targets[0][0] : "",
+          );
+          p.earned += totalCollected;
+          break;
+        }
         case "exchange": {
           let v = amount();
           check(v % 100 === 0, "Use multiples of 100");
@@ -529,11 +623,16 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     }
   }
   const directory = Object.values(db.users)
-    .map((v) => ({
-      uid: v.uid,
-      name: v.name,
-      count: Object.keys(v.own || {}).length,
-    }))
+    .map((v) => {
+      normalize(v);
+      return {
+        uid: v.uid,
+        publicId: v.publicId,
+        simId: v.sim?.id || "",
+        name: v.name,
+        count: Object.keys(v.own || {}).length,
+      };
+    })
     .sort((a, b) => b.count - a.count);
   let { seen, ...me } = p;
   const page = Math.max(0, Math.min(1000000, Number(x.page) | 0));

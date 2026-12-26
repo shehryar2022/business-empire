@@ -182,6 +182,7 @@ let featured = "V6",
   offset = 0,
   d,
   p,
+  syncAt = Date.now(),
   auth,
   user,
   section = 0,
@@ -511,6 +512,7 @@ async function sync(x = { op: "view" }, quiet = false) {
     let prev = d;
     d = result;
     p = d.me;
+    syncAt = Date.now();
     if (
       !quiet ||
       !prev ||
@@ -605,14 +607,42 @@ function render() {
   updateClock();
   if ($("#thread")) $("#thread").scrollTop = $("#thread").scrollHeight;
 }
+function liveNow() {
+  return d ? d.t + Math.max(0, Date.now() - syncAt) : Date.now();
+}
+function accruedRent(a, o, now = liveNow()) {
+  if (!a?.rent || !o?.tenant) return 0;
+  const netPerShift = Math.max(0, Math.round((a.rent - a.cost) * 100));
+  const elapsed = Math.max(0, now - (o.last || now));
+  return Math.floor((Math.min(elapsed, 600000) * netPerShift) / 600000);
+}
+function totalAccruedRent(now = liveNow()) {
+  if (!p) return 0;
+  return owned(houses).reduce(
+    (sum, a) => sum + accruedRent(a, p.own[a.id], now),
+    0,
+  );
+}
 function updateClock() {
   const el = $("#countdown");
-  if (!el) return;
-  const seconds = Number(el.dataset.seconds);
-  el.textContent = seconds
-    ? Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
-    : "Settling…";
-  el.dataset.seconds = Math.max(0, seconds - 1);
+  if (el) {
+    const seconds = Number(el.dataset.seconds);
+    el.textContent = seconds
+      ? Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+      : "Settling…";
+    el.dataset.seconds = Math.max(0, seconds - 1);
+  }
+  if (p) {
+    const now = liveNow();
+    document.querySelectorAll("[data-rent]").forEach((node) => {
+      const ref = node.dataset.rent;
+      const cents =
+        ref === "all"
+          ? totalAccruedRent(now)
+          : accruedRent(find(ref), p.own[ref], now);
+      node.textContent = "+" + money(cents) + " BC";
+    });
+  }
 }
 setInterval(updateClock, 1000);
 function chart(values) {
@@ -645,6 +675,8 @@ function home() {
   const ownBiz = owned(businesses);
   const ownProp = owned(houses);
   const ownVeh = owned(vehicles);
+  const occupiedCount = ownProp.filter((a) => p.own[a.id]?.tenant).length;
+  const readyRent = totalAccruedRent();
   const totalAssets = ownBiz.length + ownProp.length + ownVeh.length;
   const active = ownBiz.filter((a) => !p.own[a.id].paused);
   const first = active
@@ -663,12 +695,12 @@ function home() {
     ["Business Market", "Store", "nav:1"],
     ["Empire Pay", "Wallet", "app:0"],
     ["Property Market", "Building2", "nav:2"],
+    ["Collect Rent", "Coins", "collectRent:all"],
     ["Stock Market", "ChartNoAxesCombined", "nav:3"],
-    ["Crypto Market", "Coins", "marketTab:1"],
+    ["Crypto Market", "TrendingUp", "marketTab:1"],
     ["Dealership", "Car", "nav:4"],
     ["Messages", "MessageCircle", "app:4"],
     ["Leaderboard", "Trophy", "app:6"],
-    ["SIM & Calls", "CardSim", "app:1"],
     ["My Records", "Files", "nav:6"],
   ];
   const bizList = ownBiz
@@ -707,7 +739,7 @@ function home() {
   <div class="kpiGrid">
     <button class="kpiCard" data-act="app:0">
       <div class="kpiIcon amber">${icon("Wallet")}</div>
-      <div class="kpiBody"><small>Empire Pay</small><strong>Open Wallet</strong><span>BC · WC · BE · Bank Vault</span></div>
+      <div class="kpiBody"><small>Empire Pay</small><strong class="num">${money(p.BC + p.bank)} BC</strong><span>Wallet + Bank · ${money(p.WC)} WC</span></div>
       ${icon("ChevronRight")}
     </button>
     <button class="kpiCard" data-act="nav:1">
@@ -715,9 +747,9 @@ function home() {
       <div class="kpiBody"><small>Your Businesses</small><strong class="num">${ownBiz.length} / ${businesses.length}</strong><span>${active.length} operating</span></div>
       ${icon("ChevronRight")}
     </button>
-    <button class="kpiCard" data-act="nav:2">
+    <button class="kpiCard" data-act="propTab:1">
       <div class="kpiIcon goldTint">${icon("Building2")}</div>
-      <div class="kpiBody"><small>Total Assets</small><strong class="num">${totalAssets}</strong><span>${ownProp.length} properties · ${ownVeh.length} vehicles</span></div>
+      <div class="kpiBody"><small>Properties & Assets</small><strong class="num">${totalAssets}</strong><span>${ownProp.length} homes (${occupiedCount} leased) · ${ownVeh.length} cars</span></div>
       ${icon("ChevronRight")}
     </button>
     <button class="kpiCard" data-act="reportSheet">
@@ -726,6 +758,23 @@ function home() {
       ${icon("ChevronRight")}
     </button>
   </div>
+  ${
+    ownProp.length
+      ? `<article class="rentBar">
+    <div class="rentBarInfo">
+      <small>${icon("Building2")} PROPERTY RENT COLLECTION</small>
+      <div class="rentBarStats">
+        <div><span>Accrued Rent Ready</span><strong class="num pos" data-rent="all">+${money(readyRent)} BC</strong></div>
+        <div><span>Occupancy</span><strong class="num">${occupiedCount} / ${ownProp.length} Leased</strong></div>
+      </div>
+    </div>
+    <div class="rentBarActions">
+      ${occupiedCount ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "gold") : button("Find Tenants", "propTab:1", "gold")}
+      ${button("Manage Properties", "propTab:1", "ghostBtn")}
+    </div>
+  </article>`
+      : ""
+  }
   <div class="dashGrid3">
     <article class="glassPanel">
       <div class="panelHead"><h3>${icon("TrendingUp")} Quick Access</h3>${button("Markets", "nav:3", "linkBtn")}</div>
@@ -737,7 +786,7 @@ function home() {
     </article>
     <article class="glassPanel">
       <div class="panelHead"><h3>${icon("Bell")} Notifications</h3>${button("View All", "nav:6", "linkBtn")}</div>
-      <div class="miniList">${recentLogs.length ? recentLogs.map((l) => `<button class="miniRow" data-act="receipt:${l.id}"><div><strong>${esc(l.label)}</strong><small>${date(l.t)}</small></div><span class="num ${l.delta >= 0 ? "pos" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</span></button>`).join("") : blank("No transactions yet.")}</div>
+      <div class="miniList">${recentLogs.length ? recentLogs.map((l) => `<button class="miniRow" data-act="receipt:${l.id}"><div><strong>${esc(l.label)}</strong><small>${date(l.t)}</small></div><span class="num ${l.delta > 0 ? "pos" : l.delta < 0 ? "neg" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</span></button>`).join("") : blank("No transactions yet.")}</div>
     </article>
   </div>
   <div class="dashGrid2">
@@ -793,7 +842,7 @@ function art(a) {
     ? `<div class="mediaBox"><img loading="lazy" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.querySelector('.placeholder').style.display='flex'">${fallback.replace('class="placeholder', 'style="display:none" class="placeholder')}</div>`
     : fallback;
 }
-function catalog(arr) {
+function catalog(arr, propertyActions = false) {
   let categories = [...new Set(arr.map((a) => a.category).filter(Boolean))];
   return (
     (categories.length
@@ -812,11 +861,27 @@ function catalog(arr) {
                 : a.rent
                   ? o.tenant
                     ? "Occupied · " + o.tenant
-                    : "Vacant"
+                    : "Vacant · Ready to lease"
                   : "Registered"
               : a.minutes
                 ? a.minutes + " minutes · " + a.days + "d"
                 : a.area || a.status || a.driver || a.kind;
+          if (propertyActions && o && a.rent) {
+            const netRate = (a.rent - a.cost).toFixed(2);
+            const ready = accruedRent(a, o);
+            return `<article class="tile tileCard">
+              <div class="tileTap" data-act="detail:${a.id}">${art(a)}<div>
+                <small>${a.category || a.kind} · ${a.id}</small>
+                <h3>${a.name}</h3>
+                <p>${status} · +${netRate} BC/10m</p>
+                <div class="row"><span>${o.tenant ? "Rent Ready" : "Status"}</span><strong class="num ${o.tenant ? "pos" : ""}" ${o.tenant ? `data-rent="${a.id}"` : ""}>${o.tenant ? "+" + money(ready) + " BC" : "Vacant"}</strong></div>
+              </div></div>
+              <div class="tileActions">
+                ${o.tenant ? button(icon("Coins") + "Collect Rent", "collectRent:" + a.id, "gold") : button(icon("User") + "Find Tenant", "lease:" + a.id, "gold")}
+                ${button("Manage", "detail:" + a.id, "ghostBtn")}
+              </div>
+            </article>`;
+          }
           return `<button class="tile" data-act="detail:${a.id}">${art(a)}<div><small>${a.category || a.kind} · ${a.id}</small><h3>${a.name}</h3><p>${status}</p>${row(o ? "Owned" : a.price.toLocaleString() + " BC", icon("ArrowUpRight"))}</div></button>`;
         })
         .join("") || blank("No assets here yet.")
@@ -824,15 +889,60 @@ function catalog(arr) {
   );
 }
 function businessesView() {
+  const ownBiz = owned(businesses);
+  const operating = ownBiz.filter((a) => !p.own[a.id]?.paused).length;
+  const upgrading = ownBiz.filter((a) => p.own[a.id]?.end).length;
+  const totalProfit = ownBiz.reduce(
+    (sum, a) => sum + (p.own[a.id]?.profit || 0),
+    0,
+  );
+  const summary =
+    tab === 1 && ownBiz.length
+      ? `<article class="rentBar">
+        <div class="rentBarInfo">
+          <small>${icon("Briefcase")} BUSINESS OPERATIONS</small>
+          <div class="rentBarStats">
+            <div><span>Operating</span><strong class="num">${operating} / ${ownBiz.length}</strong></div>
+            <div><span>Upgrading</span><strong class="num">${upgrading}</strong></div>
+            <div><span>Lifetime Net</span><strong class="num pos">${money(totalProfit)} BC</strong></div>
+          </div>
+        </div>
+        <div class="rentBarActions">
+          ${button("Shift Report", "reportSheet", "ghostBtn")}
+        </div>
+      </article>`
+      : "";
   return (
-    `<div class="sectionBar">${tabs(["Business Market · " + businesses.length, "My Businesses · " + owned(businesses).length])}${button(icon("MapPin") + "District Map", "districtModal", "ghostBtn")}</div>` +
-    catalog([businesses, owned(businesses)][tab])
+    `<div class="sectionBar">${tabs(["Business Market · " + businesses.length, "My Businesses · " + ownBiz.length])}${button(icon("MapPin") + "District Map", "districtModal", "ghostBtn")}</div>` +
+    summary +
+    catalog([businesses, ownBiz][tab])
   );
 }
 function propertiesView() {
+  const ownProp = owned(houses);
+  const occupied = ownProp.filter((a) => p.own[a.id]?.tenant).length;
+  const vacant = ownProp.length - occupied;
+  const ready = totalAccruedRent();
+  const rentSummary = ownProp.length
+    ? `<article class="rentBar">
+      <div class="rentBarInfo">
+        <small>${icon("Building2")} RENT MANAGEMENT</small>
+        <div class="rentBarStats">
+          <div><span>Ready Rent</span><strong class="num pos" data-rent="all">+${money(ready)} BC</strong></div>
+          <div><span>Occupied</span><strong class="num">${occupied} / ${ownProp.length}</strong></div>
+          <div><span>Vacant</span><strong class="num">${vacant}</strong></div>
+        </div>
+      </div>
+      <div class="rentBarActions">
+        ${occupied ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "gold") : ""}
+        ${tab === 0 ? button("Manage Owned (" + ownProp.length + ")", "tab:1", "ghostBtn") : ""}
+      </div>
+    </article>`
+    : "";
   return (
-    tabs(["Property Market · " + houses.length, "My Properties · " + owned(houses).length]) +
-    catalog([houses, owned(houses)][tab])
+    tabs(["Property Market · " + houses.length, "My Properties · " + ownProp.length]) +
+    rentSummary +
+    catalog([houses, ownProp][tab], tab === 1)
   );
 }
 function garage() {
@@ -862,6 +972,9 @@ function detail(id) {
   let a = find(id),
     o = p.own[id],
     u = o && upgrade(a, o.level);
+  const readyRent = a?.rent && o ? accruedRent(a, o) : 0;
+  const upgradeMinsLeft =
+    o?.end && o.end > d.t ? Math.ceil((o.end - d.t) / 60000) : 0;
   dialog(
     a.name,
     art(a) +
@@ -881,7 +994,7 @@ function detail(id) {
         : a.rent
           ? row(a.area, a.size) +
             row("Rent / upkeep per 10 min", a.rent + " / " + a.cost + " BC") +
-            "<p>Only occupied homes earn rent. Vacancies still incur upkeep.</p>"
+            "<p>Occupied properties earn rent every 10-minute shift or whenever you tap Collect Rent.</p>"
           : "") +
       (a.desc ? "<p>" + a.desc + " · " + (a.status || "") + "</p>" : "") +
       (a.minutes ? row("Shared minutes", a.minutes) : "") +
@@ -896,7 +1009,11 @@ function detail(id) {
             ? row("Level", o.level) +
               button(o.paused ? "Resume" : "Pause", "pause:" + id) +
               (o.end
-                ? row("Ready", date(o.end))
+                ? row(
+                    "Upgrading",
+                    (upgradeMinsLeft ? upgradeMinsLeft + " min left · " : "") +
+                      date(o.end),
+                  )
                 : o.level < 10
                   ? button(
                       "Upgrade · " +
@@ -910,7 +1027,13 @@ function detail(id) {
                     )
                   : "Max level")
             : a.rent
-              ? row("Tenant", o.tenant || "Vacant")
+              ? row("Tenant", o.tenant || "Vacant") +
+                (o.tenant
+                  ? row(
+                      "Accrued Rent Ready",
+                      `<span data-rent="${id}" class="num pos">+${money(readyRent)} BC</span>`,
+                    ) + button(icon("Coins") + "Collect Rent", "collectRent:" + id, "gold")
+                  : button(icon("User") + "Find Tenant", "lease:" + id, "gold"))
               : row("Registration", "BE-" + o.receipt.slice(-8))) +
           history(d.byAsset[id] || [])
         : button("Review agreement", "buy:" + id, "gold")),
@@ -926,7 +1049,7 @@ function checkout(op, ref) {
     row(a.name, ref) +
       row("Holder", esc(p.name)) +
       row("Fee", "0") +
-      row("Total", u.price + " " + u.c) +
+      row("Total", u.price.toLocaleString() + " " + u.c) +
       "<p>In-game agreement only. Hold for one second to sign. No biometric data collected.</p>" +
       button(icon("Fingerprint") + " Hold to sign", "hold", "gold"),
   );
@@ -936,7 +1059,7 @@ function history(logs) {
     logs
       .map((l) =>
         button(
-          `<span>${esc(l.label)}<p>${date(l.t)}</p></span><strong class="num ${l.delta > 0 ? "pos" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</strong>`,
+          `<span>${esc(l.label)}<p>${date(l.t)}</p></span><strong class="num ${l.delta > 0 ? "pos" : l.delta < 0 ? "neg" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</strong>`,
           "receipt:" + l.id,
           "entry",
         ),
@@ -962,7 +1085,7 @@ function receipt(id) {
       : "Receipt",
     row("Settled", date(l.t)) +
       row("ID", l.id) +
-      row("Holder", p.uid) +
+      row("Holder", myId()) +
       row("Item", esc(l.label)) +
       row("Reference", l.ref || l.id) +
       row("Amount before fee", money(l.delta + l.fee) + " " + l.c) +
@@ -1003,6 +1126,7 @@ function market() {
       )
       .map((a) => {
         let h = p.hold[a.id] || { qty: 0, basis: 0 };
+        const pnl = a.quote * h.qty - h.basis;
         return box(
           a.id + " · " + money(a.quote) + " " + a.c,
           "<p>" +
@@ -1012,11 +1136,14 @@ function market() {
             row("30 min", a.event) +
             row(
               "Shares / average",
-              h.qty + " / " + money(h.qty ? h.basis / h.qty : 0),
+              h.qty + " / " + money(h.qty ? h.basis / h.qty : 0) + " " + a.c,
             ) +
             row(
               "Value / P&L",
-              money(a.quote * h.qty) + " / " + money(a.quote * h.qty - h.basis),
+              money(a.quote * h.qty) +
+                " " +
+                a.c +
+                ` / <span class="${pnl > 0 ? "pos" : pnl < 0 ? "neg" : ""}">${pnl > 0 ? "+" : ""}${money(pnl)} ${a.c}</span>`,
             ) +
             button("Buy", "Buy:" + a.id, "gold") +
             (h.qty ? button("Sell", "Sell:" + a.id) : ""),
@@ -1033,7 +1160,7 @@ function leaderboard() {
       d.directory
         .map(
           (u, idx) =>
-            `<div class="leaderRow"><span class="rankNum num">#${idx + 1}</span><div><strong>${esc(u.name)}${u.uid === p.uid ? " (You)" : ""}</strong><small>${u.uid}</small></div><span class="num">${u.count} assets</span>${u.uid !== p.uid ? button("Chat", "chat:" + u.uid) : ""}</div>`,
+            `<div class="leaderRow"><span class="rankNum num">#${idx + 1}</span><div><strong>${esc(u.name)}${u.uid === p.uid ? " (You)" : ""}</strong><small>ID ${esc(dirId(u))}${u.simId ? " · SIM " + esc(u.simId) : ""}</small></div><span class="num">${u.count} assets</span>${u.uid !== p.uid ? button("Chat", "chat:" + u.uid) : ""}</div>`,
         )
         .join(""),
   );
@@ -1052,7 +1179,13 @@ function profileAndSupport() {
             : "Guest"
           : esc(user?.email || "Guest"),
       ) +
-        row("UID", p.uid) +
+        row("UID (9-Digit)", `<span class="num">${esc(myId())}</span> ` + button("Copy", "copyVal:" + myId(), "linkBtn")) +
+        row(
+          "SIM Number",
+          p.sim
+            ? `<span class="num">${esc(p.sim.id)}</span> ` + button("Copy", "copyVal:" + p.sim.id, "linkBtn")
+            : "No SIM installed",
+        ) +
         row("Net worth", d.worth.toLocaleString() + " BC equivalent") +
         row("Assets", Object.keys(p.own).length) +
         row(
@@ -1101,9 +1234,15 @@ function preferences() {
       .join("") + "<p>Language · English only. Music unavailable.</p>",
   );
 }
+const myId = () => p?.publicId || p?.uid || "";
+const dirId = (u) => u?.publicId || u?.uid || "";
 const others = () => d.directory.filter((u) => u.uid !== p.uid);
-const playerName = (id) =>
-  esc(d.directory.find((u) => u.uid === id)?.name || id);
+const playerName = (id) => {
+  const hit = d.directory.find(
+    (u) => u.uid === id || u.publicId === id || u.simId === id,
+  );
+  return esc(hit?.name || id);
+};
 function pay() {
   const mask = (v) => (hideBalance ? "••••••" : v);
   const actions = [
@@ -1121,7 +1260,7 @@ function pay() {
       <div class="jazzTop">
         <div>
           <span class="jazzBrand">EMPIRE PAY</span>
-          <small>${esc(p.name)} · ID ${esc(p.uid.slice(-8).toUpperCase())}</small>
+          <small>${esc(p.name)} · ID ${esc(myId())}</small>
         </div>
         ${button(icon(hideBalance ? "EyeOff" : "Eye") + (hideBalance ? "Show" : "Hide"), "toggleMask", "maskBtn")}
       </div>
@@ -1170,10 +1309,10 @@ function wallet(op) {
             others()
               .map(
                 (u) =>
-                  `<option value="${u.uid}">${esc(u.name)} · ${u.uid.slice(-6)}</option>`,
+                  `<option value="${dirId(u)}">${esc(u.name)} · ID ${dirId(u)}${u.simId ? " · SIM " + u.simId : ""}</option>`,
               )
               .join("") +
-            '</select><select name="c"><option>BC</option><option>WC</option></select><p>Operating income limit · ' +
+            '</select><input name="toManual" type="text" inputmode="numeric" pattern="\\d{9}" maxlength="9" placeholder="Or enter 9-digit UID / SIM number (optional)" aria-label="9-digit UID or SIM number"><select name="c"><option>BC</option><option>WC</option></select><p>Operating income limit · ' +
             money(p.earned) +
             " BC equivalent.</p>"
           : op === "exchange"
@@ -1188,11 +1327,11 @@ function wallet(op) {
 }
 function contacts() {
   return (
-    input("search", "Search by name or ID") +
+    input("search", "Search by name, 9-digit ID, or SIM number") +
     others()
       .map(
         (u) =>
-          `<article data-person="${esc(u.name)} ${u.uid}"><h3>${esc(u.name)}</h3><p>${u.uid}</p>${p.contacts[u.uid] ? "Saved " : button("Save", "contact:" + u.uid)}${button("Chat", "chat:" + u.uid)}${button("Call", "dial:" + u.uid)}${button(p.blocked[u.uid] ? "Unblock" : "Block", "block:" + u.uid)}${button("Report", "report:" + u.uid)}</article>`,
+          `<article data-person="${esc(u.name)} ${u.uid} ${dirId(u)} ${u.simId || ""}"><h3>${esc(u.name)}</h3><p>ID: ${esc(dirId(u))}${u.simId ? " · SIM: " + esc(u.simId) : ""}</p>${p.contacts[u.uid] ? "Saved " : button("Save", "contact:" + u.uid)}${button("Chat", "chat:" + u.uid)}${button("Call", "dial:" + u.uid)}${button(p.blocked[u.uid] ? "Unblock" : "Block", "block:" + u.uid)}${button("Report", "report:" + u.uid)}</article>`,
       )
       .join("") +
     (others().length ? "" : blank("No other players yet."))
@@ -1217,11 +1356,13 @@ function messages() {
       (d.more ? button("Earlier messages", "earlier") : "") +
         (offset ? button("Later messages", "later") : "") +
         '<div id="thread">' +
-        d.thread
-          .map((m) =>
-            row(m.from === chat ? playerName(chat) : "You", esc(m.text)),
-          )
-          .join("") +
+        (d.thread.length
+          ? d.thread
+              .map((m) =>
+                row(m.from === chat ? playerName(chat) : "You", esc(m.text)),
+              )
+              .join("")
+          : blank("No messages yet. Say hello!")) +
         "</div>" +
         form("message", input("text", "Private message"), "Send"),
     )
@@ -1231,7 +1372,7 @@ function mobile() {
   let sim = p.sim;
   const activeApp = app < 0 ? 0 : app;
   const simStatus = sim
-    ? `<div class="simPill"><strong>${esc(find(sim.type).name)}</strong><span>${sim.expiry > d.t ? "Active · " + Math.floor(sim.ms / 1000) + "s left" : "No active package"}</span></div>`
+    ? `<div class="simPill"><strong>${esc(find(sim.type).name)}</strong><span>${sim.expiry > d.t ? "Active · " + Math.floor(sim.ms / 60000) + "m " + Math.floor((sim.ms % 60000) / 1000) + "s left" : "No active package"}</span></div>`
     : `<div class="simPill"><strong>No SIM Installed</strong><span>Select SIM Market to activate</span></div>`;
   const appContent = [
     pay,
@@ -1239,8 +1380,15 @@ function mobile() {
       sim
         ? box(
             find(sim.type).name,
-            row("Identity", sim.id) +
-              row("Owner", sim.owner) +
+            row("SIM Number", `<span class="num">${esc(sim.id)}</span>`) +
+              row("Owner ID", `<span class="num">${esc(sim.owner || myId())}</span>`) +
+              row(
+                "Remaining Minutes",
+                Math.floor(sim.ms / 60000) +
+                  " min (" +
+                  Math.floor(sim.ms / 1000) +
+                  "s)",
+              ) +
               button("View packages", "app:2", "gold"),
           )
         : catalog(sims),
@@ -1250,7 +1398,13 @@ function mobile() {
         : box(
             find(sim.type).name,
             row("Status", sim.expiry > d.t ? "Active" : "Inactive") +
-              row("Seconds left", Math.floor(sim.ms / 1000)) +
+              row(
+                "Minutes left",
+                Math.floor(sim.ms / 60000) +
+                  "m " +
+                  Math.floor((sim.ms % 60000) / 1000) +
+                  "s",
+              ) +
               row("Expires", sim.expiry ? date(sim.expiry) : "—"),
           ) + catalog(packs.filter((v) => v.sim === sim.type)),
     contacts,
@@ -1349,10 +1503,20 @@ async function act(action) {
     hideBalance = !hideBalance;
     return render();
   }
+  if (op === "copyVal") {
+    try {
+      await navigator.clipboard.writeText(id);
+      toast("Copied: " + id);
+    } catch {
+      toast("Copy: " + id);
+    }
+    return;
+  }
   if (op === "empireCard")
     return dialog(
       "Empire Pay Debit Card",
-      `<div class="card">EMPIRE PAY · JAZZCASH<br><br>5241 &nbsp; •••• &nbsp; •••• &nbsp; ${esc(p.uid.slice(-4).toUpperCase())}<p>${esc(p.name)} · Virtual NFC Card</p></div>` +
+      `<div class="card">EMPIRE PAY · JAZZCASH<br><br>5241 &nbsp; •••• &nbsp; •••• &nbsp; ${esc(myId().slice(-4))}<p>${esc(p.name)} · Virtual NFC Card</p></div>` +
+        row("Account ID", myId()) +
         row("Available BC", money(p.BC) + " BC") +
         row("Available WC", money(p.WC) + " WC") +
         row("Daily FX Cap", "500,000 BC"),
@@ -1362,8 +1526,9 @@ async function act(action) {
       "Receive Money · Empire Pay",
       `<div class="qrBox"><svg viewBox="0 0 21 21" width="132" height="132"><rect width="21" height="21" fill="#fff"/><path fill="#0b1526" d="M1 1h7v7H1zm1 1v5h5V2zm1 1h3v3H3zm10-2h7v7h-7zm1 1v5h5V2zm1 1h3v3h-3zM1 13h7v7H1zm1 1v5h5v-5zm1 1h3v3H3zm7-12h2v2h-2zm0 4h2v2h-2zm3 4h2v2h-2zm-3 2h2v3h-2zm4 2h3v2h-3zm2 3h3v2h-3zm-5 1h2v3h-2zm4-5h2v2h-2z"/></svg></div>` +
         row("Account Holder", esc(p.name)) +
-        row("Player ID", p.uid) +
-        "<p>Share your Account ID with other founders to receive instant Empire Pay transfers.</p>",
+        row("Player ID (9-Digit)", `<span class="num">${esc(myId())}</span>`) +
+        (p.sim ? row("SIM Number", `<span class="num">${esc(p.sim.id)}</span>`) : "") +
+        "<p>Share your 9-digit Account ID or SIM number with other founders to receive instant Empire Pay transfers.</p>",
     );
   if (op === "reportSheet") return dialog("Empire report", reportSheet());
   if (op === "showcase") {
@@ -1455,6 +1620,10 @@ async function act(action) {
     go(1);
     tab = i;
   }
+  if (op === "propTab") {
+    go(2);
+    tab = i;
+  }
   if (op === "marketTab") {
     go(3);
     tab = i;
@@ -1514,6 +1683,36 @@ async function act(action) {
   if (op === "pause") {
     modal.close();
     return sync({ op, ref: id });
+  }
+  if (op === "lease") {
+    const wasOpen = modal.open;
+    if (await sync({ op: "lease", ref: id })) {
+      toast("Tenant moved in! Rent is now accruing.");
+      if (wasOpen) detail(id);
+    }
+    return;
+  }
+  if (op === "collectRent") {
+    const ownProp = owned(houses);
+    if (!ownProp.length) {
+      go(2);
+      toast("Buy a property first to earn rent");
+      return render();
+    }
+    if ((!id || id === "all") && !ownProp.some((a) => p.own[a.id]?.tenant)) {
+      go(2);
+      tab = 1;
+      toast("Tap Find Tenant on a vacant property first");
+      return render();
+    }
+    const wasOpen = modal.open;
+    const before = p.BC;
+    if (await sync({ op: "collectRent", ref: id || "all" })) {
+      const gained = Math.max(0, p.BC - before);
+      toast("Collected +" + money(gained) + " BC rent!");
+      if (wasOpen && id && id !== "all") detail(id);
+    }
+    return;
   }
   if (["Buy", "Sell"].includes(op)) {
     let a = d.q.find((a) => a.id === id);
@@ -1636,6 +1835,8 @@ document.onsubmit = async (e) => {
   e.preventDefault();
   let f = e.target,
     x = { op: f.dataset.op, ...Object.fromEntries(new FormData(f)) };
+  if (x.toManual?.trim()) x.to = x.toManual.trim();
+  delete x.toManual;
   if (x.qty) {
     x.qty = Number(x.qty);
     if (x.quote) x.quote = Number(x.quote);
@@ -1646,13 +1847,24 @@ document.onsubmit = async (e) => {
         : x.op === "withdraw"
           ? money(Math.max(0, p.bank - x.qty * 100)) + " BC"
           : "";
+    const tradeMeta = x.quote
+      ? d.q.find((m) => m.id === x.ref)
+      : null;
+    const feeCents = x.quote ? Math.ceil(x.qty * x.quote * 0.0125) : 0;
+    const totalCents = x.quote
+      ? x.qty * x.quote + (x.side === "Buy" ? feeCents : -feeCents)
+      : 0;
     return dialog(
       "Confirm " + x.op,
-      row(x.side || x.c || "BC", x.qty + " " + (x.ref || "")) +
+      row(x.side || x.c || "BC", x.qty.toLocaleString() + " " + (x.ref || "")) +
         (nextBank ? row("New Bank Balance", nextBank) : "") +
         (x.to ? row(playerName(x.to), x.to) : "") +
-        (x.quote
-          ? row("Fee", money(Math.ceil(x.qty * x.quote * 0.0125)))
+        (x.quote && tradeMeta
+          ? row("Fee", money(feeCents) + " " + tradeMeta.c) +
+            row(
+              x.side === "Buy" ? "Total Cost" : "Net Proceeds",
+              money(Math.max(0, totalCents)) + " " + tradeMeta.c,
+            )
           : "") +
         button("Confirm", "commit", "gold"),
     );

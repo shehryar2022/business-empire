@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { apiKey, project } from "../firebase-project.js";
 import { runWorld } from "../world.js";
-import { execute } from "../engine.js";
+import { execute, nineDigit } from "../engine.js";
 import {
   APP_VERSION,
   UPDATE_NOTES,
@@ -127,7 +127,17 @@ function handleStandalone(req, res, body, meta) {
         time: Date.now(),
         meta,
       });
-    uid = "g_" + createHash("sha256").update(email).digest("hex").slice(0, 20);
+    db.googleMap ??= {};
+    let gUid = db.googleMap[email];
+    if (!gUid) {
+      let candidate = nineDigit("google:" + email);
+      let salt = 0;
+      while (db.users?.[candidate]) {
+        candidate = nineDigit("google:" + email + ":" + ++salt);
+      }
+      gUid = db.googleMap[email] = candidate;
+    }
+    uid = gUid;
     sid = randomUUID();
     db.sessions[sid] = { uid, email, isGuest: false };
     sess = db.sessions[sid];
@@ -139,7 +149,9 @@ function handleStandalone(req, res, body, meta) {
   } else if (!uid) {
     if (x.op !== "login") return res.status(200).json({ login: true, meta });
     sid = randomUUID();
-    uid = randomUUID();
+    do {
+      uid = String(randomInt(100000000, 1000000000));
+    } while (db.users?.[uid]);
     db.sessions[sid] = { uid, email: "", isGuest: true };
     sess = db.sessions[sid];
     res.setHeader(

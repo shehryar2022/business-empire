@@ -70,6 +70,8 @@ export function errorCodeFor(message = "", fallback = "ERR_REQUEST_FAILED") {
   if (m.includes("too large")) return "ERR_PAYLOAD_TOO_LARGE";
   if (m.includes("sign in") || m.includes("session")) return "ERR_AUTH_SESSION";
   if (m.includes("update")) return "ERR_UPDATE_REQUIRED";
+  if (m.includes("rent")) return "ERR_RENT_NOT_READY";
+  if (m.includes("occupied") || m.includes("tenant")) return "ERR_PROPERTY_OCCUPIED";
   if (m.includes("unavailable") || m.includes("busy")) return "ERR_WORLD_UNAVAILABLE";
   return fallback;
 }

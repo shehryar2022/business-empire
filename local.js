@@ -1,7 +1,7 @@
 import http from "node:http";
 import fs from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
-import { execute } from "./engine.js";
+import { randomInt, randomUUID } from "node:crypto";
+import { execute, nineDigit } from "./engine.js";
 import {
   APP_VERSION,
   UPDATE_NOTES,
@@ -151,8 +151,16 @@ http
               }),
             );
           }
-          const gUid =
-            "g_" + createHash("sha256").update(email).digest("hex").slice(0, 20);
+          db.googleMap ??= {};
+          let gUid = db.googleMap[email];
+          if (!gUid) {
+            let candidate = nineDigit("google:" + email);
+            let salt = 0;
+            while (db.users?.[candidate]) {
+              candidate = nineDigit("google:" + email + ":" + ++salt);
+            }
+            gUid = db.googleMap[email] = candidate;
+          }
           sid = randomUUID();
           db.sessions[sid] = { uid: gUid, email, isGuest: false };
           sess = db.sessions[sid];
@@ -166,7 +174,9 @@ http
           if (x.op !== "login")
             return res.end(JSON.stringify({ login: true, meta }));
           sid = randomUUID();
-          uid = randomUUID();
+          do {
+            uid = String(randomInt(100000000, 1000000000));
+          } while (db.users?.[uid]);
           db.sessions[sid] = { uid, email: "", isGuest: true };
           sess = db.sessions[sid];
           res.setHeader(

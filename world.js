@@ -85,6 +85,22 @@ export async function runWorld({
       seed: randomBytes(32).toString("hex"),
     };
     const oldIndex = JSON.stringify(index);
+    const resolvedCmd = { ...cmd };
+    if (
+      resolvedCmd.to &&
+      !index.players[resolvedCmd.to] &&
+      /^\d{9}$/.test(resolvedCmd.to)
+    ) {
+      const hit = Object.values(index.players).find(
+        (pl) => pl.publicId === resolvedCmd.to || pl.simId === resolvedCmd.to,
+      );
+      if (hit) {
+        resolvedCmd.to = hit.uid;
+        parties.delete(cmd.to);
+        parties.add(hit.uid);
+        await read([person(hit.uid)]);
+      }
+    }
     const original = new Map();
     for (const id of [...parties]) {
       const peer = activePeer(records.get(person(id)), id);
@@ -107,7 +123,7 @@ export async function runWorld({
     let result;
     try {
       process.env.GAME_SECRET = index.seed;
-      result = execute(world, uid, cmd, Date.now(), google);
+      result = execute(world, uid, resolvedCmd, Date.now(), google);
     } catch (e) {
       return { error: e.message };
     }
@@ -140,6 +156,8 @@ export async function runWorld({
       if (id === uid)
         index.players[id] = {
           uid: id,
+          publicId: player.publicId,
+          simId: player.sim?.id || "",
           name: player.name,
           count: Object.keys(player.own).length,
         };

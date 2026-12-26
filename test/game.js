@@ -149,3 +149,54 @@ test("call participants, missed calls, exact bilateral metering, expiry", () => 
   advance(1440);
   assert.throws(dial);
 });
+test("property leasing, live rent collection, and mandatory update checks", async () => {
+  const { checkClientVersion } = await import("../version.js");
+  let { act, buy, advance } = fixture();
+  buy("P0");
+  assert.throws(() => act("collectRent", { ref: "P0" }));
+  let res = act("lease", { ref: "P0" });
+  assert.ok(res.me.own.P0.tenant);
+  assert.throws(() => act("lease", { ref: "P0" }));
+  advance(5);
+  const before = act().me.BC;
+  const after = act("collectRent", { ref: "P0" });
+  assert.equal(after.me.BC, before + 150);
+  assert.throws(() => act("collectRent", { ref: "all" }));
+
+  const vOld = checkClientVersion({
+    clientVersion: "2.0.0",
+    buildId: "b1",
+    serverBuildId: "b1",
+  });
+  assert.equal(vOld.updateRequired, true);
+  const vBuild = checkClientVersion({
+    clientVersion: "3.1.0",
+    buildId: "old",
+    serverBuildId: "new",
+  });
+  assert.equal(vBuild.updateRequired, true);
+  const vOk = checkClientVersion({
+    clientVersion: "3.1.0",
+    buildId: "b1",
+    serverBuildId: "b1",
+  });
+  assert.equal(vOk.updateRequired, false);
+});
+test("9-digit UID, 9-digit SIM number, and lookup routing", () => {
+  let { act, buy, advance } = fixture();
+  const aView = act();
+  assert.match(aView.me.publicId, /^\d{9}$/);
+  const bSim = act("buy", { ref: "S0" }, B).me.sim;
+  assert.match(bSim.id, /^\d{9}$/);
+  const bPub = act("view", {}, B).me.publicId;
+  assert.match(bPub, /^\d{9}$/);
+  buy("B0");
+  advance(1440);
+  act();
+  act("transfer", { to: bSim.id, c: "BC", qty: 1 });
+  assert.equal(act("view", {}, B).me.BC, 985100);
+  act("message", { to: bPub, text: "Sent by 9-digit ID" });
+  assert.equal(act("view", {}, B).unread, 1);
+});
+
+
