@@ -1723,15 +1723,87 @@ nav {
 
 @media (max-width: 760px) {
   .errorBanner,
-  .rentBar {
+  .rentBar,
+  .freePackCard {
     flex-direction: column;
     align-items: stretch;
   }
   .errBannerActions {
     justify-content: flex-end;
   }
-  .rentBarActions button {
+  .rentBarActions button,
+  .freePackActions button {
     flex: 1;
   }
+}
+
+/* Custom 9-Digit SIM & Executive Free Package */
+.simCustomBox {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(8, 18, 36, 0.85);
+  border: 1px solid var(--line);
+}
+.simCustomBox small {
+  display: block;
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+.simCustomBox form {
+  margin-top: 8px;
+}
+.simCustomBox p {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.freePackCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(38, 28, 12, 0.92), rgba(13, 24, 48, 0.96));
+  border: 1px solid rgba(245, 195, 94, 0.45);
+}
+.freePackInfo {
+  flex: 1;
+  min-width: 0;
+}
+.freePackInfo small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+.freePackInfo h3 {
+  margin: 0 0 4px;
+}
+.freePackInfo p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #e4eeff;
+}
+.freePackActions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.freePackActions button {
+  margin: 0;
+}
+.packStatusTag {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: rgba(15, 31, 58, 0.9);
+  border: 1px solid var(--line-bright);
+  color: var(--muted);
 }
 

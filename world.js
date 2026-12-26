@@ -123,9 +123,18 @@ export async function runWorld({
     let result;
     try {
       process.env.GAME_SECRET = index.seed;
+      world.takenSims = Object.values(index.players)
+        .filter((pl) => pl.uid !== uid && pl.simId)
+        .map((pl) => pl.simId);
+      world.takenPublicIds = Object.values(index.players)
+        .filter((pl) => pl.uid !== uid && pl.publicId)
+        .map((pl) => pl.publicId);
       result = execute(world, uid, resolvedCmd, Date.now(), google);
     } catch (e) {
       return { error: e.message };
+    } finally {
+      delete world.takenSims;
+      delete world.takenPublicIds;
     }
     const writes = [];
     function save(key, value) {

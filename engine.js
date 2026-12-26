@@ -1,5 +1,11 @@
 import { random } from "./entropy.js";
-import { assets, markets, upgrade } from "./catalog.js";
+import {
+  assets,
+  markets,
+  upgrade,
+  CUSTOM_SIM_FEE_WC,
+  FREE_EXEC_PACK,
+} from "./catalog.js";
 const min = 60000,
   day = 1440 * min,
   shift = 10 * min;
@@ -10,6 +16,29 @@ export function nineDigit(seed, prefix = "") {
   const num = 100000000 + Math.floor(random(String(seed)) * 900000000);
   if (prefix) return prefix + String(num).slice(prefix.length);
   return String(num);
+}
+function simExists(db, num, excludeUid = "") {
+  if (!num) return false;
+  if (Array.isArray(db?.takenSims) && db.takenSims.includes(num)) return true;
+  return Object.values(db?.users || {}).some(
+    (u) => u && u.uid !== excludeUid && u.sim?.id === num,
+  );
+}
+function publicIdExists(db, num, excludeUid = "") {
+  if (!num) return false;
+  if (Array.isArray(db?.takenPublicIds) && db.takenPublicIds.includes(num))
+    return true;
+  return Object.values(db?.users || {}).some(
+    (u) => u && u.uid !== excludeUid && u.publicId === num,
+  );
+}
+function uniqueNineDigit(db, seed, prefix, existsFn, excludeUid = "") {
+  let candidate = nineDigit(seed, prefix);
+  let salt = 0;
+  while (existsFn(db, candidate, excludeUid)) {
+    candidate = nineDigit(seed + ":" + ++salt, prefix);
+  }
+  return candidate;
 }
 const item = (id) => assets.find((a) => a.id === id);
 export function quotes(t) {
@@ -48,8 +77,14 @@ function journal(p, id, t, label, c, delta, ref = "", fee = 0, details = {}) {
   p[c] = next;
   p.log[id] = { id, t, label, c, delta, ref, fee, ...details };
 }
-function player(uid, t) {
-  const publicId = /^\d{9}$/.test(uid) ? uid : nineDigit("uid:" + uid);
+function player(uid, t, db) {
+  const candidate = /^\d{9}$/.test(uid)
+    ? uid
+    : uniqueNineDigit(db, "uid:" + uid, "", publicIdExists, uid);
+  const publicId =
+    /^\d{9}$/.test(uid) && !publicIdExists(db, uid, uid)
+      ? uid
+      : candidate;
   let p = {
     uid,
     publicId,
@@ -60,11 +95,11 @@ function player(uid, t) {
     bank: 0,
     earned: 0,
   };
-  normalize(p);
+  normalize(p, db);
   journal(p, "grant", t, "Founding capital", "BC", 1000000);
   return p;
 }
-function normalize(p) {
+function normalize(p, db) {
   for (let k of [
     "own",
     "hold",
@@ -77,13 +112,20 @@ function normalize(p) {
   ])
     p[k] ??= {};
   if (!/^\d{9}$/.test(String(p.publicId || ""))) {
-    p.publicId = /^\d{9}$/.test(String(p.uid || ""))
-      ? p.uid
-      : nineDigit("uid:" + p.uid);
+    p.publicId =
+      /^\d{9}$/.test(String(p.uid || "")) && !publicIdExists(db, p.uid, p.uid)
+        ? p.uid
+        : uniqueNineDigit(db, "uid:" + p.uid, "", publicIdExists, p.uid);
   }
   if (p.sim) {
     if (!/^\d{9}$/.test(String(p.sim.id || ""))) {
-      p.sim.id = nineDigit(p.uid + ":sim:" + (p.sim.id || p.sim.type), "3");
+      p.sim.id = uniqueNineDigit(
+        db,
+        p.uid + ":sim:" + (p.sim.id || p.sim.type),
+        "3",
+        simExists,
+        p.uid,
+      );
     }
     p.sim.owner = p.publicId;
   }
@@ -306,8 +348,8 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   db.users ??= {};
   db.calls ??= {};
   db.messages ??= {};
-  let p = (db.users[uid] ??= player(uid, t));
-  normalize(p);
+  let p = (db.users[uid] ??= player(uid, t, db));
+  normalize(p, db);
   let q = quotes(t);
   let { op, id, ref, c, qty, to } = x;
   if (to !== undefined) {
@@ -317,7 +359,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     );
     if (!Object.hasOwn(db.users, to) && /^\d{9}$/.test(to)) {
       const hit = Object.values(db.users).find((u) => {
-        normalize(u);
+        normalize(u, db);
         return u.publicId === to || u.sim?.id === to;
       });
       if (hit) to = hit.uid;
@@ -355,30 +397,114 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       const post = (label, c, d, f = 0, extra = {}) =>
         journal(p, id, t, label, c, d, a ? ref : "", f, extra);
       switch (op) {
-        case "buy":
+        case "buy": {
           check(a && !o, "Already owned or unavailable");
-          post(a.name, "BC", -a.price * 100);
+          const cur = a.c || "BC";
           if (a.kind === "SIM") {
-            check(!p.sim, "Already have a SIM");
+            if (p.sim) {
+              check(
+                Number(ref.slice(1)) > Number(p.sim.type.slice(1)),
+                "Already own this SIM or higher tier",
+              );
+            }
+            const customNum =
+              x.simNumber !== undefined ? String(x.simNumber).trim() : "";
+            if (customNum) {
+              check(/^\d{9}$/.test(customNum), "Enter a valid 9-digit SIM number");
+              check(
+                p.sim?.id !== customNum && !simExists(db, customNum, uid),
+                "SIM number already taken",
+              );
+              const totalWc =
+                (cur === "WC" ? a.price * 100 : 0) + CUSTOM_SIM_FEE_WC * 100;
+              check(p.WC >= totalWc, "Insufficient WC");
+            }
+            check(p[cur] >= a.price * 100, "Insufficient " + cur);
+            post(a.name, cur, -a.price * 100);
+            if (customNum) {
+              journal(
+                p,
+                id + "n",
+                t,
+                "Custom SIM Number",
+                "WC",
+                -CUSTOM_SIM_FEE_WC * 100,
+                ref,
+                0,
+                { simNumber: customNum },
+              );
+            }
+            const nextSimId =
+              customNum ||
+              p.sim?.id ||
+              uniqueNineDigit(db, uid + ":sim:" + id, "3", simExists, uid);
             p.sim = {
-              id: nineDigit(uid + ":sim:" + id, "3"),
+              id: nextSimId,
               owner: p.publicId,
               type: ref,
-              ms: 0,
-              expiry: 0,
+              ms: p.sim?.ms || 0,
+              expiry: p.sim?.expiry || 0,
+              ...(p.sim?.pack ? { pack: p.sim.pack } : {}),
+              ...(p.sim?.freeDay !== undefined ? { freeDay: p.sim.freeDay } : {}),
             };
           } else if (a.sim) {
             check(
               p.sim?.type === a.sim && (p.sim.expiry <= t || !p.sim.ms),
               "Choose a matching SIM with no active package",
             );
+            post(a.name, cur, -a.price * 100);
             Object.assign(p.sim, {
               pack: ref,
               expiry: t + a.days * day,
               ms: a.minutes * min,
             });
-          } else p.own[ref] = { id: ref, t, last: t, level: 1, receipt: id };
+          } else {
+            post(a.name, cur, -a.price * 100);
+            p.own[ref] = { id: ref, t, last: t, level: 1, receipt: id };
+          }
           break;
+        }
+        case "customSim": {
+          check(p.sim, "Install a SIM first");
+          const customNum = String(x.simNumber ?? x.ref ?? "").trim();
+          check(/^\d{9}$/.test(customNum), "Enter a valid 9-digit SIM number");
+          check(p.sim.id !== customNum, "You already own this SIM number");
+          check(!simExists(db, customNum, uid), "SIM number already taken");
+          journal(
+            p,
+            id,
+            t,
+            "Custom SIM Number",
+            "WC",
+            -CUSTOM_SIM_FEE_WC * 100,
+            p.sim.type,
+            0,
+            { simNumber: customNum },
+          );
+          p.sim.id = customNum;
+          break;
+        }
+        case "claimFreePack": {
+          check(
+            p.sim?.type === "S2",
+            "Executive SIM (3rd SIM) required for daily free package",
+          );
+          const today = Math.floor(t / day);
+          check(
+            p.sim.freeDay !== today,
+            "Daily free package already claimed today",
+          );
+          check(
+            p.sim.expiry <= t || !p.sim.ms,
+            "Current SIM package is still active",
+          );
+          p.sim.freeDay = today;
+          p.sim.pack = "FREE_S2";
+          p.sim.ms = FREE_EXEC_PACK.minutes * min;
+          p.sim.expiry = t + FREE_EXEC_PACK.hours * 60 * min;
+          journal(p, id, t, "Executive SIM · Daily Free Pack", "BC", 0, "S2");
+          break;
+        }
         case "upgrade": {
           check(
             a?.driver && o && !o.end && o.level < 10 && o.level === x.level,

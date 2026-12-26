@@ -6,6 +6,8 @@ import {
   packs,
   assets,
   upgrade,
+  CUSTOM_SIM_FEE_WC,
+  FREE_EXEC_PACK,
 } from "./catalog.js";
 import {
   createIcons,
@@ -865,7 +867,7 @@ function catalog(arr, propertyActions = false) {
                   : "Registered"
               : a.minutes
                 ? a.minutes + " minutes · " + a.days + "d"
-                : a.area || a.status || a.driver || a.kind;
+                : a.desc || a.area || a.status || a.driver || a.kind;
           if (propertyActions && o && a.rent) {
             const netRate = (a.rent - a.cost).toFixed(2);
             const ready = accruedRent(a, o);
@@ -882,7 +884,19 @@ function catalog(arr, propertyActions = false) {
               </div>
             </article>`;
           }
-          return `<button class="tile" data-act="detail:${a.id}">${art(a)}<div><small>${a.category || a.kind} · ${a.id}</small><h3>${a.name}</h3><p>${status}</p>${row(o ? "Owned" : a.price.toLocaleString() + " BC", icon("ArrowUpRight"))}</div></button>`;
+          const simInstalled = a.kind === "SIM" && p.sim?.type === a.id;
+          const simHigher =
+            a.kind === "SIM" &&
+            p.sim &&
+            Number(p.sim.type.slice(1)) > Number(a.id.slice(1));
+          const priceLabel = o
+            ? "Owned"
+            : simInstalled
+              ? "Active · " + p.sim.id
+              : simHigher
+                ? "Lower tier"
+                : a.price.toLocaleString() + " " + (a.c || "BC");
+          return `<button class="tile" data-act="detail:${a.id}">${art(a)}<div><small>${a.category || a.kind} · ${a.id}</small><h3>${a.name}</h3><p>${status}</p>${row(priceLabel, icon("ArrowUpRight"))}</div></button>`;
         })
         .join("") || blank("No assets here yet.")
     }</div>`
@@ -975,6 +989,10 @@ function detail(id) {
   const readyRent = a?.rent && o ? accruedRent(a, o) : 0;
   const upgradeMinsLeft =
     o?.end && o.end > d.t ? Math.ceil((o.end - d.t) / 60000) : 0;
+  const cur = a.c || "BC";
+  const isSim = a.kind === "SIM";
+  const ownedSimTier = isSim && p.sim ? Number(p.sim.type.slice(1)) : -1;
+  const thisSimTier = isSim ? Number(id.slice(1)) : -1;
   dialog(
     a.name,
     art(a) +
@@ -982,7 +1000,7 @@ function detail(id) {
       (a.kind === "Vehicle"
         ? "<p>Illustration · Exact trim unverified</p>"
         : "") +
-      row("Purchase price", a.price.toLocaleString() + " BC") +
+      row("Purchase price", a.price.toLocaleString() + " " + cur) +
       (a.driver
         ? row("Demand driver", a.driver) +
           row(
@@ -996,60 +1014,72 @@ function detail(id) {
             row("Rent / upkeep per 10 min", a.rent + " / " + a.cost + " BC") +
             "<p>Occupied properties earn rent every 10-minute shift or whenever you tap Collect Rent.</p>"
           : "") +
-      (a.desc ? "<p>" + a.desc + " · " + (a.status || "") + "</p>" : "") +
+      (a.desc ? "<p>" + a.desc + (a.status ? " · " + a.status : "") + "</p>" : "") +
       (a.minutes ? row("Shared minutes", a.minutes) : "") +
-      (o
-        ? row("Owned since", date(o.t)) +
-          button("Ownership document", "receipt:" + o.receipt) +
-          (a.driver || a.rent
-            ? row("Lifetime net", money(o.profit || 0) + " BC") +
-              row("Outstanding costs", money(o.arrears || 0) + " BC")
-            : "") +
-          (a.driver
-            ? row("Level", o.level) +
-              button(o.paused ? "Resume" : "Pause", "pause:" + id) +
-              (o.end
-                ? row(
-                    "Upgrading",
-                    (upgradeMinsLeft ? upgradeMinsLeft + " min left · " : "") +
-                      date(o.end),
-                  )
-                : o.level < 10
-                  ? button(
-                      "Upgrade · " +
-                        u.minutes +
-                        " min · " +
-                        u.price +
-                        " " +
-                        u.c,
-                      "upgrade:" + id,
-                      "gold",
-                    )
-                  : "Max level")
-            : a.rent
-              ? row("Tenant", o.tenant || "Vacant") +
-                (o.tenant
-                  ? row(
-                      "Accrued Rent Ready",
-                      `<span data-rent="${id}" class="num pos">+${money(readyRent)} BC</span>`,
-                    ) + button(icon("Coins") + "Collect Rent", "collectRent:" + id, "gold")
-                  : button(icon("User") + "Find Tenant", "lease:" + id, "gold"))
-              : row("Registration", "BE-" + o.receipt.slice(-8))) +
-          history(d.byAsset[id] || [])
-        : button("Review agreement", "buy:" + id, "gold")),
+      (isSim && p.sim?.type === id
+        ? row("Installed SIM Number", `<span class="num">${esc(p.sim.id)}</span>`) +
+          row("9-Digit Owner UID", `<span class="num">${esc(myId())}</span>`) +
+          button("Open SIM Market & Custom Number", "app:1", "gold")
+        : isSim && ownedSimTier > thisSimTier
+          ? row("Current SIM", esc(find(p.sim.type).name)) +
+            "<p>You already own a higher SIM tier.</p>"
+          : o
+            ? row("Owned since", date(o.t)) +
+              button("Ownership document", "receipt:" + o.receipt) +
+              (a.driver || a.rent
+                ? row("Lifetime net", money(o.profit || 0) + " BC") +
+                  row("Outstanding costs", money(o.arrears || 0) + " BC")
+                : "") +
+              (a.driver
+                ? row("Level", o.level) +
+                  button(o.paused ? "Resume" : "Pause", "pause:" + id) +
+                  (o.end
+                    ? row(
+                        "Upgrading",
+                        (upgradeMinsLeft ? upgradeMinsLeft + " min left · " : "") +
+                          date(o.end),
+                      )
+                    : o.level < 10
+                      ? button(
+                          "Upgrade · " +
+                            u.minutes +
+                            " min · " +
+                            u.price +
+                            " " +
+                            u.c,
+                          "upgrade:" + id,
+                          "gold",
+                        )
+                      : "Max level")
+                : a.rent
+                  ? row("Tenant", o.tenant || "Vacant") +
+                    (o.tenant
+                      ? row(
+                          "Accrued Rent Ready",
+                          `<span data-rent="${id}" class="num pos">+${money(readyRent)} BC</span>`,
+                        ) + button(icon("Coins") + "Collect Rent", "collectRent:" + id, "gold")
+                      : button(icon("User") + "Find Tenant", "lease:" + id, "gold"))
+                  : row("Registration", "BE-" + o.receipt.slice(-8))) +
+              history(d.byAsset[id] || [])
+            : button("Review agreement", "buy:" + id, "gold")),
   );
 }
 function checkout(op, ref) {
   let a = find(ref),
     level = p.own[ref]?.level,
-    u = op === "upgrade" ? upgrade(a, level) : { price: a.price, c: "BC" };
+    u = op === "upgrade" ? upgrade(a, level) : { price: a.price, c: a.c || "BC" };
   pending = { op, ref, level };
+  const simCustomInput =
+    op === "buy" && a.kind === "SIM"
+      ? `<div class="simCustomBox"><small>9-DIGIT SIM NUMBER (OPTIONAL CUSTOMIZATION)</small><input id="checkoutSimNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Leave blank for random 9-digit number"><p>Blank = free random 9-digit SIM number. Custom 9-digit number adds +${CUSTOM_SIM_FEE_WC} WC.</p></div>`
+      : "";
   dialog(
     a.kind === "Property" ? "Property papers" : "Purchase agreement",
     row(a.name, ref) +
-      row("Holder", esc(p.name)) +
+      row("Holder", esc(p.name) + " · " + esc(myId())) +
       row("Fee", "0") +
       row("Total", u.price.toLocaleString() + " " + u.c) +
+      simCustomInput +
       "<p>In-game agreement only. Hold for one second to sign. No biometric data collected.</p>" +
       button(icon("Fingerprint") + " Hold to sign", "hold", "gold"),
   );
@@ -1343,7 +1373,12 @@ function messages() {
       others()
         .map((u) =>
           button(
-            esc(u.name) + " · " + (d.counts[u.uid] || 0) + " unread",
+            esc(u.name) +
+              " · ID " +
+              esc(dirId(u)) +
+              " · " +
+              (d.counts[u.uid] || 0) +
+              " unread",
             "chat:" + u.uid,
           ),
         )
@@ -1368,20 +1403,50 @@ function messages() {
     )
   );
 }
+function freePackCard(sim) {
+  if (sim?.type !== "S2") return "";
+  const now = liveNow();
+  const today = Math.floor(now / 86400000);
+  const claimedToday = sim.freeDay === today;
+  const activePack = sim.expiry > now && sim.ms > 0;
+  return `<article class="freePackCard">
+    <div class="freePackInfo">
+      <small>${icon("Crown")} EXECUTIVE SIM BENEFIT · DAILY FREE PACK</small>
+      <h3>${FREE_EXEC_PACK.minutes} Free Minutes · ${FREE_EXEC_PACK.hours}h Window</h3>
+      <p>${
+        claimedToday
+          ? "Already claimed for today (UTC). Resets daily at 00:00 UTC."
+          : activePack
+            ? "Wait until your current active minutes finish or expire before claiming."
+            : "Claim your free limited-time daily voice package once per day."
+      }</p>
+    </div>
+    <div class="freePackActions">
+      ${
+        !claimedToday && !activePack
+          ? button(icon("Package") + "Claim Free Daily Pack", "claimFreePack", "gold")
+          : `<span class="packStatusTag">${claimedToday ? "Claimed Today" : "Pack Active"}</span>`
+      }
+    </div>
+  </article>`;
+}
 function mobile() {
   let sim = p.sim;
   const activeApp = app < 0 ? 0 : app;
   const simStatus = sim
-    ? `<div class="simPill"><strong>${esc(find(sim.type).name)}</strong><span>${sim.expiry > d.t ? "Active · " + Math.floor(sim.ms / 60000) + "m " + Math.floor((sim.ms % 60000) / 1000) + "s left" : "No active package"}</span></div>`
+    ? `<div class="simPill"><strong>${esc(find(sim.type).name)} · ${esc(sim.id)}</strong><span>${sim.expiry > d.t ? "Active · " + Math.floor(sim.ms / 60000) + "m " + Math.floor((sim.ms % 60000) / 1000) + "s left" : "No active package"}</span></div>`
     : `<div class="simPill"><strong>No SIM Installed</strong><span>Select SIM Market to activate</span></div>`;
+  const upgradeSims = sim
+    ? sims.filter((s) => Number(s.id.slice(1)) > Number(sim.type.slice(1)))
+    : [];
   const appContent = [
     pay,
     () =>
       sim
         ? box(
             find(sim.type).name,
-            row("SIM Number", `<span class="num">${esc(sim.id)}</span>`) +
-              row("Owner ID", `<span class="num">${esc(sim.owner || myId())}</span>`) +
+            row("9-Digit SIM Number", `<span class="num">${esc(sim.id)}</span> ` + button("Copy", "copyVal:" + sim.id, "linkBtn")) +
+              row("9-Digit Owner UID", `<span class="num">${esc(sim.owner || myId())}</span> ` + button("Copy", "copyVal:" + (sim.owner || myId()), "linkBtn")) +
               row(
                 "Remaining Minutes",
                 Math.floor(sim.ms / 60000) +
@@ -1389,15 +1454,34 @@ function mobile() {
                   Math.floor(sim.ms / 1000) +
                   "s)",
               ) +
-              button("View packages", "app:2", "gold"),
-          )
-        : catalog(sims),
+              button("View SIM Packages", "app:2", "gold") +
+              `<div class="simCustomBox"><small>CHOOSE CUSTOM 9-DIGIT SIM NUMBER (${CUSTOM_SIM_FEE_WC} WC)</small>` +
+              form(
+                "customSim",
+                `<input required name="simNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Enter 9-digit number (e.g. 399887766)" aria-label="Custom 9-digit SIM number">`,
+                `Set Custom Number · ${CUSTOM_SIM_FEE_WC} WC`,
+              ) +
+              `<p>Basic SIM gives a random 9-digit number. Pick any available 9-digit number anytime using White Cash (WC).</p></div>`,
+          ) +
+          freePackCard(sim) +
+          (upgradeSims.length
+            ? box("Upgrade SIM Tier", catalog(upgradeSims))
+            : "")
+        : box(
+            "SIM Tiers & Custom 9-Digit Number",
+            row("1 · Basic SIM", "500 BC · Random 9-digit number") +
+              row("2 · Premium SIM", "5,000 WC · Expanded packages") +
+              row("3 · Executive SIM", "10,000 WC · Daily Free 15m/2h Pack") +
+              row("Custom 9-Digit Number", `${CUSTOM_SIM_FEE_WC} WC (Optional)`),
+          ) + catalog(sims),
     () =>
       !sim
         ? box("SIM Required", button("Choose SIM first", "app:1", "gold"))
-        : box(
+        : freePackCard(sim) +
+          box(
             find(sim.type).name,
-            row("Status", sim.expiry > d.t ? "Active" : "Inactive") +
+            row("SIM Number", `<span class="num">${esc(sim.id)}</span>`) +
+              row("Status", sim.expiry > d.t ? "Active" : "Inactive") +
               row(
                 "Minutes left",
                 Math.floor(sim.ms / 60000) +
@@ -1406,7 +1490,8 @@ function mobile() {
                   "s",
               ) +
               row("Expires", sim.expiry ? date(sim.expiry) : "—"),
-          ) + catalog(packs.filter((v) => v.sim === sim.type)),
+          ) +
+          catalog(packs.filter((v) => v.sim === sim.type)),
     contacts,
     messages,
     () =>
@@ -1692,6 +1777,14 @@ async function act(action) {
     }
     return;
   }
+  if (op === "claimFreePack") {
+    if (await sync({ op: "claimFreePack" })) {
+      toast(
+        `Claimed ${FREE_EXEC_PACK.minutes} free minutes (valid ${FREE_EXEC_PACK.hours}h)!`,
+      );
+    }
+    return;
+  }
   if (op === "collectRent") {
     const ownProp = owned(houses);
     if (!ownProp.length) {
@@ -1869,6 +1962,21 @@ document.onsubmit = async (e) => {
         button("Confirm", "commit", "gold"),
     );
   }
+  if (x.op === "customSim") {
+    const simNumber = String(x.simNumber || "").trim();
+    if (!/^\d{9}$/.test(simNumber)) {
+      reportError("Enter an exact 9-digit SIM number", "Validation");
+      return;
+    }
+    pending = { op: "customSim", simNumber };
+    return dialog(
+      "Confirm Custom SIM Number",
+      row("Current Number", `<span class="num">${esc(p.sim?.id || "—")}</span>`) +
+        row("New 9-Digit Number", `<span class="num">${esc(simNumber)}</span>`) +
+        row("Fee", CUSTOM_SIM_FEE_WC.toLocaleString() + " WC") +
+        button("Confirm Custom Number", "commit", "gold"),
+    );
+  }
   if (x.op === "message") {
     x.to = chat;
     offset = 0;
@@ -1881,14 +1989,28 @@ document.onsubmit = async (e) => {
 function startHold(e) {
   let b = e.target.closest('[data-act="hold"]');
   if (!b || hold) return;
+  const customInput = $("#checkoutSimNumber");
+  if (customInput && pending) {
+    const val = customInput.value.trim();
+    if (val && !/^\d{9}$/.test(val)) {
+      reportError("Custom SIM number must be exactly 9 digits", "Validation");
+      return;
+    }
+    if (val) pending.simNumber = val;
+    else delete pending.simNumber;
+  }
   b.classList.add("holding");
   hold = setTimeout(() => {
     if (modal.open && b.isConnected)
       dialog(
         "Tap to pay",
         '<div class="card">EMPIRE PAY<br><br>•••• &nbsp; ' +
-          esc(p.uid.slice(-4)) +
+          esc(myId().slice(-4)) +
           "<p>Fictional game card</p></div>" +
+          (pending?.simNumber
+            ? row("Custom 9-Digit SIM", esc(pending.simNumber)) +
+              row("Custom Number Fee", "+" + CUSTOM_SIM_FEE_WC + " WC")
+            : "") +
           button(icon("Nfc") + " Tap terminal", "commit", "gold"),
       );
   }, 1000);

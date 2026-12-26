@@ -1,6 +1,6 @@
-export const APP_VERSION = "3.1.0";
+export const APP_VERSION = "3.2.0";
 export const UPDATE_NOTES =
-  "Mandatory update guard, real-time error reporting & diagnostics, separate Google and Guest sign-in, and full Mobile Wallet & Bank Vault view.";
+  "Rebalanced 3 SIM tiers (500 BC / 5,000 WC / 10,000 WC), custom 9-digit SIM numbers with WC, Executive SIM daily free call package, and unified 9-digit UIDs.";
 
 export function getMinVersion() {
   return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
@@ -72,6 +72,12 @@ export function errorCodeFor(message = "", fallback = "ERR_REQUEST_FAILED") {
   if (m.includes("update")) return "ERR_UPDATE_REQUIRED";
   if (m.includes("rent")) return "ERR_RENT_NOT_READY";
   if (m.includes("occupied") || m.includes("tenant")) return "ERR_PROPERTY_OCCUPIED";
+  if (m.includes("sim number") || m.includes("9-digit") || m.includes("already taken"))
+    return "ERR_SIM_NUMBER";
+  if (m.includes("free package") || m.includes("executive sim") || m.includes("already claimed"))
+    return "ERR_FREE_PACK";
+  if (m.includes("sim") || m.includes("tier") || m.includes("package"))
+    return "ERR_SIM_PACKAGE";
   if (m.includes("unavailable") || m.includes("busy")) return "ERR_WORLD_UNAVAILABLE";
   return fallback;
 }

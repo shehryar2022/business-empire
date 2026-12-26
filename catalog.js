@@ -287,12 +287,35 @@ export const vehicles = [
   };
 });
 
-export const sims = ["Basic", "Premium", "Executive"].map((s, i) => ({
-  name: s + " SIM",
-  id: "S" + i,
-  kind: "SIM",
-  price: [150, 500, 1500][i],
-}));
+export const CUSTOM_SIM_FEE_WC = 500;
+export const FREE_EXEC_PACK = { minutes: 15, hours: 2 };
+
+export const sims = [
+  {
+    name: "Basic SIM",
+    id: "S0",
+    kind: "SIM",
+    price: 500,
+    c: "BC",
+    desc: "Random 9-digit SIM number · Customize number anytime for 500 WC",
+  },
+  {
+    name: "Premium SIM",
+    id: "S1",
+    kind: "SIM",
+    price: 5000,
+    c: "WC",
+    desc: "Priority SIM tier · Higher call packages & custom 9-digit number support",
+  },
+  {
+    name: "Executive SIM",
+    id: "S2",
+    kind: "SIM",
+    price: 10000,
+    c: "WC",
+    desc: "Executive tier · Includes Daily Free Package (15 min · 2h window)",
+  },
+];
 
 export const packs = sims.flatMap((s, i) =>
   ["Daily", "Weekly", "Monthly"].map((d, j) => ({

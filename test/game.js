@@ -150,7 +150,7 @@ test("call participants, missed calls, exact bilateral metering, expiry", () => 
   assert.throws(dial);
 });
 test("property leasing, live rent collection, and mandatory update checks", async () => {
-  const { checkClientVersion } = await import("../version.js");
+  const { APP_VERSION, checkClientVersion } = await import("../version.js");
   let { act, buy, advance } = fixture();
   buy("P0");
   assert.throws(() => act("collectRent", { ref: "P0" }));
@@ -170,13 +170,13 @@ test("property leasing, live rent collection, and mandatory update checks", asyn
   });
   assert.equal(vOld.updateRequired, true);
   const vBuild = checkClientVersion({
-    clientVersion: "3.1.0",
+    clientVersion: APP_VERSION,
     buildId: "old",
     serverBuildId: "new",
   });
   assert.equal(vBuild.updateRequired, true);
   const vOk = checkClientVersion({
-    clientVersion: "3.1.0",
+    clientVersion: APP_VERSION,
     buildId: "b1",
     serverBuildId: "b1",
   });
@@ -194,9 +194,61 @@ test("9-digit UID, 9-digit SIM number, and lookup routing", () => {
   advance(1440);
   act();
   act("transfer", { to: bSim.id, c: "BC", qty: 1 });
-  assert.equal(act("view", {}, B).me.BC, 985100);
+  assert.equal(act("view", {}, B).me.BC, 950100);
   act("message", { to: bPub, text: "Sent by 9-digit ID" });
   assert.equal(act("view", {}, B).unread, 1);
+});
+test("SIM tier pricing, custom 9-digit SIM number via WC, and Executive daily free pack", () => {
+  let { act, p, advance } = fixture();
+  assert.throws(() => act("customSim", { simNumber: "311223344" }));
+  let a = act("buy", { ref: "S0" }).me;
+  assert.equal(a.BC, 1000000 - 50000);
+  assert.match(a.sim.id, /^\d{9}$/);
+  assert.throws(() => act("claimFreePack"));
+  assert.throws(() => act("buy", { ref: "S1" })); // needs 5000 WC
+
+  const wcStart = 2000000; // 20,000 WC
+  p().WC = wcStart;
+
+  assert.throws(() => act("customSim", { simNumber: "12345" }));
+  assert.throws(() => act("customSim", { simNumber: "311223344" }, B)); // B has no SIM
+  act("buy", { ref: "S0" }, B);
+  a = act("customSim", { simNumber: "399887766" }).me;
+  assert.equal(a.sim.id, "399887766");
+  assert.equal(a.WC, wcStart - 50000);
+  assert.throws(() => act("customSim", { simNumber: "399887766" }, B)); // duplicate rejected
+
+  // Choosing custom 9-digit number at initial Basic SIM purchase via WC
+  act("exchange", { qty: 3000 }, C); // 3,000 BC -> 735 WC
+  const cSim = act("buy", { ref: "S0", simNumber: "355443322" }, C).me.sim;
+  assert.equal(cSim.id, "355443322");
+
+  // Routing by new custom 9-digit SIM number
+  act("message", { to: "399887766", text: "Custom SIM works" }, B);
+  assert.equal(act().unread, 1);
+
+  // Upgrade S0 -> S1 (5,000 WC) -> S2 (10,000 WC)
+  a = act("buy", { ref: "S1" }).me;
+  assert.equal(a.sim.type, "S1");
+  assert.equal(a.sim.id, "399887766");
+  assert.equal(a.WC, wcStart - 50000 - 500000);
+  assert.throws(() => act("buy", { ref: "S0" })); // downgrade blocked
+  assert.throws(() => act("claimFreePack")); // S1 cannot claim Executive free pack
+
+  a = act("buy", { ref: "S2" }).me;
+  assert.equal(a.sim.type, "S2");
+  assert.equal(a.WC, wcStart - 50000 - 500000 - 1000000);
+
+  // Claim Executive daily free pack: 15 minutes valid 2 hours
+  const res = act("claimFreePack");
+  assert.equal(res.me.sim.ms, 15 * m);
+  assert.equal(res.me.sim.expiry - res.t, 120 * m);
+  assert.throws(() => act("claimFreePack")); // once per UTC day
+  advance(30); // still same UTC day (22:13 + 30m = 22:43 UTC)
+  assert.throws(() => act("claimFreePack"));
+  advance(1440); // next UTC day after expiry
+  const nextDay = act("claimFreePack");
+  assert.equal(nextDay.me.sim.ms, 15 * m);
 });
 
 
