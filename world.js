@@ -1,0 +1,156 @@
+import { gzipSync, gunzipSync } from "node:zlib";
+import { randomBytes } from "node:crypto";
+import { execute } from "./engine.js";
+const uidOK = (s) =>
+  typeof s === "string" &&
+  /^[a-zA-Z0-9_-]{8,100}$/.test(s) &&
+  !Object.hasOwn(Object.prototype, s);
+const encode = (value) => gzipSync(JSON.stringify(value)).toString("base64");
+const decode = (fields) =>
+  JSON.parse(
+    gunzipSync(Buffer.from(fields.payload.bytesValue, "base64")).toString(),
+  );
+const person = (id) => "p_" + id;
+const activePeer = (entry, uid) => {
+  const call = Object.values(entry?.calls || {}).find((c) => !c.end);
+  if (call) return call.to === uid ? call.from : call.to;
+};
+// Only the authenticated player, a targeted account and active call peers
+// enter the engine. Commits compare all changed document versions atomically.
+export async function runWorld({
+  project,
+  token,
+  uid,
+  google,
+  cmd,
+  host = "https://firestore.googleapis.com",
+}) {
+  if (
+    !uidOK(uid) ||
+    !cmd ||
+    typeof cmd !== "object" ||
+    (cmd.to !== undefined && !uidOK(cmd.to))
+  )
+    return { error: "Invalid player" };
+  const db = "projects/" + project + "/databases/(default)/documents";
+  const name = (k) => db + "/empireCloud/" + k;
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: "Bearer " + token,
+  };
+  async function request(op, body) {
+    const r = await fetch(host + "/v1/" + db + ":" + op, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(9000),
+    });
+    if (op === "commit" && [409, 412, 400].includes(r.status)) {
+      const result = await r.json();
+      if (
+        [
+          "FAILED_PRECONDITION",
+          "ALREADY_EXISTS",
+          "ABORTED",
+          "NOT_FOUND",
+        ].includes(result.error?.status)
+      )
+        return false;
+    }
+    if (!r.ok) throw Error(op + " failed " + r.status);
+    return r.json();
+  }
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const records = new Map(),
+      versions = new Map();
+    async function read(keys) {
+      const missing = [...new Set(keys)].filter((k) => !versions.has(k));
+      if (!missing.length) return;
+      const response = await request("batchGet", {
+        documents: missing.map(name),
+      });
+      for (const row of response) {
+        const key = (row.found?.name || row.missing).split("/").pop();
+        versions.set(key, row.found?.updateTime || null);
+        if (row.found) records.set(key, decode(row.found.fields));
+      }
+      if (missing.some((k) => !versions.has(k)))
+        throw Error("Incomplete snapshot");
+    }
+    const parties = new Set([uid]);
+    if (cmd.to) parties.add(cmd.to);
+    await read(["index", ...[...parties].map(person)]);
+    const index = records.get("index") || {
+      players: {},
+      seed: randomBytes(32).toString("hex"),
+    };
+    const oldIndex = JSON.stringify(index);
+    const original = new Map();
+    for (const id of [...parties]) {
+      const peer = activePeer(records.get(person(id)), id);
+      if (peer) parties.add(peer);
+    }
+    await read([...parties].map(person));
+    const world = { users: {}, messages: {}, calls: {} };
+    for (const id of parties) {
+      const rec = records.get(person(id));
+      if (!rec) continue;
+      original.set(id, JSON.stringify(rec));
+      world.users[id] = rec.player;
+      Object.assign(world.messages, rec.messages);
+      for (const [key, c] of Object.entries(rec.calls)) {
+        if ((!c.end && !parties.has(c.from)) || (!c.end && !parties.has(c.to)))
+          continue;
+        world.calls[key] = c;
+      }
+    }
+    let result;
+    try {
+      process.env.GAME_SECRET = index.seed;
+      result = execute(world, uid, cmd, Date.now(), google);
+    } catch (e) {
+      return { error: e.message };
+    }
+    const writes = [];
+    function save(key, value) {
+      const version = versions.get(key);
+      const payload = encode(value);
+      if (payload.length > 1300000) throw Error("Archive capacity reached");
+      writes.push({
+        update: {
+          name: name(key),
+          fields: { payload: { bytesValue: payload } },
+        },
+        currentDocument: version ? { updateTime: version } : { exists: false },
+      });
+    }
+    for (const [id, player] of Object.entries(world.users)) {
+      const includes = ([, v]) => v.from === id || v.to === id;
+      const rec = {
+        player,
+        messages: Object.fromEntries(
+          Object.entries(world.messages).filter(includes),
+        ),
+        calls: {
+          ...records.get(person(id))?.calls,
+          ...Object.fromEntries(Object.entries(world.calls).filter(includes)),
+        },
+      };
+      if (JSON.stringify(rec) !== original.get(id)) save(person(id), rec);
+      if (id === uid)
+        index.players[id] = {
+          uid: id,
+          name: player.name,
+          count: Object.keys(player.own).length,
+        };
+    }
+    if (!versions.get("index") || oldIndex !== JSON.stringify(index))
+      save("index", index);
+    if (writes.length && !(await request("commit", { writes }))) continue;
+    result.directory = Object.values(index.players).sort(
+      (a, b) => b.count - a.count,
+    );
+    return result;
+  }
+  throw Error("World busy");
+}

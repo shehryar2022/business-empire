@@ -65,3 +65,49 @@ console.log(
   "PASS preferences ownership, schema, private ledger, concurrent replay",
 );
 await store.terminate();
+import { readFileSync } from "node:fs";
+import { runWorld } from "../world.js";
+const server = await guest();
+const policy = readFileSync("firestore.rules", "utf8").replace(
+  "PRODUCTION_SERVER_UID",
+  server.localId,
+);
+const loaded = await fetch(
+  "http://127.0.0.1:8080/emulator/v1/projects/demo-business:securityRules",
+  {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rules: { files: [{ content: policy }] } }),
+  },
+);
+assert.ok(loaded.ok);
+const run = (u, cmd = { op: "view" }) =>
+  runWorld({
+    project: "demo-business",
+    token: server.idToken,
+    uid: u.localId,
+    google: true,
+    host: "http://127.0.0.1:8080",
+    cmd: { id: randomUUID(), ...cmd },
+  });
+assert.equal((await run(a)).me.BC, 1000000);
+assert.equal((await run(b)).directory.length, 2);
+const buy = { op: "buy", ref: "B0", id: randomUUID() };
+await Promise.all([run(a, buy), run(a, buy)]);
+assert.equal((await run(a)).me.BC, 580000);
+assert.equal((await run(b)).me.BC, 1000000);
+await run(a, { op: "message", text: "Hi!", to: b.localId });
+assert.equal((await run(b)).messages[0].text, "Hi!");
+for (const u of [a, b])
+  for (const ref of ["S0", "D00"])
+    assert.ok((await run(u, { op: "buy", ref })).me.sim);
+const call = (await run(a, { op: "dial", to: b.localId, sdp: "offer" }))
+  .calls[0];
+assert.equal((await run(b)).calls[0].id, call.id);
+await run(b, { op: "end", ref: call.id });
+assert.equal((await run(a)).calls[0].state, "Rejected");
+assert.equal(await access(a, "empireCloud/p_" + a.localId), 403);
+assert.equal(await access(a, "empireCloud/index", fields), 403);
+console.log(
+  "PASS isolated cloud players, chat, calls, atomic purchase replay and direct access denied",
+);

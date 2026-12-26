@@ -1,35 +1,17 @@
-# BUSINESS EMPIRE · BY DOWNFALL
+# Business Empire · By Downfall
 
-Independent playable sandbox. Start with 10,000 BC, buy a business, wait for a ten-minute shift and inspect the statement in My Records. See [economy proposal](ECONOMY.md) and [verification report](QA.md).
+[Play online](https://business-empire-six.vercel.app/) · [Architecture](ARCHITECTURE.md) · [Proposed economy](ECONOMY.md) · [Test notes](QA.md)
 
-## Play locally
+Sign in with Google for the same account on multiple devices. Guest access is tied to the original Firebase UID. Link Google from Profile before signing out. Use Mobile → Contacts to find other players. Work toward business upgrades through signed transactions and ten-minute shifts.
 
-Use Node 24 from the repository root.
+## Production operations
 
-```sh
-npm ci
-npm run build
-npm start
-```
+The production project uses Vercel Hobby and Firebase Spark. EMPIRE_FIRESTORE_PROJECT must equal pakora-message in Production. Keep the authorized domain business-empire-six.vercel.app. No service account JSON is stored in this repository. Never expose .runtime in static output, logs or source control.
 
-Open http://127.0.0.1:4173 and continue as Guest. Use an incognito window for a second founder. A local cookie identifies each session. Progress lives in .sandbox.json. Logging out of a local guest removes the session binding. Local mode has no Google integration and treats local founders as verified for transfer testing. Keep this server on loopback. Rebuild after edits.
+Each clean production build provisions a new server-only identity. Check the new production build log for its public server UID and compare it to GET /api/game on the verified production domain. Replace PRODUCTION_SERVER_UID in firestore.rules with that UID and publish to the same Firebase project. The template denies any unpinned deployment. Do not publish the template literally. Retire previous UID access on rotation. For zero downtime stage both specific identities briefly before promoting the new build, then revoke the previous one. Do not grant general authenticated users access to empireCloud. Leave database.rules.json unchanged.
 
-For calls, buy a SIM and matching package on both accounts. Open Mobile → Contacts to dial. Allow microphone access. The loopback test uses local candidates. Hosted calls use STUN. Browser microphone support and a direct route are necessary.
+## Local QA
 
-## Hosted build
+Use Node 24. Run npm ci, npm run build, npm test and npm start. The loopback multiplayer harness at http://127.0.0.1:4173 uses a separate JSON file. For browser QA use a new SAVE path on the server, then CHROME=/path/to/chromium python test/browser.py with Playwright installed.
 
-The production hostname is https://business-empire-six.vercel.app/. Firebase Auth uses the BUSINESS EMPIRE web app in pakora-message. Google and guest authentication are enabled and the hostname is authorized. Firestore rules restrict personal preferences to their owner. Leave Realtime Database rules closed.
-
-Without private multiplayer configuration the hosted game runs in clearly labeled solo mode after sign-in. Its practice world is stored only in this browser for this UID. Do not sign out of an unlinked guest session or clear storage if you intend to keep your progress. No practice save or transaction can be imported into the shared economy.
-
-For a limited online test configure private Vercel environment variables FIREBASE_ADMIN_JSON (dedicated service account with Firestore access and user lookup for token revocation checks), GAME_SECRET (stable random server secret) and ECONOMY_MODE=sandbox. Redeploy the same project. Keep secrets outside source and browser code. No database URL environment variable is needed. The shared Firestore world is a small-test implementation with one document. Partition its ledger and signaling before opening to a large audience. No migration of RTDB data occurs automatically.
-
-## Repeat verification
-
-```sh
-npm test
-node simulate.js
-npx firebase-tools@14 emulators:exec --project demo-business --only auth,firestore 'node test/firestore.mjs'
-```
-
-For browser tests install Python Playwright and point CHROME at a Chromium executable. Start a fresh local server with SAVE set to a new disposable path. Run python test/browser.py in a second terminal. This suite uses synthetic microphones. Java 21 was used for the emulators.
+With Java 21, run npx firebase-tools@14 emulators:exec --project demo-business --only auth,firestore 'node test/firestore.mjs'. The isolated emulator test dynamically pins its own temporary identity. No production player credentials are used.

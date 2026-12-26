@@ -1,9 +1,11 @@
-# Business Empire by Downfall
+# Online architecture
 
-The browser renders eight sections and sends intent with a stable request UUID. A single Node handler authenticates each online player and applies commands through the shared rules engine. Local development uses a loopback-only server and atomic JSON file replacement.
+A signed-in browser submits game intents to /api/game. The production function uses Firebase Auth lookup to validate each user, with a 30-second cache of token digests. The browser cannot write player documents. Private Firestore preferences are limited to four booleans.
 
-Hosted sign-in uses Firebase Authentication. Vercel verifies ID tokens with Admin and commits online world state in a Firestore transaction. The server owns empireWorlds/founders. Firestore clients have access only to four typed preferences belonging to their own UID. Realtime Database remains closed. No client path grants wallet, transaction or signaling access.
+The production build provisions a dedicated Firebase Auth identity. Its refresh material is restricted to .runtime/world.json inside the server function package. The static dist directory and repository must never contain it. The server principal has access only to direct documents in empireCloud after the project owner pins the exact UID in Firestore rules. No project-wide Admin key is required. This identity must stay enabled. Use separate service identities and no preview access.
 
-When the online server has no credentials or the sandbox switch is off, the endpoint announces practice mode. The client then opens a device-only practice save for the signed-in UID. This simulation is untrusted. It has no access to multiplayer accounts, trades with other players, private calls or online settlement. It never syncs into an online world. An active online session does not switch to practice on a failed request.
+A shared index contains founder display names, ownership counts and the server-only economy seed. Each p_UID document contains compressed JSON with the player's progress, journal, messages and call state. The server loads only the requesting player, recipient and active call peers. A single Firestore commit checks document versions for each write. Concurrent conflicts retry with the same UUID. A direct audio connection uses WebRTC, while call state and messages are exchanged through Firestore and authenticated polling. Realtime Database remains closed.
 
-Use integer hundredths for balances. Derive documents from journal entries. Resolve online operations lazily on server time. Only provisional economy values are present. Use direct peer audio, private signaling via the API and no paid relay.
+The free-tier implementation targets a small group. Document size limits still apply. Large histories require archival before a player's compressed save reaches 975 KB. Polls consume quota. A blocked network route may prevent voice calls. Connected peer reports are not independent proof of audio delivery.
+
+Earlier device practice data stays in the browser. It is untrusted and cannot seed online balances, ownership or rewards. Only the cloud world is playable on the hosted build.

@@ -114,8 +114,7 @@ const input = (name, placeholder, type = "text") =>
 const form = (op, fields, label) =>
   `<form data-op="${op}">${fields}<button class="gold">${label}</button></form>`;
 const logo = `<div class="brand"><svg viewBox="0 0 50 50" width="45" fill="currentColor"><path d="M2 42V22l10-6v26zm14 0V10L26 3v39zm14 0V13l9 6v23zm13 0V26l5 4v12z"/></svg><div>BUSINESS<br>EMPIRE<small>BY DOWNFALL</small></div></div>`;
-let practice = false,
-  worldReady = false,
+let featured = "V6",
   offset = 0,
   d,
   p,
@@ -147,12 +146,11 @@ function login(reason = "") {
   root.innerHTML = `<section class="start"><div class="splash"><div class="crest">${logo}</div>
  <small>FOUNDERS EDITION</small><h1>Business<br><i>Empire</i></h1>
  <div class="signature">BY DOWNFALL</div>
- <div class="choices">${signed ? button("Resume empire", "resume", "gold") + button("Play solo on this device", "solo") + button("Switch account", "logout") : button(icon("Store") + "Continue as Guest", "guest", "gold") + (local ? "" : button("Sign in with Google", "google"))}</div>
+ <div class="choices">${signed ? button("Resume empire", "resume", "gold") + button("Switch account", "logout") : button(icon("Store") + "Continue as Guest", "guest", "gold") + (local ? "" : button("Sign in with Google", "google"))}</div>
  <p id="authNote" role="status">${esc(reason || (signed ? "Signed in · Reconnect to your world" : "Keep this browser to retain guest access."))}</p></div></section>`;
   paint();
 }
 async function api(x) {
-  if (practice) return (await import("./practice.js")).play(user.uid, x);
   let res = await fetch("/api/game", {
     method: "POST",
     headers: {
@@ -160,18 +158,13 @@ async function api(x) {
       ...(local ? {} : { Authorization: "Bearer " + (await auth.token()) }),
     },
     body: JSON.stringify(x),
-    signal: AbortSignal.timeout(18000),
+    signal: AbortSignal.timeout(25000),
   });
   let data = await res.json().catch(() => null);
   if (!data) throw Error("World connection failed. Tap Resume to reconnect.");
-  if (data.mode === "practice") {
-    if (worldReady || x.op !== "view")
-      throw Error("Online world paused. Retry shortly.");
-    practice = true;
-    return (await import("./practice.js")).play(user.uid, x);
-  }
   if (!res.ok && !data.error) throw Error("World unavailable. Retry shortly.");
-  if (!local && data.me) worldReady = true;
+  if (!local && !data.me && !data.error)
+    throw Error("Online world unavailable. Try again shortly.");
   if (data.error) {
     let e = Error(data.error);
     e.definite = res.status === 400;
@@ -187,8 +180,8 @@ async function sync(x = { op: "view" }, quiet = false) {
   busy = true;
   try {
     let mut = !["view", "login", "logout"].includes(x.op);
-    if (mut && (quiet || practice)) x.id ??= crypto.randomUUID();
-    if (mut && !quiet && !practice) {
+    if (mut && quiet) x.id ??= crypto.randomUUID();
+    if (mut && !quiet) {
       if (
         localStorage.retry &&
         JSON.parse(localStorage.retry).uid === p.uid &&
@@ -201,7 +194,7 @@ async function sync(x = { op: "view" }, quiet = false) {
       localStorage.retry = JSON.stringify({ uid: p.uid, x });
     }
     let result = await api({ ...x, page, thread: chat, offset });
-    if (mut && !quiet && !practice) delete localStorage.retry;
+    if (mut && !quiet) delete localStorage.retry;
     if (result.login || x.op === "logout") {
       d = p = null;
       login();
@@ -213,6 +206,9 @@ async function sync(x = { op: "view" }, quiet = false) {
     if (
       !quiet ||
       !prev ||
+      (prev.directory.length !== d.directory.length &&
+        !modal.open &&
+        !$("form :focus")) ||
       (section === 7 &&
         [4, 5].includes(app) &&
         !$("form :focus") &&
@@ -268,11 +264,15 @@ function notify(msg) {
 }
 function render() {
   let n = (i) =>
-    button(icon(ni[i]) + nav[i], "nav:" + i, section === i ? "active" : "");
+    button(
+      icon(ni[i]) + "<span>" + nav[i] + "</span>",
+      "nav:" + i,
+      section === i ? "active" : "",
+    );
   root.dataset.scene = section === 0 ? "map" : "menu";
   root.innerHTML = `<aside>${logo}${nav.map((_, i) => n(i)).join("")}<footer>${button(icon("Bell") + " Inbox " + (d.unread || ""), "alerts")}${button(icon("User") + esc(p.name), "nav:5")}</footer></aside>
- <main><header><div><small>${practice ? "SOLO · ON THIS DEVICE" : local ? "LOCAL WORLD" : "ONLINE WORLD"}</small><h2>${section === 0 ? "Karachi District" : nav[section]}</h2></div><div>${button(icon("Bell") + (d.unread || ""), "alerts")} ${button(esc(p.name.slice(0, 2).toUpperCase()), "nav:5", "avatar")}</div></header>
- ${!practice && localStorage.retry ? button("Unresolved request · Review", "nav:5") : ""}
+ <main><header><div class="region"><small><i class="beacon"></i>${local ? "LOCAL WORLD" : "ONLINE · " + d.directory.length + " FOUNDERS"}</small><h2>${section === 0 ? "Karachi District" : nav[section]}</h2></div><div class="headButtons">${section === 0 ? button(icon("ChartNoAxesCombined"), "reportSheet", "reportbtn") : ""}${button(icon("Bell") + (d.unread || ""), "alerts")} ${button(esc(p.name.slice(0, 2).toUpperCase()), "nav:5", "avatar")}</div></header>
+ ${localStorage.retry ? button("Unresolved request · Review", "nav:5") : ""}
  ${[home, empire, market, garage, records, profile, help, mobile][section]()}</main><nav>${[0, 1, 2, 7].map(n).join("")}${button(icon("Menu") + "More", "more")}</nav>`;
   paint();
   updateClock();
@@ -314,7 +314,7 @@ function home() {
   const count = owned(businesses).length;
   const next = businesses.find((v) => !p.own[v.id]);
   const target = !count
-    ? "Open your first shop"
+    ? "Buy your first shop"
     : !owned(houses).length
       ? "Buy your first home"
       : count < 10
@@ -334,33 +334,35 @@ function home() {
   const pins = lineup
     .map((a, i) => {
       const o = p.own[a.id];
-      return `<button class="pin ${o ? "owned" : ""}" style="left:${i % 2 ? 75 : 25}%;top:${[24, 24, 54, 54, 87, 87][i]}%" data-act="detail:${a.id}"><span>${o ? "◆" : "+"} ${a.name}</span><b>${o ? "Lv " + o.level + " · " + (o.paused ? "Paused" : o.end ? "Upgrading" : "Open") : a.price.toLocaleString() + " BC"}</b></button>`;
+      return `<button class="pin ${o ? "owned" : ""}" style="left:${i % 2 ? 75 : 25}%;top:${[24, 24, 54, 54, 87, 87][i]}%" data-act="detail:${a.id}"><span>${o ? "◆" : "＋"} ${a.name}</span><b>${o ? "Lv " + o.level + " · " + (o.paused ? "Paused" : o.end ? "Upgrading" : "Open") : a.price.toLocaleString() + " BC"}</b></button>`;
     })
     .join("");
   return `<div class="playfield"><div class="district" aria-label="Tap a business to manage or buy it">
  <div class="streetcar"></div><div class="streetcar second"></div>${pins}
  </div><div class="command">
- <div class="identity"><small>${esc(p.name)} · NET WORTH</small><strong>${d.worth.toLocaleString()} <em>BC equiv.</em></strong></div>
- <div class="mission"><small>${icon("TrendingUp")} CURRENT GOAL</small><h3>${target}</h3><progress max="10" value="${count}"></progress><p>${count} / 10 businesses · ${active.length} operating</p>
- ${button((!count ? "Visit Grocery Store" : !owned(houses).length ? "Find a property" : next ? "Visit " + next.name : "Manage empire") + icon("ChevronRight"), action, "gold")}</div>
+ <div class="identity"><div class="ownerBadge">${icon("User")} ${esc(p.name)}</div><small>NET WORTH</small><strong>${d.worth.toLocaleString()} <em>BC equiv.</em></strong></div>
+ <div class="mission"><small>${icon("TrendingUp")} ACTIVE MISSION</small><h3>${target}</h3><progress max="10" value="${count}"></progress><p>${count} / 10 businesses · ${active.length} operating</p>
+ ${button((!count ? "View shop" : !owned(houses).length ? "Find a property" : next ? "Visit " + next.name : "Manage empire") + icon("ChevronRight"), action, "gold")}</div>
  <div class="shift">${first ? `<small>NEXT SHIFT</small><strong id="countdown" data-seconds="${Math.max(0, Math.ceil((first - d.t) / 1000))}"></strong>` : "<small>DISTRICT GUIDE</small><p>Tap a price tag to buy a business. Each shift lasts 10 minutes.</p>"}</div>
- ${button("All 10 businesses " + icon("ArrowUpRight"), "nav:1", "allshops")}
- </div></div>
- <div class="stats">${stats.map(([label, arr, i], k) => button(icon(i) + `<span>${label}<b>${owned(arr).length}</b></span>`, "jump:" + k)).join("")}</div>
- <div class="split">${box(
-   "Operating performance",
-   `<small>NET PER STATEMENT · BC BEFORE SPLIT</small>` +
-     chart(d.trend.map((l) => l.gross - l.expense)) +
-     d.trend
-       .slice(-3)
-       .reverse()
-       .map((l) =>
-         row(find(l.ref).name, Math.round((l.gross - l.expense) * 100) / 100),
-       )
-       .join(""),
- )}
+ ${button("All businesses " + icon("ArrowUpRight"), "nav:1", "allshops")}
+ <div class="stats">${stats.map(([label, arr, i], k) => button(icon(i) + `<span>${label}<b>${owned(arr).length}</b></span>`, "jump:" + k)).join("")}</div></div></div>
+ `;
+}
+function reportSheet() {
+  return ` <div class="split">${box(
+    "Operating performance",
+    `<small>NET PER STATEMENT · BC BEFORE SPLIT</small>` +
+      chart(d.trend.map((l) => l.gross - l.expense)) +
+      d.trend
+        .slice(-3)
+        .reverse()
+        .map((l) =>
+          row(find(l.ref).name, Math.round((l.gross - l.expense) * 100) / 100),
+        )
+        .join(""),
+  )}
  ${box("Quick access", button(icon("Landmark") + " Trade assets", "nav:2") + button(icon("Smartphone") + " Open Empire Pay", "app:0") + button(icon("Files") + " View records", "nav:4"))}</div>
- ${box("Recent activity", history(d.logs.slice(0, 4)))}${button("What’s new · Founders sandbox " + icon("ChevronRight"), "nav:6")}`;
+ ${box("Recent activity", history(d.logs.slice(0, 4)))}${button("What’s new " + icon("ChevronRight"), "nav:6")}`;
 }
 const tabs = (labels) =>
   '<div class="tabs">' +
@@ -410,8 +412,26 @@ function empire() {
   );
 }
 function garage() {
+  const list = tab ? owned(vehicles) : vehicles;
+  const chosen = list.filter((a) => !filter || a.category === filter);
+  const a = chosen.find((a) => a.id === featured) || chosen[0];
+  if (a) featured = a.id;
+  const filters = [...new Set(list.map((a) => a.category))];
+  const top = `<div class="garageTop">${tabs(["Showroom", "Garage · " + owned(vehicles).length])}
+ <select id="filter" aria-label="Vehicle type"><option value="">All vehicles</option>${filters.map((c) => `<option ${filter === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>`;
+  if (!a)
+    return (
+      top +
+      box("Your garage is empty", button("Explore showroom", "tab:0", "gold"))
+    );
   return (
-    tabs(["Showroom", "Garage"]) + catalog(tab ? owned(vehicles) : vehicles)
+    top +
+    `<div class="showcase">
+ <div class="model">${art(a)}${chosen.length > 1 ? button("‹", "cycle:-1", "previous") + button("›", "cycle:1", "next") : ""}</div>
+ <div class="spec"><small>${a.category} &nbsp; / &nbsp; ${String(chosen.indexOf(a) + 1).padStart(2, "0")} OF ${chosen.length}</small>
+ <h2>${a.name}</h2><p>${a.desc} &nbsp; · &nbsp; ${p.own[a.id] ? "Registered" : a.status}</p>
+ ${button((p.own[a.id] ? "Open registration" : a.price.toLocaleString() + " BC · Inspect") + icon("ChevronRight"), "detail:" + a.id, "gold")}
+ </div></div><div class="fleet">${chosen.map((v) => `<button class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<span>${v.name}</span><b>${p.own[v.id] ? "Registered" : v.price.toLocaleString() + " BC"}</b></button>`).join("")}</div><p>Model illustrations · Details may vary by trim.</p>`
   );
 }
 function detail(id) {
@@ -422,6 +442,9 @@ function detail(id) {
     a.name,
     art(a) +
       row(a.category || a.kind, id) +
+      (a.kind === "Vehicle"
+        ? "<p>Illustration · Exact trim unverified</p>"
+        : "") +
       row("Purchase price", a.price.toLocaleString() + " BC") +
       (a.driver
         ? row("Demand driver", a.driver) +
@@ -581,7 +604,7 @@ function market() {
   );
 }
 function profile() {
-  let retry = practice ? null : JSON.parse(localStorage.retry || "null");
+  let retry = JSON.parse(localStorage.retry || "null");
   return (
     box(
       esc(p.name),
@@ -606,7 +629,7 @@ function profile() {
     ) +
     preferences() +
     box(
-      practice ? "Solo collection · assets" : "Public leaderboard · assets",
+      "Public leaderboard · assets",
       d.directory.map((u) => row(esc(u.name), u.count)).join(""),
     )
   );
@@ -628,18 +651,17 @@ function help() {
       "<p>Buy a Grocery Store or Coffee Shop in Empire. A shift closes every 10 minutes. Review actual costs in My Records. Earn one BE per 25% of purchase cost in cumulative business profit, up to 28 per business.</p><p>Empire Pay lives in Mobile. Prices and limits are proposed sandbox rules. Guest sign-out may permanently lose access. Link Google before switching devices online.</p>",
     ) +
     box(
-      practice ? "Private notes" : "Contact support",
+      "Contact support",
       form(
         "support",
         '<select name="subject"><option>Bug report</option><option>Account assistance</option><option>Support request</option></select>' +
           input("text", "Describe the issue"),
-        practice ? "Save note" : "File ticket",
-      ) + practice
-        ? "<p>Notes stay on this device and are not sent to support.</p>"
-        : "<p>Saved for administrator review. Local tickets stay on this server.</p>",
+        "File ticket",
+      ) +
+        "<p>Saved for administrator review. Local tickets stay on this server.</p>",
     ) +
     box(
-      practice ? "Saved notes" : "Issue history",
+      "Issue history",
       Object.values(p.tickets)
         .map((v) => row(esc(v.subject), esc(v.text)))
         .join("") || blank("No tickets"),
@@ -669,8 +691,6 @@ function pay() {
   );
 }
 function wallet(op) {
-  if (practice && op === "transfer")
-    return toast("Transfers are available online only");
   let transfer = op === "transfer";
   if (transfer && !others().length)
     return dialog("Transfer", blank("No other players yet."));
@@ -738,16 +758,6 @@ function messages() {
   );
 }
 function mobile() {
-  if (practice && [1, 2, 3, 4, 5].includes(app))
-    return (
-      button("‹ Apps", "nav:7") +
-      box(
-        apps[app],
-        blank(
-          "Available in the online world. Solo progress stays on this device.",
-        ),
-      )
-    );
   let sim = p.sim;
   return `<div class="phone ${app < 0 ? "launcher" : ""}">${app < 0 ? `<small>DOWNFALL &nbsp; / &nbsp; MOBILE</small><h2>${esc(p.name)}</h2><div class="apps">${apps.map((s, i) => button(icon(ai[i]) + s + (i === 4 && d.unread ? " (" + d.unread + ")" : ""), "app:" + i)).join("")}</div>` : button("‹ Apps", "nav:7") + "<h2>" + apps[app] + "</h2>" + [pay, () => (sim ? box(find(sim.type).name, row("Identity", sim.id) + row("Owner", sim.owner) + button("View packages", "app:2")) : catalog(sims)), () => (!sim ? button("Choose SIM first", "app:1") : box(find(sim.type).name, row("Status", sim.expiry > d.t ? "Active" : "Inactive") + row("Seconds left", Math.floor(sim.ms / 1000)) + row("Expires", sim.expiry ? date(sim.expiry) : "—")) + catalog(packs.filter((v) => v.sim === sim.type))), contacts, messages, () => button("Call a contact", "app:3") + d.calls.map((c) => row(playerName(p.uid === c.from ? c.to : c.from) + " · " + date(c.t), c.state + " · " + Math.floor(((c.end || d.t) - (c.start || c.end || d.t)) / 1000) + "s")).join(""), preferences][app]()}</div>`;
 }
@@ -773,11 +783,27 @@ async function act(action) {
     pending = null;
     return modal.close();
   }
-  if (op === "resume") return sync();
-  if (op === "solo" && user && !worldReady && !busy) {
-    practice = true;
-    return sync();
+  if (op === "reportSheet") return dialog("Empire report", reportSheet());
+  if (op === "showcase") {
+    featured = id;
+    render();
+    document.querySelector(".showcase")?.scrollIntoView({ block: "nearest" });
+    return;
   }
+  if (op === "cycle") {
+    const list = (tab ? owned(vehicles) : vehicles).filter(
+      (a) => !filter || a.category === filter,
+    );
+    if (!list.length) return;
+    const index = Math.max(
+      0,
+      list.findIndex((a) => a.id === featured),
+    );
+    featured = list[(index + Number(id) + list.length) % list.length].id;
+    render();
+    return;
+  }
+  if (op === "resume") return sync();
   if (op === "guest" || op === "google") {
     if (local) return sync({ op: "login" });
     if (user) return sync();
@@ -806,8 +832,7 @@ async function act(action) {
     return render();
   }
   if (op === "logout") {
-    if (!practice && localStorage.retry)
-      return toast("Resolve the pending request first");
+    if (localStorage.retry) return toast("Resolve the pending request first");
     if (!confirm("Sign out? Unlinked guest progress may become inaccessible."))
       return;
     voice.stop();
@@ -1010,7 +1035,7 @@ else
       auth = m;
       m.observe((u) => {
         user = u;
-        practice = worldReady = false;
+
         if (u) {
           root.innerHTML =
             '<div class="start"><div class="splash"><h2>Loading your district…</h2></div></div>';

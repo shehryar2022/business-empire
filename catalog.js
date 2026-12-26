@@ -169,6 +169,7 @@ export const vehicles = [
               ? "Motorcycles"
               : "Airplanes",
   kind: "Vehicle",
+  image: "V" + i,
 }));
 export const sims = ["Basic", "Premium"].map((s, i) => ({
   name: s + " SIM",

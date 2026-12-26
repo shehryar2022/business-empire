@@ -54,7 +54,11 @@ http
         fs.renameSync(file + ".tmp", file);
         return res.end(JSON.stringify(out));
       }
-      if (!/^\/(?:index.html|[\w.-]+\.(?:css|js)|art\/\w+.webp)?$/.test(path))
+      if (
+        !/^\/(?:index.html|[\w.-]+\.(?:css|js|woff2)|art\/\w+.webp)?$/.test(
+          path,
+        )
+      )
         throw Error();
       res.setHeader(
         "Content-Type",
@@ -62,9 +66,11 @@ http
           ? "text/javascript"
           : path.endsWith(".css")
             ? "text/css"
-            : path.endsWith(".webp")
-              ? "image/webp"
-              : "text/html",
+            : path.endsWith(".woff2")
+              ? "font/woff2"
+              : path.endsWith(".webp")
+                ? "image/webp"
+                : "text/html",
       );
       res.end(fs.readFileSync("dist" + (path === "/" ? "/index.html" : path)));
     } catch (e) {

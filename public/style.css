@@ -974,3 +974,721 @@ nav .active {
     animation: none;
   }
 }
+
+@font-face {
+  font-family: Outfit;
+  src: url("/outfit.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Barlow;
+  src: url("/barlow.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+:root {
+  font-family: Outfit, system-ui, sans-serif;
+  --gold: #ffd076;
+  --muted: #a8bed8;
+  --line: #2d4762;
+  --title: Barlow, Impact, sans-serif;
+}
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at 65% -30%, #234e6aab, transparent 80%), #071424;
+  background-attachment: fixed;
+}
+body:before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(#071322b3, #071322f2 92%),
+    url(/art/city.webp) center/cover;
+  opacity: 0.56;
+}
+h1,
+h2,
+h3,
+.pin span,
+.ownerBadge,
+.identity strong,
+aside button,
+nav button,
+.tabs button,
+.gold,
+.vehicle span,
+.brand,
+.stats b,
+#countdown {
+  font-family: var(--title);
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+}
+h2 {
+  font-size: 2.1rem;
+  line-height: 1.05;
+}
+h3 {
+  font-size: 1.42rem;
+  line-height: 1.08;
+}
+small {
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+header button,
+.stats button,
+article,
+.tile,
+.phone,
+dialog,
+.headButtons button,
+.command > div,
+.allshops {
+  border: 1px solid #426180;
+  background: linear-gradient(155deg, #1e3c57f5, #0e1e35fa 80%);
+  box-shadow:
+    inset 0 1px #87bdf327,
+    0 4px 0 #030d1ba8,
+    0 8px 20px #01050e3d;
+}
+.headButtons {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.headButtons button {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  margin: 0;
+  color: #cce6ff;
+}
+.headButtons .avatar {
+  color: #ffe3a4;
+  border-color: #deac57;
+  background: linear-gradient(140deg, #744323, #33252d);
+  font-weight: 800;
+}
+.beacon {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 100%;
+  background: #72efbb;
+  box-shadow: 0 0 10px #48ef9c;
+}
+.region small {
+  color: #9ce5c6;
+}
+.region h2 {
+  font-size: 2.25rem;
+  margin-top: 3px;
+  text-shadow: 0 3px #071221;
+}
+.gold,
+.mission .gold,
+.choices .gold {
+  font: 700 1.2rem/1 var(--title);
+  letter-spacing: 0.045em;
+  border-radius: 12px;
+  padding: 13px 18px;
+  background: linear-gradient(#ffe198, #ffb437);
+  box-shadow:
+    inset 0 2px #ffedb7,
+    0 4px #ac6117,
+    0 7px 10px #140e0929;
+  color: #33210b;
+}
+.splash h1 {
+  font-size: clamp(3.7rem, 10vw, 6rem);
+  line-height: 0.88;
+  letter-spacing: 0.02em;
+}
+.splash {
+  background: linear-gradient(155deg, #153955f7, #081427f5);
+  border-radius: 25px;
+}
+.district {
+  border: 2px solid #809bb5;
+  border-radius: 24px;
+  box-shadow:
+    0 0 0 5px #102036,
+    0 12px 32px #020810a8,
+    inset 0 0 12px #081325;
+}
+.pin,
+.pin:hover {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  background: #08182bf7;
+  border: 1px solid #d8ebffbd;
+  border-radius: 12px;
+  box-shadow:
+    0 5px 0 #020b184a,
+    0 6px 16px #0008;
+  min-width: clamp(110px, 11vw, 170px);
+}
+.pin span {
+  display: block;
+  padding: 5px 10px 4px;
+  font-size: clamp(16px, 1.35vw, 22px);
+  line-height: 1;
+}
+.pin b {
+  background: linear-gradient(#ffe197, #ffbb4d);
+  font-size: 14px;
+  font-weight: 800;
+  color: #281906;
+  width: 100%;
+  border-radius: 0 0 10px 10px;
+  padding: 3px 8px;
+}
+.pin.owned b {
+  background: #62e7ac;
+  color: #073427;
+}
+.pin.owned:after {
+  border-top-color: #62e7ac;
+}
+.pin.owned {
+  border-color: #7ff5bd;
+}
+.command .identity {
+  background:
+    linear-gradient(120deg, #132b42e6, #193653a0),
+    url(/art/city.webp) right/cover;
+}
+.ownerBadge {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 1.18rem;
+  color: #d7e9ff;
+  margin-bottom: 14px;
+}
+.ownerBadge svg {
+  color: #6be6be;
+}
+.command .identity strong {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+.command .identity em {
+  font: 600 0.78rem Outfit;
+}
+.command .mission {
+  background: linear-gradient(135deg, #164558, #132b42 80%);
+  border-color: #3f9396;
+}
+.mission h3 {
+  font-size: 1.65rem;
+}
+.mission p {
+  color: #d2e6ff;
+}
+.mission progress {
+  -webkit-appearance: none;
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.mission progress::-webkit-progress-bar {
+  background: #061a2b;
+}
+.mission progress::-webkit-progress-value {
+  background: linear-gradient(#78ffd4, #00b991);
+}
+.mission small,
+.shift small {
+  color: #70ecc4;
+}
+#countdown {
+  font-size: 2rem;
+  line-height: 1;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tabs button {
+  padding: 10px 18px;
+  font-size: 1.1rem;
+  letter-spacing: 0.04em;
+  border: 1px solid #304965;
+  color: #ccddf1;
+  margin: 0;
+  background: #0c2034;
+}
+.tabs button.active {
+  background: #ffce77;
+  color: #33220e;
+  border-color: #ffdc93;
+}
+.grid,
+.fleet {
+  gap: 18px;
+}
+.tile {
+  overflow: hidden;
+}
+.tile h3 {
+  font-size: 1.45rem;
+}
+.tile .row {
+  font-weight: 800;
+  font-size: 1rem;
+}
+dialog {
+  padding: 24px;
+  border-radius: 20px;
+  box-shadow: 0 15px 55px #020914bb;
+}
+dialog:open {
+  animation: enter 0.18s ease-out;
+}
+dialog img {
+  border-radius: 14px;
+  object-fit: contain;
+}
+@keyframes enter {
+  from {
+    transform: translateY(12px) scale(0.98);
+    opacity: 0;
+  }
+}
+.garageTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.garageTop .tabs {
+  margin: 0;
+}
+.garageTop select {
+  width: auto;
+  max-width: 40%;
+}
+.showcase {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  align-items: center;
+  overflow: hidden;
+  background: #071325;
+  border: 1px solid #56718c;
+  border-radius: 22px;
+  box-shadow: 0 10px 26px #0004;
+}
+.model {
+  position: relative;
+}
+.model img {
+  height: clamp(250px, 29vw, 420px);
+  object-fit: contain;
+  animation: enter 0.25s ease-out;
+}
+.model button {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  height: 46px;
+  width: 46px;
+  font-size: 30px;
+  background: #0a1a2eb3;
+  border-color: #7990ae;
+}
+.previous {
+  left: 6px;
+}
+.next {
+  right: 6px;
+}
+.spec {
+  padding: 25px;
+}
+.spec h2 {
+  font-size: clamp(2rem, 4vw, 4rem);
+  margin: 10px 0;
+}
+.spec p {
+  font-weight: 500;
+  font-size: 1rem;
+}
+.fleet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  margin: 22px 0;
+}
+.vehicle {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 14px;
+  background: #0b1b2e;
+  overflow: hidden;
+  margin: 0;
+  gap: 7px;
+  justify-content: start;
+  border-radius: 15px;
+}
+.vehicle.selected {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px #ecb052;
+}
+.vehicle img {
+  height: auto;
+  aspect-ratio: 1.5;
+  object-fit: contain;
+  background: #081325;
+}
+.vehicle span {
+  font-size: 1.18rem;
+  padding: 0 6px;
+  line-height: 1.15;
+}
+.vehicle b {
+  color: var(--gold);
+  margin-top: auto;
+}
+@media (min-width: 761px) {
+  aside {
+    width: 111px;
+    align-items: center;
+    padding: 16px 8px;
+    gap: 4px;
+    background: #091a2ced;
+    border: 0;
+    border-right: 1px solid #3d5366;
+  }
+  aside .brand {
+    margin: 0 0 14px;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.88rem;
+    text-align: center;
+  }
+  aside .brand svg {
+    height: 36px;
+    width: 36px;
+  }
+  aside .brand small {
+    display: none;
+  }
+  aside button {
+    margin: 0;
+    flex: none;
+    gap: 5px;
+    justify-content: center;
+    flex-direction: column;
+    min-height: clamp(59px, 9vh, 86px);
+    font-size: 0.9rem;
+    letter-spacing: 0.04em;
+    padding: 6px 0;
+    color: #aac4df;
+    border-radius: 13px;
+    line-height: 1;
+  }
+  aside button svg {
+    width: 24px;
+    height: 24px;
+    stroke-width: 1.8;
+  }
+  aside button.active {
+    border: 1px solid #f5c977;
+    color: #ffda89;
+    background: linear-gradient(#604427, #302625);
+  }
+  aside footer {
+    display: none;
+  }
+  main,
+  [data-scene="map"] main {
+    margin-left: 111px;
+    padding: 22px 3vw 44px;
+    max-width: 1550px;
+  }
+  [data-scene="map"] main {
+    max-width: calc(100dvh + 525px);
+    padding-top: 14px;
+  }
+  [data-scene="map"] .playfield {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(258px, 24vw, 355px);
+    gap: 22px;
+  }
+  .district {
+    aspect-ratio: auto;
+    height: clamp(510px, calc(100dvh - 122px), 920px);
+    max-height: none;
+    min-height: 0;
+  }
+  .command {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .command .mission {
+    padding: 20px;
+  }
+  .command .shift {
+    padding: 16px;
+  }
+  [data-scene="map"] .stats {
+    margin: 0;
+    gap: 8px;
+  }
+  [data-scene="map"] .stats button {
+    display: flex;
+    justify-content: center;
+    flex-direction: column;
+    text-align: center;
+    padding: 10px 2px;
+    gap: 4px;
+    font-size: 0.78rem;
+    border-radius: 12px;
+  }
+  .stats svg {
+    width: 29px;
+    height: 29px;
+    padding: 3px;
+  }
+  .stats b {
+    line-height: 1;
+    font-size: 1.5rem;
+  }
+  .stats button:nth-child(2) svg {
+    color: #79edb6;
+  }
+  .stats button:nth-child(3) svg {
+    color: #ffcf7d;
+  }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  [data-scene="map"] .playfield {
+    grid-template-columns: minmax(0, 1fr) 212px;
+    gap: 11px;
+  }
+  .command > div,
+  .command .mission {
+    padding: 12px;
+  }
+  .command .gold {
+    font-size: 0.96rem;
+  }
+  .pin span {
+    font-size: 15px;
+  }
+  .district {
+    height: clamp(460px, 69vw, 640px);
+  }
+}
+@media (max-width: 760px) {
+  nav {
+    background: #0c1f32;
+    border-top: 1px solid #486179;
+    box-shadow: 0 -5px 20px #00102488;
+    z-index: 5;
+  }
+  nav button {
+    font-size: 0.85rem;
+    letter-spacing: 0.045em;
+    gap: 3px;
+    padding: 5px 0;
+    min-height: 56px;
+  }
+  nav button svg {
+    width: 22px;
+    height: 22px;
+  }
+  .region h2 {
+    font-size: 1.58rem;
+  }
+  .headButtons {
+    gap: 4px;
+  }
+  .headButtons button {
+    width: 42px;
+    height: 43px;
+    min-width: 42px;
+    min-height: 43px;
+  }
+  .region small {
+    font-size: 0.57rem;
+  }
+  .playfield {
+    gap: 11px;
+  }
+  .district {
+    aspect-ratio: 0.93;
+    border-radius: 18px;
+  }
+  .pin,
+  .pin:hover {
+    min-width: 30%;
+    border-radius: 10px;
+  }
+  .pin span {
+    font-size: clamp(0.8rem, 3.8vw, 1.08rem);
+    padding: 6px 7px 4px;
+  }
+  .pin b {
+    font-size: 0.76rem;
+    line-height: 1.1;
+    padding: 4px 5px;
+  }
+  .mission .gold {
+    font-size: 0.95rem;
+    padding: 9px 7px;
+  }
+  .mission h3 {
+    font-size: 1.1rem;
+  }
+  .command .identity strong {
+    font-size: 1.19rem;
+  }
+  .command .identity em {
+    font-size: 0.55rem;
+  }
+  .ownerBadge {
+    font-size: 0.78rem;
+    margin-bottom: 4px;
+    gap: 4px;
+    line-height: 1.15;
+  }
+  .ownerBadge svg {
+    width: 14px;
+    height: 14px;
+  }
+  .command .identity small {
+    margin: 1px 0;
+  }
+  .command .shift {
+    padding: 10px;
+  }
+  #countdown {
+    font-size: 1.35rem;
+  }
+  .command .allshops {
+    display: none;
+  }
+  .stats {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    margin: 0;
+  }
+  [data-scene="map"] .stats button {
+    padding: 7px 4px;
+    flex-direction: row;
+    justify-content: center;
+    gap: 4px;
+    border-radius: 12px;
+    font-size: 0.71rem;
+  }
+  .stats svg {
+    height: 24px;
+    width: 24px;
+    padding: 2px;
+  }
+  .stats b {
+    font-size: 1.07rem;
+    line-height: 1;
+  }
+  .tile h3 {
+    font-size: 1.24rem;
+  }
+  .tabs button {
+    font-size: 0.94rem;
+    padding: 7px 10px;
+  }
+  .garageTop {
+    flex-wrap: wrap;
+  }
+  .garageTop select {
+    font-size: 0.87rem;
+    padding: 9px;
+    max-width: 100%;
+    flex: 1;
+    min-width: 100px;
+  }
+  .showcase {
+    display: block;
+  }
+  .model img {
+    height: auto;
+    aspect-ratio: 1.5;
+  }
+  .model button {
+    width: 37px;
+    height: 44px;
+    padding: 5px;
+  }
+  .spec {
+    text-align: center;
+    padding: 12px 14px 17px;
+  }
+  .spec h2 {
+    font-size: 1.8rem;
+    margin: 6px 0;
+  }
+  .spec p {
+    font-size: 0.85rem;
+  }
+  .spec .gold {
+    width: 100%;
+    font-size: 1.04rem;
+  }
+  .fleet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 15px 0;
+  }
+  .vehicle span {
+    font-size: 1rem;
+  }
+  .vehicle b {
+    font-size: 0.85rem;
+  }
+  dialog {
+    padding: 16px;
+  }
+}
+.headButtons .avatar {
+  padding: 0 4px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+@media (min-width: 1021px) {
+  [data-scene="map"] main {
+    padding-bottom: 18px;
+  }
+}
+@media (max-width: 355px) {
+  .headButtons {
+    gap: 2px;
+  }
+  .headButtons button {
+    min-width: 39px;
+    width: 39px;
+  }
+  .region h2 {
+    font-size: 1.35rem;
+  }
+  .region small {
+    letter-spacing: 0.04em;
+  }
+}

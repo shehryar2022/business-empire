@@ -1,3 +1,4 @@
+import { apiKey, project } from "./firebase-project.js";
 import { initializeApp } from "firebase/app";
 import {
   getAuth,
@@ -10,11 +11,11 @@ import {
 } from "firebase/auth";
 const auth = getAuth(
   initializeApp({
-    apiKey: "AIzaSyCkzcDulowL245TQshH4hONLY6LbDot2_s",
+    apiKey,
     authDomain: "pakora-message.firebaseapp.com",
     databaseURL:
       "https://pakora-message-default-rtdb.asia-southeast1.firebasedatabase.app",
-    projectId: "pakora-message",
+    projectId: project,
     storageBucket: "pakora-message.firebasestorage.app",
     messagingSenderId: "389173449008",
     appId: "1:389173449008:web:898b924c320caa8bd1f8f5",
