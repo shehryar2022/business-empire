@@ -1,85 +1,62 @@
-import { cert, initializeApp, getApps } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import { execute } from "../engine.js";
+// Private multiplayer world. Personal practice saves never enter this route.
 export default async function game(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (
     req.method !== "POST" ||
     !req.headers["content-type"]?.startsWith("application/json")
   )
-    return res.status(400).end();
-  let {
-    FIREBASE_ADMIN_JSON,
-    FIREBASE_DATABASE_URL,
-    GAME_SECRET,
-    ECONOMY_MODE,
-  } = process.env;
-  if (
-    !FIREBASE_ADMIN_JSON ||
-    !GAME_SECRET ||
-    !FIREBASE_DATABASE_URL ||
-    ECONOMY_MODE !== "sandbox"
-  )
-    return res
-      .status(503)
-      .json({ error: "Private sandbox unavailable. Firebase setup required." });
+    return res.status(400).json({ error: "JSON required" });
+  const { FIREBASE_ADMIN_JSON, GAME_SECRET, ECONOMY_MODE } = process.env;
+  if (!FIREBASE_ADMIN_JSON || !GAME_SECRET || ECONOMY_MODE !== "sandbox")
+    return res.status(200).json({ mode: "practice" });
+  if (!req.headers.authorization?.startsWith("Bearer "))
+    return res.status(401).json({ error: "Sign in again" });
   try {
-    let credential = cert(JSON.parse(FIREBASE_ADMIN_JSON));
-    let app =
+    const { cert, initializeApp, getApps } = await import("firebase-admin/app");
+    const { getAuth } = await import("firebase-admin/auth");
+    const { getFirestore } = await import("firebase-admin/firestore");
+    const { execute } = await import("../engine.js");
+    const app =
       getApps()[0] ||
-      initializeApp({ credential, projectId: "pakora-message" });
-    let user = await getAuth(app).verifyIdToken(
-      req.headers.authorization?.slice(7) || "",
+      initializeApp({
+        credential: cert(JSON.parse(FIREBASE_ADMIN_JSON)),
+        projectId: "pakora-message",
+      });
+    const user = await getAuth(app).verifyIdToken(
+      req.headers.authorization.slice(7),
       true,
     );
-    let url = new URL("/businessEmpire/sandbox.json", FIREBASE_DATABASE_URL);
-    if (
-      url.protocol !== "https:" ||
-      !/^pakora-message[-\w]*\.(?:[\w-]+\.)?(firebaseio\.com|firebasedatabase\.app)$/.test(
-        url.hostname,
-      )
-    )
-      throw Error();
-    let headers = {
-      Authorization:
-        "Bearer " +
-        (await app.options.credential.getAccessToken()).access_token,
-    };
-    for (let i = 0; i < 6; i++) {
-      let get = await fetch(url, {
-        headers: { ...headers, "X-Firebase-ETag": "true" },
-      });
-      if (!get.ok || !get.headers.has("etag")) throw Error();
-      let data = (await get.json()) || {},
-        before = JSON.stringify(data),
-        out;
+    const store = getFirestore(app);
+    const ref = store.doc("empireWorlds/founders");
+    const result = await store.runTransaction(async (tx) => {
+      const doc = await tx.get(ref),
+        before = doc.data()?.state || "{}",
+        world = JSON.parse(before);
+      let out;
       try {
         out = execute(
-          data,
+          world,
           user.uid,
           req.body,
           Date.now(),
           !!user.firebase.identities["google.com"],
         );
       } catch (e) {
-        return res.status(400).json({ error: e.message });
+        return { error: e.message };
       }
-      let body = JSON.stringify(data);
-      if (body !== before) {
-        let put = await fetch(url, {
-          method: "PUT",
-          headers: { ...headers, "if-match": get.headers.get("etag") },
-          body,
-        });
-        if (put.status === 412) continue;
-        if (!put.ok) throw Error();
-      }
-      return res.json(out);
-    }
-    res.status(503).json({ error: "Busy. Retry the same transaction." });
-  } catch {
-    res
-      .status(503)
-      .json({ error: "Check sign-in and Firebase configuration." });
+      const after = JSON.stringify(world);
+      if (after !== before) tx.set(ref, { state: after });
+      return out;
+    });
+    return res.status(result.error ? 400 : 200).json(result);
+  } catch (e) {
+    const expired = e.code?.startsWith("auth/");
+    return res
+      .status(expired ? 401 : 503)
+      .json({
+        error: expired
+          ? "Session expired. Sign in again."
+          : "Online world is unavailable. Retry shortly.",
+      });
   }
 }

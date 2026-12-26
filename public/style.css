@@ -618,3 +618,359 @@ body:not(.compact) article {
     max-height: 32dvh;
   }
 }
+
+/* Founders district */
+.start {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    linear-gradient(#07102450, #0810204d 50%, #030918c7),
+    url(/art/district.webp) center 43% / cover;
+}
+.splash {
+  width: min(450px, 100%);
+  padding: 44px 32px;
+  text-align: center;
+  background: linear-gradient(150deg, #162840f5, #08111afc);
+  border: 2px solid #dfb467;
+  box-shadow:
+    0 12px 65px #000a,
+    inset 0 0 0 6px #0d192b,
+    inset 0 0 0 7px #c990474a;
+  border-radius: 32px;
+}
+.crest .brand {
+  justify-content: center;
+  margin: 0 0 12px;
+}
+.crest .brand div {
+  display: none;
+}
+.crest svg {
+  width: 75px;
+  height: 75px;
+  filter: drop-shadow(0 5px #7e5026);
+}
+.splash h1 {
+  font-size: clamp(40px, 7vw, 67px);
+  line-height: 0.99;
+  text-transform: uppercase;
+  font-weight: 1000;
+  text-shadow: 0 5px #344965;
+  letter-spacing: -0.04em;
+}
+.splash i {
+  font-size: 1.16em;
+  color: #ffd681;
+  font-style: normal;
+  text-shadow: 0 5px #95551f;
+}
+.signature {
+  letter-spacing: 0.29em;
+  font-size: 14px;
+  font-weight: 800;
+}
+.choices {
+  display: grid;
+  gap: 10px;
+  margin: 32px 0 18px;
+}
+.choices button,
+.mission button {
+  margin: 0;
+  width: 100%;
+  font-weight: 800;
+  font-size: 16px;
+  box-shadow: 0 4px #030b16;
+}
+.choices button {
+  min-height: 56px;
+}
+.gold,
+.gold:hover {
+  background: linear-gradient(#ffe7a2, #efa93e);
+  box-shadow:
+    inset 0 2px #fff4ce,
+    0 4px #945514;
+  color: #30200e;
+  font-weight: 800;
+}
+.gold:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+#authNote {
+  margin: 0;
+  min-height: 24px;
+  color: #bacbe1;
+}
+body {
+  background:
+    radial-gradient(ellipse at 70% 0%, #21375666, transparent 60%), #080f1b;
+}
+aside {
+  background: linear-gradient(#152743, #081322);
+  border-right: 1px solid #4d6078;
+}
+aside button.active,
+nav .active {
+  background: linear-gradient(125deg, #73522588, #44362a);
+  border-color: #b5874c;
+  color: #ffdb93;
+}
+.playfield {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(245px, 28%);
+  gap: 16px;
+}
+.district {
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 2px solid #b4955b;
+  background: #17263b url("/art/district.webp") center/100% 100%;
+  box-shadow:
+    0 9px 22px #0006,
+    inset 0 0 30px #0006;
+  isolation: isolate;
+}
+.pin,
+.pin:hover {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 6px 13px;
+  display: grid;
+  gap: 0;
+  background: linear-gradient(#1c324d, #071424);
+  color: white;
+  box-shadow:
+    0 4px 0 #04091499,
+    0 5px 18px #000a;
+  border: 1px solid #ffd789;
+  border-radius: 12px;
+  font-weight: 750;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-size: clamp(0.74rem, 1.1vw, 1rem);
+  max-width: 48%;
+  margin: 0;
+}
+.pin:after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 6px);
+  border: 6px solid transparent;
+  border-top-color: #ffcd75;
+}
+.pin:hover {
+  transform: translate(-50%, -58%);
+  border-color: white;
+}
+.pin b {
+  font-size: 0.9em;
+  color: var(--gold);
+}
+.pin.owned {
+  background: linear-gradient(#126451, #07332e);
+  border-color: #95f5bc;
+}
+.pin.owned b {
+  color: #97ffca;
+}
+.streetcar {
+  position: absolute;
+  width: 1.9%;
+  height: 4%;
+  left: 47.5%;
+  top: -5%;
+  background: linear-gradient(
+    #e5eefd 15%,
+    #223957 16% 37%,
+    #f0f3fc 38% 69%,
+    #192941 70% 85%,
+    #eff4fc 86%
+  );
+  border-radius: 22%;
+  box-shadow:
+    2px 2px 4px #000c,
+    0 7px 8px #ffda8a99;
+  animation: drive 12s linear infinite;
+}
+.streetcar.second {
+  left: 50.3%;
+  animation: drive 15s linear -4s reverse;
+}
+@keyframes drive {
+  to {
+    top: 105%;
+  }
+}
+.command {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.command > div {
+  background: linear-gradient(145deg, #1d3250, #0e1c2d);
+  border: 1px solid #354c67;
+  border-radius: 17px;
+  padding: 18px;
+}
+.command strong {
+  display: block;
+  text-align: left;
+  font-size: 1.55rem;
+}
+.command small {
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.command .mission {
+  background: linear-gradient(140deg, #483822, #181e29);
+  border-color: #967341;
+}
+.mission h3 {
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+.mission progress {
+  width: 100%;
+  height: 10px;
+  accent-color: #ffca69;
+}
+.mission p {
+  margin: 6px 0 14px;
+  color: #e2ceb0;
+}
+.command .shift p {
+  margin: 0;
+}
+.allshops {
+  margin: 0;
+  min-height: 50px;
+}
+#countdown {
+  font-variant-numeric: tabular-nums;
+}
+[data-scene="map"] main {
+  max-width: 1450px;
+  padding: 18px 2.4vw 90px;
+}
+[data-scene="map"] header {
+  margin-bottom: 14px;
+}
+[data-scene="map"] .stats button {
+  padding: 14px;
+}
+@media (min-width: 1100px) {
+  .district {
+    max-height: calc(100dvh - 120px);
+    min-height: 550px;
+    aspect-ratio: auto;
+    height: calc(78vw - 340px);
+  }
+}
+@media (max-width: 1020px) {
+  .playfield {
+    display: flex;
+    flex-direction: column;
+  }
+  .command {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .command .mission {
+    grid-row: span 2;
+  }
+  .command .allshops {
+    grid-column: 1/-1;
+  }
+  .command > div {
+    padding: 13px;
+  }
+}
+@media (max-width: 760px) {
+  [data-scene="map"] main {
+    padding: calc(10px + env(safe-area-inset-top)) 9px
+      calc(94px + env(safe-area-inset-bottom));
+  }
+  [data-scene="map"] header {
+    padding: 0 4px;
+    margin-bottom: 10px;
+  }
+  .playfield {
+    gap: 10px;
+  }
+  .district {
+    border-radius: 16px;
+    aspect-ratio: 0.93;
+  }
+  .pin,
+  .pin:hover {
+    padding: 5px 6px;
+    font-size: clamp(11px, 3.15vw, 15px);
+    border-radius: 10px;
+    min-height: 44px;
+  }
+  .command {
+    gap: 8px;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+  .command > div {
+    border-radius: 12px;
+    padding: 11px;
+  }
+  .command .mission {
+    grid-row: 1/3;
+    grid-column: 1;
+  }
+  .command small {
+    font-size: 0.58rem;
+    letter-spacing: 0.06em;
+  }
+  .command strong,
+  .mission h3 {
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+  .command p,
+  .command em {
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
+  .mission button {
+    font-size: 0.78rem;
+    padding: 7px;
+    gap: 2px;
+  }
+  .mission p {
+    margin: 0 0 9px;
+  }
+  .mission h3 {
+    margin: 0;
+  }
+  .mission svg {
+    width: 17px;
+  }
+  .splash {
+    padding: 28px 19px;
+  }
+  .start {
+    padding: 16px;
+  }
+  [data-scene="map"] .stats button {
+    padding: 12px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .streetcar {
+    animation: none;
+  }
+}

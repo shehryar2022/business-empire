@@ -10,8 +10,10 @@ import {
 } from "firebase/auth";
 const auth = getAuth(
   initializeApp({
-    apiKey: "AIzaSyCkzcDulowL245TQshH4HONLY6LbDot2_s",
+    apiKey: "AIzaSyCkzcDulowL245TQshH4hONLY6LbDot2_s",
     authDomain: "pakora-message.firebaseapp.com",
+    databaseURL:
+      "https://pakora-message-default-rtdb.asia-southeast1.firebasedatabase.app",
     projectId: "pakora-message",
     storageBucket: "pakora-message.firebasestorage.app",
     messagingSenderId: "389173449008",
@@ -26,3 +28,18 @@ export const google = () => signInWithPopup(auth, new GoogleAuthProvider());
 export const link = () =>
   linkWithPopup(auth.currentUser, new GoogleAuthProvider());
 export const logout = () => signOut(auth);
+import { getFirestore, doc, getDoc, setDoc } from "firebase/firestore/lite";
+const db = getFirestore(auth.app);
+export const preferences = (uid) => doc(db, "empirePreferences", uid);
+export async function readPrefs(uid) {
+  return (await getDoc(preferences(uid))).data();
+}
+export async function savePrefs(uid, s) {
+  const clean = Object.fromEntries(
+    ["sound", "motion", "notifications", "compact"].map((k) => [
+      k,
+      s[k] !== false,
+    ]),
+  );
+  return setDoc(preferences(uid), clean);
+}

@@ -1,19 +1,10 @@
-import { createHmac } from "node:crypto";
+import { random } from "./entropy.js";
 import { assets, markets, upgrade } from "./catalog.js";
 const min = 60000,
   day = 1440 * min,
   shift = 10 * min;
 function check(b, msg = "Invalid request") {
   if (!b) throw Error(msg);
-}
-function random(key) {
-  return (
-    createHmac("sha256", process.env.GAME_SECRET || "local-test")
-      .update(key)
-      .digest()
-      .readUInt32LE() /
-    2 ** 32
-  );
 }
 const item = (id) => assets.find((a) => a.id === id);
 export function quotes(t) {

@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /empirePreferences/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['sound','motion','notifications','compact'])
+        && request.resource.data.sound is bool && request.resource.data.motion is bool
+        && request.resource.data.notifications is bool && request.resource.data.compact is bool;
+    }
+  }
+}
