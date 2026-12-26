@@ -36,6 +36,7 @@ import {
   Nfc,
   Landmark,
   ChevronRight,
+  ChevronLeft,
   ShieldCheck,
   TrendingUp,
   Briefcase,
@@ -86,6 +87,7 @@ const icons = {
   Nfc,
   Landmark,
   ChevronRight,
+  ChevronLeft,
   ShieldCheck,
   TrendingUp,
   ArrowLeftRight,
@@ -192,7 +194,7 @@ let featured = "V6",
   user,
   section = 0,
   tab = 0,
-  app = 0,
+  app = -1,
   filter = "",
   page = 0,
   chat = "",
@@ -579,6 +581,13 @@ function notify(msg) {
     } catch {}
   }
 }
+function tycoonRank(worth) {
+  if (worth >= 5000000) return "Empire Titan";
+  if (worth >= 1000000) return "Metro Mogul";
+  if (worth >= 250000) return "Venture Baron";
+  if (worth >= 50000) return "Rising Founder";
+  return "Street Starter";
+}
 function render() {
   if (updateState) return renderUpdateGate();
   let n = (i) =>
@@ -588,15 +597,23 @@ function render() {
       section === i ? "active" : "",
     );
   const activeErr = errorLog.length && errorLog[0].id !== dismissedErrorId ? errorLog[0] : null;
+  const mask = (v) => (hideBalance ? "••••" : v);
+  const rankTitle = tycoonRank(d.worth || 0);
+  const myPos = d.directory.findIndex((u) => u.uid === p.uid) + 1;
   root.dataset.scene = section === 0 ? "dashboard" : "menu";
-  root.innerHTML = `<aside>${logo}<div class="sideLinks">${nav.map((_, i) => n(i)).join("")}</div><footer><div class="statusTag"><i class="beacon"></i>${local ? "Local Sandbox" : "Online · " + d.directory.length + " Founders"} · v${esc(APP_VERSION)}</div></footer></aside>
+  root.innerHTML = `<aside>${logo}<div class="sideLinks">${nav.map((_, i) => n(i)).join("")}</div><footer><div class="empireHudFoot"><small>TYCOON RANK</small><strong>${rankTitle}${myPos ? ` · #${myPos}` : ""}</strong><span>v${esc(APP_VERSION)} · ${local ? "Local Sandbox" : d.directory.length + " Founders"}</span></div></footer></aside>
  <main><header class="topBar">
   <div class="playerChip" data-act="nav:7">
     <div class="avatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
-    <div><strong>${esc(p.name)}</strong><small><i class="beacon"></i>${local ? "Online · Karachi" : d.directory.length + " Founders"}</small></div>
+    <div><strong>${esc(p.name)}</strong><small><i class="beacon"></i>${rankTitle} · ${local ? "Karachi" : d.directory.length + " Founders"}</small></div>
   </div>
+  <button class="hudTreasury" data-act="app:0" title="Open Empire Pay">
+    <span class="hudCoin bc"><em>BC</em><b class="num">${mask(money(p.BC))}</b></span>
+    <span class="hudCoin wc"><em>WC</em><b class="num">${mask(money(p.WC))}</b></span>
+    <span class="hudCoin be"><em>BE</em><b class="num">${mask(money(p.BE))}</b></span>
+  </button>
   <div class="headButtons">
-    ${button(icon("Wallet") + "<span>Empire Pay</span>", "app:0", "ghostBtn headerPayBtn")}
+    ${button(icon("Wallet") + "<span>Pay</span>", "app:0", "ghostBtn headerPayBtn")}
     ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
     ${button(icon("Bell"), "alerts", "iconBtn")}
     ${button(icon("AlertTriangle") + (errorLog.length ? `<em>${errorLog.length}</em>` : ""), "errors", "iconBtn errBtn" + (errorLog.length ? " hasErrors" : ""))}
@@ -943,7 +960,7 @@ function catalog(arr, propertyActions = false) {
               : simHigher
                 ? "Lower tier"
                 : a.price.toLocaleString() + " " + (a.c || "BC");
-          return `<button class="tile" data-act="detail:${a.id}">${art(a)}<div><small>${a.category || a.kind} · ${a.id}</small><h3>${a.name}</h3><p>${status}</p>${row(priceLabel, icon("ArrowUpRight"))}</div></button>`;
+          return `<button class="tile ${o ? "ownedTile" : ""}" data-act="detail:${a.id}">${art(a)}<div><small>${a.category || a.kind} · ${a.id}${o ? " · OWNED" : ""}</small><h3>${a.name}</h3><p>${status}</p>${row(priceLabel, icon("ArrowUpRight"))}</div></button>`;
         })
         .join("") || blank("No assets here yet.")
     }</div>`
@@ -1613,7 +1630,7 @@ function empireTax() {
 }
 function mobile() {
   let sim = p.sim;
-  const activeApp = app < 0 ? 0 : app;
+  const activeApp = app;
   const minsLeft = sim ? Math.floor(sim.ms / 60000) : 0;
   const secsLeft = sim ? Math.floor((sim.ms % 60000) / 1000) : 0;
   const simActive = Boolean(sim && sim.expiry > d.t);
@@ -1629,7 +1646,7 @@ function mobile() {
   const upgradeSims = sim
     ? sims.filter((s) => Number(s.id.slice(1)) > Number(sim.type.slice(1)))
     : [];
-  const appContent = [
+  const appViews = [
     pay,
     () =>
       sim
@@ -1710,7 +1727,7 @@ function mobile() {
     leaderboard,
     preferences,
     empireTax,
-  ][activeApp]();
+  ];
 
   const mask = (v) => (hideBalance ? "••••" : v);
   const appTones = [
@@ -1726,61 +1743,87 @@ function mobile() {
   ];
   const quickDockApps = [0, 1, 4, 6, 8];
   const myRank = d.directory.findIndex((u) => u.uid === p.uid) + 1;
-  return `<div class="mobileSplit">
-    <section class="mobilePhoneShell">
+  const homeScreen = `<div class="phoneProfileHero">
+    <div class="phoneHeroTop">
+      <div class="phoneUserRow">
+        <div class="phoneAvatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
+        <div class="phoneUserMeta">
+          <small>FOUNDER · UID ${esc(myId())}</small>
+          <h3>${esc(p.name)}</h3>
+        </div>
+        ${myRank ? `<span class="phoneRankTag num">#${myRank}</span>` : ""}
+      </div>
+      ${simStatus}
+    </div>
+    <div class="phoneHeroStats">
+      <div class="phoneStatCard primary">
+        <span>Black Cash (BC)</span>
+        <strong class="num">${mask(money(p.BC))}</strong>
+      </div>
+      <div class="phoneStatCard">
+        <span>White Cash (WC)</span>
+        <strong class="num">${mask(money(p.WC))}</strong>
+      </div>
+      <div class="phoneStatCard">
+        <span>BE Currency</span>
+        <strong class="num">${mask(money(p.BE))}</strong>
+      </div>
+      <div class="phoneStatCard mint">
+        <span>Bank Vault</span>
+        <strong class="num">${mask(money(p.bank))}</strong>
+      </div>
+    </div>
+  </div>
+  <div class="phoneLauncherCard">
+    <div class="phoneLauncherHead">
+      <small>DOWNFALL MOBILE · TAP AN APP TO OPEN</small>
+      <span>${apps.length} apps</span>
+    </div>
+    <div class="dockGrid">
+      ${apps
+        .map((s, i) =>
+          button(
+            `<span class="appIconBubble ${appTones[i] || ""}">${icon(ai[i])}</span>` +
+              `<span class="appName">${s}${i === 4 && d.unread ? ` <b>${d.unread}</b>` : ""}</span>`,
+            "app:" + i,
+            "appTile",
+          ),
+        )
+        .join("")}
+    </div>
+  </div>`;
+
+  const openAppScreen =
+    activeApp >= 0 && appViews[activeApp]
+      ? `<div class="inPhoneAppBar">
+          ${button(icon("ChevronLeft") + "Mobile Home", "app:-1", "ghostBtn")}
+          <div class="stageTitleWrap">
+            <span class="stageBadge ${appTones[activeApp] || ""}">${icon(ai[activeApp])}</span>
+            <div>
+              <small>EMPIRE OS APP</small>
+              <h2>${apps[activeApp]}</h2>
+            </div>
+          </div>
+          <div class="inPhoneCash num">${mask(money(p.BC))} BC</div>
+        </div>
+        <div class="inPhoneAppBody">${appViews[activeApp]()}</div>`
+      : homeScreen;
+
+  return `<div class="mobileConsoleWrap">
+    <section class="mobilePhoneShell mobileConsole">
       <div class="phoneBezelTop">
-        <span class="phoneTime num">EMPIRE OS</span>
-        <span class="phoneIsland"></span>
-        <span class="phoneEye">${button(icon(hideBalance ? "EyeOff" : "Eye"), "toggleMask", "phoneIconTiny")}</span>
-      </div>
-      <div class="phoneProfileHero">
-        <div class="phoneUserRow">
-          <div class="phoneAvatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
-          <div class="phoneUserMeta">
-            <small>FOUNDER · UID ${esc(myId())}</small>
-            <h3>${esc(p.name)}</h3>
-          </div>
-          ${myRank ? `<span class="phoneRankTag num">#${myRank}</span>` : ""}
+        <div class="phoneBezelLeft">
+          ${activeApp >= 0 ? button(icon("ChevronLeft") + "Apps", "app:-1", "phoneBackMini") : `<span class="phoneTime num">EMPIRE OS · 5G</span>`}
         </div>
-        <div class="phoneHeroStats">
-          <div class="phoneStatCard primary">
-            <span>Black Cash</span>
-            <strong class="num">${mask(money(p.BC))}</strong>
-          </div>
-          <div class="phoneStatCard">
-            <span>White Cash</span>
-            <strong class="num">${mask(money(p.WC))}</strong>
-          </div>
-          <div class="phoneStatCard">
-            <span>BE Currency</span>
-            <strong class="num">${mask(money(p.BE))}</strong>
-          </div>
-          <div class="phoneStatCard mint">
-            <span>Bank Vault</span>
-            <strong class="num">${mask(money(p.bank))}</strong>
-          </div>
-        </div>
-        ${simStatus}
-      </div>
-      <div class="phoneLauncherCard">
-        <div class="phoneLauncherHead">
-          <small>DOWNFALL MOBILE APPS</small>
-          <span>${apps.length} installed</span>
-        </div>
-        <div class="dockGrid">
-          ${apps
-            .map((s, i) =>
-              button(
-                `<span class="appIconBubble ${appTones[i] || ""}">${icon(ai[i])}</span>` +
-                  `<span class="appName">${s}${i === 4 && d.unread ? ` <b>${d.unread}</b>` : ""}</span>`,
-                "app:" + i,
-                "appTile " + (activeApp === i ? "active" : ""),
-              ),
-            )
-            .join("")}
+        <span class="phoneIsland"><span>${sim ? esc(find(sim.type).name) : "NO SIM"}</span></span>
+        <div class="phoneEye">
+          <span class="phoneBezelCash num">${mask(money(p.BC))} BC</span>
+          ${button(icon(hideBalance ? "EyeOff" : "Eye"), "toggleMask", "phoneIconTiny")}
         </div>
       </div>
+      <div class="phoneViewport">${openAppScreen}</div>
       <div class="phoneBottomPill">
+        ${button(icon("House"), "app:-1", "pillDockBtn " + (activeApp < 0 ? "active" : ""))}
         ${quickDockApps
           .map((i) =>
             button(
@@ -1791,19 +1834,6 @@ function mobile() {
           )
           .join("")}
       </div>
-    </section>
-    <section class="mobileStage">
-      <div class="stageHead">
-        <div class="stageTitleWrap">
-          <span class="stageBadge ${appTones[activeApp] || ""}">${icon(ai[activeApp])}</span>
-          <div>
-            <small>MOBILE APP</small>
-            <h2>${apps[activeApp]}</h2>
-          </div>
-        </div>
-        ${button(icon("Wallet") + "Empire Pay", "app:0", "ghostBtn")}
-      </div>
-      ${appContent}
     </section>
   </div>`;
 }
@@ -1816,7 +1846,7 @@ function applyPrefs() {
 function go(i) {
   section = i;
   tab = 0;
-  if (i === 5 && app < 0) app = 0;
+  if (i === 5) app = -1;
   filter = chat = "";
   page = offset = 0;
   modal.close();

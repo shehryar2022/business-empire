@@ -124,17 +124,23 @@ h1,
 h2,
 h3,
 .brand,
-.gold {
+.gold,
+.tabs button,
+.kpiBody strong,
+.netWorthCard strong {
   font-family: var(--title);
-  letter-spacing: 0.015em;
+  letter-spacing: 0.02em;
 }
 h2 {
-  font-size: 1.75rem;
-  line-height: 1.15;
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 1.1;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 h3 {
-  font-size: 1.2rem;
+  font-size: 1.24rem;
+  font-weight: 800;
   line-height: 1.2;
 }
 p,
@@ -144,25 +150,50 @@ em {
   font-style: normal;
 }
 
-/* Buttons */
-.gold,
-.gold:hover {
-  background: linear-gradient(180deg, #ffe299, #eaa22b);
+/* Tactile Tycoon Game Buttons */
+.gold {
+  background: linear-gradient(180deg, #ffe7a3 0%, #f1ae32 66%, #d38612 100%);
   color: #211303;
-  border: 1px solid rgba(255, 236, 179, 0.85);
-  font-weight: 700;
-  font-size: 0.98rem;
+  border: 1px solid rgba(255, 240, 190, 0.88);
+  font-weight: 800;
+  font-size: 0.96rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   padding: 10px 18px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 22px rgba(234, 163, 44, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 4px 0 #8f5608,
+    0 10px 24px rgba(234, 163, 44, 0.34);
+}
+.gold:hover,
+.gold:focus-visible {
+  background: linear-gradient(180deg, #fff0be 0%, #f6ba44 68%, #de921a 100%);
+  color: #1d1002;
+  border-color: #fff4cc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 4px 0 #8f5608,
+    0 14px 28px rgba(245, 195, 94, 0.44);
 }
 .gold:active {
-  transform: scale(0.98);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 1px 0 #8f5608,
+    0 4px 12px rgba(234, 163, 44, 0.25);
 }
 .ghostBtn {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  color: #e4efff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.045));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 3px 0 rgba(4, 10, 24, 0.55);
+  color: #eaf2ff;
+  font-weight: 700;
+}
+.ghostBtn:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 0 rgba(4, 10, 24, 0.55);
 }
 .linkBtn {
   background: none;
@@ -174,7 +205,7 @@ em {
   margin: 0;
   color: var(--gold);
   font-size: 0.82rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 .linkBtn:hover {
   background: rgba(245, 195, 94, 0.12);
@@ -273,16 +304,29 @@ footer {
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
-.statusTag {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: rgba(16, 33, 61, 0.85);
-  border: 1px solid var(--line);
-  font-size: 0.78rem;
-  color: #c8daf5;
+.empireHudFoot {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(245, 195, 94, 0.16), rgba(13, 28, 56, 0.84));
+  border: 1px solid rgba(245, 195, 94, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.empireHudFoot small {
+  color: var(--gold);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+}
+.empireHudFoot strong {
+  display: block;
+  font-family: var(--title);
+  font-size: 1.06rem;
+  color: #fff;
+  margin: 2px 0;
+}
+.empireHudFoot span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
 }
 .beacon {
   display: inline-block;
@@ -294,7 +338,7 @@ footer {
   margin-right: 5px;
 }
 
-/* Main & Top Header Bar */
+/* Main & Top Header HUD Bar */
 main {
   margin-left: 232px;
   padding: 18px clamp(18px, 2.5vw, 34px) 44px;
@@ -304,12 +348,12 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   padding: 10px 16px;
   margin-bottom: 18px;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 18px;
+  border: 1px solid var(--line-bright);
+  border-radius: 20px;
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   box-shadow: var(--glass-sheen);
@@ -323,29 +367,88 @@ main {
 }
 .playerChip strong {
   display: block;
-  font-size: 0.96rem;
+  font-family: var(--title);
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .playerChip small {
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   color: #8de6ba;
   text-transform: none;
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 .avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #2b4e84, #142748);
+  background: linear-gradient(145deg, #2d538e, #142748);
   border: 2px solid var(--gold);
   color: #ffe29d;
+  font-family: var(--title);
   font-weight: 800;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   flex: none;
+}
+.hudTreasury {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  margin: 0;
+  min-height: 42px;
+  border-radius: 14px;
+  background: rgba(6, 14, 30, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.hudTreasury:hover {
+  background: rgba(14, 28, 56, 0.85);
+  border-color: rgba(245, 195, 94, 0.45);
+}
+.hudCoin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.hudCoin em {
+  font-family: var(--title);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.hudCoin.bc em {
+  background: rgba(245, 195, 94, 0.24);
+  color: #ffe08a;
+}
+.hudCoin.wc em {
+  background: rgba(92, 230, 160, 0.2);
+  color: #72f2b4;
+}
+.hudCoin.be em {
+  background: rgba(96, 172, 255, 0.22);
+  color: #8cc9ff;
+}
+.hudCoin b {
+  font-family: var(--title);
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #f7faff;
+  white-space: nowrap;
 }
 .headerPayBtn {
   margin: 0;
@@ -357,6 +460,7 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 .iconBtn {
   position: relative;
@@ -849,53 +953,101 @@ article {
   margin: 0;
 }
 
-/* Apple-Glass Mobile Phone Shell & App Stage */
-.mobileSplit {
-  display: grid;
-  grid-template-columns: minmax(290px, 352px) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+/* Apple-Glass Unified Desktop-Optimized Mobile Console */
+.mobileConsoleWrap {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 12px;
 }
 .mobilePhoneShell {
-  background: linear-gradient(168deg, rgba(255, 255, 255, 0.11), rgba(14, 27, 52, 0.78) 38%, rgba(8, 16, 33, 0.92));
-  border: 1.5px solid rgba(255, 255, 255, 0.24);
-  border-radius: 34px;
-  padding: 12px 14px 14px;
+  background: linear-gradient(168deg, rgba(255, 255, 255, 0.13), rgba(14, 27, 52, 0.78) 38%, rgba(7, 14, 30, 0.94));
+  border: 1.5px solid rgba(255, 255, 255, 0.26);
+  border-radius: 36px;
+  padding: 14px 18px 16px;
   backdrop-filter: blur(28px) saturate(190%);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
     inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    0 24px 54px rgba(2, 8, 22, 0.56);
+    0 28px 64px rgba(2, 8, 22, 0.62);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  position: sticky;
-  top: 16px;
+}
+.mobileConsole {
+  width: min(940px, 100%);
+  margin: 0 auto;
 }
 .phoneBezelTop {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: 2px 4px 4px;
+  gap: 10px;
+  padding: 2px 6px 4px;
+}
+.phoneBezelLeft {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+}
+.phoneBackMini {
+  margin: 0;
+  min-height: 30px;
+  padding: 4px 11px 4px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.22);
+  font-size: 0.74rem;
+  font-weight: 700;
+  gap: 3px;
+}
+.phoneBackMini svg {
+  width: 15px;
+  height: 15px;
 }
 .phoneTime {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   color: #dbe8fc;
 }
 .phoneIsland {
-  width: 84px;
-  height: 20px;
+  min-width: 118px;
+  max-width: 220px;
+  height: 26px;
+  padding: 0 14px;
   border-radius: 999px;
-  background: rgba(3, 7, 16, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+  background: rgba(3, 7, 16, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.phoneIsland span {
+  font-family: var(--title);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #dce9ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .phoneEye {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
+}
+.phoneBezelCash {
+  font-family: var(--title);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #ffe39c;
+  white-space: nowrap;
 }
 .phoneIconTiny {
   width: 30px;
@@ -905,39 +1057,57 @@ article {
   margin: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.18);
 }
 .phoneIconTiny svg {
   width: 15px;
   height: 15px;
 }
+.phoneViewport {
+  background: linear-gradient(175deg, rgba(8, 17, 36, 0.78), rgba(5, 12, 26, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 26px;
+  padding: 18px;
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
 .phoneProfileHero {
   background: linear-gradient(148deg, rgba(245, 195, 94, 0.24) 0%, rgba(217, 149, 38, 0.12) 48%, rgba(255, 255, 255, 0.06) 100%);
   border: 1px solid rgba(255, 219, 138, 0.34);
   border-radius: 24px;
-  padding: 14px;
+  padding: 18px;
   box-shadow: inset 0 1px 0 rgba(255, 240, 196, 0.3);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+}
+.phoneHeroTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(240px, 0.95fr);
+  gap: 14px;
+  align-items: center;
 }
 .phoneUserRow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
 }
 .phoneAvatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
   display: grid;
   place-items: center;
   font-family: var(--title);
-  font-size: 1rem;
+  font-size: 1.1rem;
   font-weight: 800;
   color: #241504;
   background: linear-gradient(145deg, #ffe49c, #e59e24);
-  border: 2px solid rgba(255, 255, 255, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.78);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
   flex: none;
 }
@@ -946,47 +1116,49 @@ article {
   min-width: 0;
 }
 .phoneUserMeta small {
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   color: #ffe3a3;
 }
 .phoneUserMeta h3 {
   margin: 0;
-  font-size: 1.12rem;
+  font-size: 1.28rem;
   color: #fff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .phoneRankTag {
-  padding: 4px 9px;
+  padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(10, 21, 42, 0.6);
-  border: 1px solid rgba(255, 215, 130, 0.4);
+  background: rgba(10, 21, 42, 0.65);
+  border: 1px solid rgba(255, 215, 130, 0.44);
   font-family: var(--title);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 800;
   color: #ffe39c;
+  flex: none;
 }
 .phoneHeroStats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 .phoneStatCard {
-  padding: 9px 10px;
-  border-radius: 15px;
-  background: rgba(8, 17, 36, 0.62);
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: rgba(8, 17, 36, 0.64);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .phoneStatCard span {
   display: block;
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   color: #c5d7f2;
 }
 .phoneStatCard strong {
   display: block;
   font-family: var(--title);
-  font-size: 1.05rem;
+  font-size: 1.2rem;
   color: #fff;
   white-space: nowrap;
   overflow: hidden;
@@ -1002,61 +1174,69 @@ article {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 9px 12px;
-  border-radius: 14px;
-  background: rgba(7, 15, 32, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: rgba(7, 15, 32, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.15);
 }
 .simPill strong {
   display: block;
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   color: #fff;
 }
 .simPill span {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   color: var(--muted);
 }
 .simSignal {
   font-family: var(--title);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
   color: #6df0b2 !important;
+  flex: none;
 }
 .phoneLauncherCard {
   background: rgba(255, 255, 255, 0.045);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 22px;
-  padding: 12px;
+  padding: 16px;
+  flex: 1;
 }
 .phoneLauncherHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 14px;
 }
 .phoneLauncherHead small {
-  font-size: 0.64rem;
+  font-size: 0.66rem;
 }
 .phoneLauncherHead span {
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   color: var(--muted);
 }
 .dockGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
 }
 .appTile {
   margin: 0;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 6px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 8px;
+  padding: 14px 10px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 16px rgba(0, 0, 0, 0.22);
   text-align: center;
-  min-height: 74px;
+  min-height: 94px;
+}
+.appTile:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(245, 195, 94, 0.45);
+  transform: translateY(-2px);
 }
 .appTile.active {
   background: linear-gradient(155deg, rgba(245, 195, 94, 0.24), rgba(245, 195, 94, 0.08));
@@ -1065,12 +1245,17 @@ article {
 }
 .appIconBubble,
 .stageBadge {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
   flex: none;
+}
+.appIconBubble svg,
+.stageBadge svg {
+  width: 22px;
+  height: 22px;
 }
 .toneGold { background: rgba(245, 195, 94, 0.22); color: #ffd97d; }
 .toneSky { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
@@ -1082,32 +1267,85 @@ article {
 .toneSlate { background: rgba(148, 163, 184, 0.22); color: #cbd5e1; }
 .toneRose { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
 .appName {
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.15;
-  color: #e6effd;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #edf4ff;
 }
 .appName b {
   display: inline-grid;
   place-items: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
   border-radius: 999px;
   background: #e23b4c;
   color: #fff;
   font-size: 0.65rem;
 }
+.inPhoneAppBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.inPhoneAppBar .ghostBtn {
+  margin: 0;
+  min-height: 38px;
+  padding: 6px 12px;
+  flex-shrink: 0;
+}
+.inPhoneAppBar .stageTitleWrap {
+  flex: 1;
+  min-width: 0;
+}
+.inPhoneAppBar h2 {
+  margin: 0;
+  font-size: 1.38rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inPhoneCash {
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(245, 195, 94, 0.16);
+  border: 1px solid rgba(245, 195, 94, 0.42);
+  font-family: var(--title);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #ffe39c;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.inPhoneAppBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.inPhoneAppBody > article:last-child,
+.inPhoneAppBody > .leaderStage {
+  margin-bottom: 0;
+}
 .phoneBottomPill {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 8px;
+  width: fit-content;
+  min-width: min(380px, 100%);
+  margin: 2px auto 0;
+  padding: 6px 12px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 24px rgba(0, 0, 0, 0.38);
 }
 .pillDockBtn {
   position: relative;
@@ -1124,7 +1362,7 @@ article {
 .pillDockBtn.active {
   background: linear-gradient(180deg, #ffe299, #eaa22b);
   color: #241504;
-  box-shadow: 0 4px 12px rgba(234, 163, 44, 0.35);
+  box-shadow: 0 4px 12px rgba(234, 163, 44, 0.38);
 }
 .pillDockBtn em {
   position: absolute;
@@ -1139,37 +1377,17 @@ article {
   display: grid;
   place-items: center;
 }
-.mobileStage {
-  min-width: 0;
-}
-.stageHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 18px;
-  margin-bottom: 14px;
-  border-radius: 20px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
-  box-shadow: var(--glass-sheen);
-}
 .stageTitleWrap {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.stageHead h2 {
-  margin: 0;
 }
 
 /* Catalog, Grids, Tabs, Rows, Vehicles */
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
   margin-bottom: 14px;
 }
 .tabs button {
@@ -1179,11 +1397,17 @@ article {
   border-color: var(--line);
   color: #cde0fa;
   border-radius: 13px;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 0 rgba(4, 10, 24, 0.45);
+}
+.tabs button:active {
+  transform: translateY(2px);
 }
 .tabs button.active {
-  background: linear-gradient(180deg, #ffe299, #eaa22b);
+  background: linear-gradient(180deg, #ffe49c, #eaa22b);
   color: #211303;
   border-color: rgba(255, 236, 179, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 3px 0 #8f5608;
 }
 .grid {
   display: grid;
@@ -1204,6 +1428,18 @@ article {
   backdrop-filter: blur(22px) saturate(175%);
   -webkit-backdrop-filter: blur(22px) saturate(175%);
   box-shadow: var(--glass-sheen);
+}
+.tile:hover {
+  border-color: rgba(245, 195, 94, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 18px 38px rgba(2, 8, 22, 0.52);
+}
+.tile.ownedTile {
+  border-color: rgba(245, 195, 94, 0.55);
+  background: linear-gradient(155deg, rgba(245, 195, 94, 0.14), rgba(14, 30, 58, 0.72));
+  box-shadow: inset 0 1px 0 rgba(255, 232, 166, 0.28), 0 14px 32px rgba(2, 8, 22, 0.44);
+}
+.tile.ownedTile small {
+  color: #ffd97d;
 }
 .tile > div:last-child {
   padding: 15px;
@@ -1756,21 +1992,23 @@ nav {
   .jazzShell {
     grid-template-columns: 1fr;
   }
+  .hudCoin.be {
+    display: none;
+  }
 }
 @media (max-width: 960px) {
   .heroMain,
   .dashGrid2,
   .dashGrid3,
   .split,
-  .mobileSplit,
   .showcase {
     grid-template-columns: 1fr;
   }
-  .mobilePhoneShell {
-    position: static;
-  }
   .dockGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hudTreasury {
+    display: none;
   }
 }
 @media (max-width: 760px) {
@@ -1788,6 +2026,25 @@ nav {
   .headerPayBtn span {
     display: none;
   }
+  .mobilePhoneShell {
+    border-radius: 26px;
+    padding: 10px 10px 12px;
+  }
+  .phoneViewport {
+    border-radius: 20px;
+    padding: 12px;
+    min-height: 440px;
+  }
+  .phoneBezelCash,
+  .inPhoneCash {
+    display: none;
+  }
+  .phoneHeroTop {
+    grid-template-columns: 1fr;
+  }
+  .phoneHeroStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .quickGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1796,6 +2053,11 @@ nav {
   }
   .dockGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .appTile {
+    min-height: 78px;
+    padding: 10px 6px;
   }
   .mktStrip {
     grid-template-columns: 1fr;
@@ -2148,9 +2410,6 @@ nav {
 }
 
 /* Empire Tax Mobile Section */
-.dockGrid button:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
 .taxSummaryGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
