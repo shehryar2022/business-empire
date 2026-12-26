@@ -9,19 +9,11 @@ import {
   signOut,
   onAuthStateChanged,
 } from "firebase/auth";
-const auth = getAuth(
-  initializeApp({
-    apiKey,
-    authDomain: "pakora-message.firebaseapp.com",
-    databaseURL:
-      "https://pakora-message-default-rtdb.asia-southeast1.firebasedatabase.app",
-    projectId: project,
-    storageBucket: "pakora-message.firebasestorage.app",
-    messagingSenderId: "389173449008",
-    appId: "1:389173449008:web:898b924c320caa8bd1f8f5",
-    measurementId: "G-02015KFL3P",
-  }),
-);
+const firebaseConfig = {
+  apiKey,
+  projectId: project,
+};
+const auth = getAuth(initializeApp(firebaseConfig));
 export const observe = (cb) => onAuthStateChanged(auth, cb);
 export const token = () => auth.currentUser.getIdToken();
 export const guest = () => signInAnonymously(auth);

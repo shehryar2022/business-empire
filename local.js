@@ -2,21 +2,20 @@ import http from "node:http";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { execute } from "./engine.js";
-const port = Number(process.env.PORT || 4173),
+const port = Number(process.env.PORT || 3000),
   file = process.env.SAVE || ".sandbox.json";
 http
   .createServer(async (req, res) => {
     try {
-      if (
-        !["localhost:" + port, "127.0.0.1:" + port].includes(req.headers.host)
-      )
-        throw Error("Local access only");
       let path = new URL(req.url, "http://localhost").pathname;
       if (path === "/api/game") {
+        const originHost = req.headers.origin
+          ? new URL(req.headers.origin).host
+          : "";
         if (
           req.method !== "POST" ||
-          req.headers["content-type"] !== "application/json" ||
-          req.headers.origin !== "http://" + req.headers.host
+          !req.headers["content-type"]?.startsWith("application/json") ||
+          (originHost && originHost !== req.headers.host)
         )
           throw Error("Invalid origin");
         let raw = "";
@@ -26,21 +25,34 @@ http
         }
         let db = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : {};
         db.sessions ??= {};
-        let sid = req.headers.cookie?.match(/(?:^|; )session=([\da-f-]+)/)?.[1],
+        const headerSid = req.headers["x-session-id"];
+        const cookieSid = req.headers.cookie?.match(
+          /(?:^|; )session=([\da-f-]+)/,
+        )?.[1];
+        let sid =
+            (typeof headerSid === "string" && /^[\da-f-]+$/.test(headerSid)
+              ? headerSid
+              : null) || cookieSid,
           x = JSON.parse(raw);
+        const secure =
+          req.headers["x-forwarded-proto"] === "https" || req.socket.encrypted;
+        const cookieFlags = secure
+          ? "; HttpOnly; SameSite=None; Secure; Path=/"
+          : "; HttpOnly; SameSite=Lax; Path=/";
         if (x.op === "logout") {
           delete db.sessions[sid];
-          res.setHeader("Set-Cookie", "session=; Max-Age=0; Path=/");
+          res.setHeader("Set-Cookie", "session=; Max-Age=0" + cookieFlags);
+          res.setHeader("X-Session-Id", "");
         } else if (!db.sessions[sid]) {
+          res.setHeader("Content-Type", "application/json");
           if (x.op !== "login") return res.end('{"login":true}');
           sid = randomUUID();
           db.sessions[sid] = randomUUID();
           res.setHeader(
             "Set-Cookie",
-            "session=" +
-              sid +
-              "; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000",
+            "session=" + sid + cookieFlags + "; Max-Age=31536000",
           );
+          res.setHeader("X-Session-Id", sid);
         }
         let out =
           x.op === "logout"
@@ -52,6 +64,7 @@ http
               );
         fs.writeFileSync(file + ".tmp", JSON.stringify(db));
         fs.renameSync(file + ".tmp", file);
+        res.setHeader("Content-Type", "application/json");
         return res.end(JSON.stringify(out));
       }
       if (
@@ -78,4 +91,4 @@ http
       res.end(JSON.stringify({ error: e.message }));
     }
   })
-  .listen(port, "127.0.0.1", () => console.log("http://127.0.0.1:" + port));
+  .listen(port, "0.0.0.0", () => console.log("http://0.0.0.0:" + port));

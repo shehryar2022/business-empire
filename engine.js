@@ -95,6 +95,22 @@ function demand(id, at, r) {
       return slot % 6 === 0 ? 3.5 : 0.5; // tournament session
     case "B9":
       return 0.7 + 0.3 * (hour >= 10 && hour < 22 ? 1.5 : 0.5);
+    case "B10":
+      return r < 0.15 ? 0.92 : 1.06; // pharmacy steady demand
+    case "B11":
+      return [0, 5, 6].includes(new Date(at).getUTCDay()) ? 1.35 : 0.88;
+    case "B12":
+      return [4, 5, 6].includes(new Date(at).getUTCDay()) ? 1.42 : 0.85;
+    case "B13":
+      return slot % 18 < 5 ? 1.45 : 0.9; // export batches
+    case "B14":
+      return hour >= 9 && hour <= 17 ? 1.38 : 0.86; // solar generation window
+    case "B15":
+      return r < 0.08 ? 0.55 : 1.09; // digital settlement surges
+    case "B16":
+      return slot % 10 === 0 ? 2.4 : 0.84; // charter departures
+    case "B17":
+      return slot % 24 === 0 ? 3.8 : 0.76; // orbital launch windows
     default:
       throw Error("Unknown business");
   }
@@ -129,7 +145,8 @@ function settle(p, t) {
         let r = random(p.uid + id + at);
         if (a.driver) {
           let cycle =
-            1 + 0.15 * Math.sin(((at / shift + Number(id[1])) * a.risk) / 10);
+            1 +
+            0.15 * Math.sin(((at / shift + Number(id.slice(1))) * a.risk) / 10);
           let sales =
             r < 0.015 * a.risk
               ? 0

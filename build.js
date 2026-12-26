@@ -11,6 +11,9 @@ await build({
   format: "esm",
   splitting: true,
   target: "es2021",
+  define: {
+    __EMPIRE_ONLINE__: JSON.stringify(process.env.VERCEL_ENV === "production"),
+  },
 });
 // Only production builds receive an identity. No privileges until explicitly
 // pinned by UID in Firestore rules. Never ship refresh material to dist/.

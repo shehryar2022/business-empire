@@ -35,25 +35,42 @@ import {
   ChevronRight,
   ShieldCheck,
   TrendingUp,
+  Briefcase,
+  ArrowLeftRight,
+  Send,
+  Plus,
+  Eye,
+  EyeOff,
+  QrCode,
+  CreditCard,
+  Trophy,
+  MapPin,
+  Coins,
+  Receipt,
+  Power,
+  Mail,
+  Crown,
 } from "lucide";
 import * as voice from "./voice.js";
 const icons = {
   House,
+  Wallet,
+  Briefcase,
   Building2,
   ChartNoAxesCombined,
   Car,
+  Smartphone,
   Files,
+  Trophy,
   User,
   LifeBuoy,
-  Smartphone,
-  Bell,
-  Wallet,
   CardSim,
   Package,
   Contact,
   MessageCircle,
   Phone,
   Settings,
+  Bell,
   Menu,
   ArrowUpRight,
   Store,
@@ -64,32 +81,71 @@ const icons = {
   ChevronRight,
   ShieldCheck,
   TrendingUp,
+  ArrowLeftRight,
+  Send,
+  Plus,
+  Eye,
+  EyeOff,
+  QrCode,
+  CreditCard,
+  MapPin,
+  Coins,
+  Receipt,
+  Power,
+  Mail,
+  Crown,
 };
 const $ = (s) => document.querySelector(s),
   root = $("#root"),
   modal = $("dialog"),
-  local = ["localhost", "127.0.0.1"].includes(location.hostname);
+  local =
+    typeof __EMPIRE_ONLINE__ === "undefined"
+      ? ["localhost", "127.0.0.1"].includes(location.hostname)
+      : !__EMPIRE_ONLINE__;
 const nav = [
     "Home",
-    "Empire",
+    "Empire Pay",
+    "Businesses",
+    "Properties",
     "Markets",
     "Vehicles",
+    "Phone & SIM",
     "My Records",
+    "Leaderboard",
     "Profile",
-    "Help & Support",
-    "Mobile",
+    "Support",
   ],
-  ni = Object.keys(icons).slice(0, 8);
+  ni = [
+    "House",
+    "Wallet",
+    "Briefcase",
+    "Building2",
+    "ChartNoAxesCombined",
+    "Car",
+    "Smartphone",
+    "Files",
+    "Trophy",
+    "User",
+    "LifeBuoy",
+  ];
 const apps = [
     "Empire Pay",
-    "SIM Marketplace",
+    "SIM Market",
     "SIM Packages",
     "Contacts",
     "Messages",
     "Calls",
-    "Phone Settings",
+    "Settings",
   ],
-  ai = Object.keys(icons).slice(9, 16);
+  ai = [
+    "Wallet",
+    "CardSim",
+    "Package",
+    "Contact",
+    "MessageCircle",
+    "Phone",
+    "Settings",
+  ];
 const icon = (s) => `<i data-lucide="${s}"></i>`,
   paint = () => createIcons({ icons });
 const esc = (v) =>
@@ -105,7 +161,8 @@ const money = (v) =>
   find = (id) => assets.find((a) => a.id === id);
 const button = (label, act, cl = "") =>
   `<button class="${cl}" data-act="${act}">${label}</button>`;
-const box = (title, body) => `<article><h3>${title}</h3>${body}</article>`;
+const box = (title, body, extraClass = "") =>
+  `<article class="${extraClass}"><h3>${title}</h3>${body}</article>`;
 const blank = (t) => `<p class="empty">${t}</p>`;
 const row = (l, r) =>
   `<div class="row"><span>${l}</span><strong>${r}</strong></div>`;
@@ -113,7 +170,7 @@ const input = (name, placeholder, type = "text") =>
   `<input required name="${name}" type="${type}" placeholder="${placeholder}" aria-label="${placeholder}" ${type === "number" ? 'min="1" step="1"' : 'maxlength="400"'}>`;
 const form = (op, fields, label) =>
   `<form data-op="${op}">${fields}<button class="gold">${label}</button></form>`;
-const logo = `<div class="brand"><svg viewBox="0 0 50 50" width="45" fill="currentColor"><path d="M2 42V22l10-6v26zm14 0V10L26 3v39zm14 0V13l9 6v23zm13 0V26l5 4v12z"/></svg><div>BUSINESS<br>EMPIRE<small>BY DOWNFALL</small></div></div>`;
+const logo = `<div class="brand"><div class="brandMark">${icon("Crown")}</div><div>BUSINESS<br>EMPIRE<small>BY DOWNFALL</small></div></div>`;
 let featured = "V6",
   offset = 0,
   d,
@@ -122,7 +179,7 @@ let featured = "V6",
   user,
   section = 0,
   tab = 0,
-  app = -1,
+  app = 0,
   filter = "",
   page = 0,
   chat = "",
@@ -130,6 +187,8 @@ let featured = "V6",
   pending,
   timer,
   hold,
+  showDistrict = false,
+  hideBalance = false,
   settings = JSON.parse(localStorage.prefs || "{}");
 function toast(s) {
   $("#toast").textContent = s;
@@ -155,11 +214,22 @@ async function api(x) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(local ? {} : { Authorization: "Bearer " + (await auth.token()) }),
+      ...(local
+        ? localStorage.localSession
+          ? { "X-Session-Id": localStorage.localSession }
+          : {}
+        : { Authorization: "Bearer " + (await auth.token()) }),
     },
     body: JSON.stringify(x),
     signal: AbortSignal.timeout(25000),
   });
+  if (local) {
+    const sid = res.headers.get("X-Session-Id");
+    if (sid !== null) {
+      if (sid) localStorage.localSession = sid;
+      else delete localStorage.localSession;
+    }
+  }
   let data = await res.json().catch(() => null);
   if (!data) throw Error("World connection failed. Tap Resume to reconnect.");
   if (!res.ok && !data.error) throw Error("World unavailable. Retry shortly.");
@@ -196,6 +266,7 @@ async function sync(x = { op: "view" }, quiet = false) {
     let result = await api({ ...x, page, thread: chat, offset });
     if (mut && !quiet) delete localStorage.retry;
     if (result.login || x.op === "logout") {
+      if (local) delete localStorage.localSession;
       d = p = null;
       login();
       return;
@@ -209,13 +280,13 @@ async function sync(x = { op: "view" }, quiet = false) {
       (prev.directory.length !== d.directory.length &&
         !modal.open &&
         !$("form :focus")) ||
-      (section === 7 &&
+      (section === 6 &&
         [4, 5].includes(app) &&
         !$("form :focus") &&
         !modal.open) ||
       (!modal.open &&
         !$("main :focus") &&
-        (section === 2 || prev.total !== d.total))
+        (section === 4 || prev.total !== d.total))
     )
       render();
     voice.observe(d, signal, notify);
@@ -269,11 +340,27 @@ function render() {
       "nav:" + i,
       section === i ? "active" : "",
     );
-  root.dataset.scene = section === 0 ? "map" : "menu";
-  root.innerHTML = `<aside>${logo}${nav.map((_, i) => n(i)).join("")}<footer>${button(icon("Bell") + " Inbox " + (d.unread || ""), "alerts")}${button(icon("User") + esc(p.name), "nav:5")}</footer></aside>
- <main><header><div class="region"><small><i class="beacon"></i>${local ? "LOCAL WORLD" : "ONLINE · " + d.directory.length + " FOUNDERS"}</small><h2>${section === 0 ? "Karachi District" : nav[section]}</h2></div><div class="headButtons">${section === 0 ? button(icon("ChartNoAxesCombined"), "reportSheet", "reportbtn") : ""}${button(icon("Bell") + (d.unread || ""), "alerts")} ${button(esc(p.name.slice(0, 2).toUpperCase()), "nav:5", "avatar")}</div></header>
- ${localStorage.retry ? button("Unresolved request · Review", "nav:5") : ""}
- ${[home, empire, market, garage, records, profile, help, mobile][section]()}</main><nav>${[0, 1, 2, 7].map(n).join("")}${button(icon("Menu") + "More", "more")}</nav>`;
+  root.dataset.scene = section === 0 ? "dashboard" : "menu";
+  root.innerHTML = `<aside>${logo}<div class="sideLinks">${nav.map((_, i) => n(i)).join("")}</div><footer><div class="statusTag"><i class="beacon"></i>${local ? "Local Sandbox" : "Online · " + d.directory.length + " Founders"}</div></footer></aside>
+ <main><header class="topBar">
+  <div class="playerChip" data-act="nav:9">
+    <div class="avatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
+    <div><strong>${esc(p.name)}</strong><small><i class="beacon"></i>${local ? "Online · Karachi" : d.directory.length + " Founders"}</small></div>
+  </div>
+  <div class="walletBar">
+    <div class="balChip"><span class="coinTag bc">BC</span><b class="num">${money(p.BC)}</b>${button(icon("Plus"), "wallet:deposit", "plusBtn")}</div>
+    <div class="balChip"><span class="coinTag wc">WC</span><b class="num">${money(p.WC)}</b>${button(icon("Plus"), "wallet:exchange", "plusBtn")}</div>
+    <div class="balChip"><span class="coinTag be">BE</span><b class="num">${money(p.BE)}</b></div>
+  </div>
+  <div class="headButtons">
+    ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
+    ${button(icon("Bell") + (d.logs.length ? "" : ""), "alerts", "iconBtn")}
+    ${button(icon("Power"), "logout", "iconBtn")}
+  </div>
+ </header>
+ ${localStorage.retry ? button("Unresolved request · Review", "nav:9") : ""}
+ ${[home, empirePay, businessesView, propertiesView, market, garage, mobile, records, leaderboard, profile, help][section]()}</main>
+ <nav>${[0, 1, 2, 6].map(n).join("")}${button(icon("Menu") + "<span>More</span>", "more")}</nav>`;
   paint();
   updateClock();
   if ($("#thread")) $("#thread").scrollTop = $("#thread").scrollHeight;
@@ -304,52 +391,132 @@ function chart(values) {
   return `<svg class="plot" viewBox="0 0 460 115" preserveAspectRatio="none"><path stroke="#263750" d="M0 10H460 M0 58H460 M0 106H460"/><polyline points="${points}" fill="none" stroke="#deb76c" stroke-width="3"/>${values.length === 1 ? '<circle cx="4" cy="12" r="4" fill="gold"/>' : ""}</svg>`;
 }
 const owned = (arr) => arr.filter((a) => p.own[a.id]);
-function home() {
-  let stats = [
-    ["Businesses", businesses, "Store"],
-    ["Properties", houses, "Building2"],
-    ["Vehicles", vehicles, "Car"],
-  ];
+function districtMapBlock() {
   const lineup = businesses.slice(0, 6);
-  const count = owned(businesses).length;
-  const next = businesses.find((v) => !p.own[v.id]);
-  const target = !count
-    ? "Buy your first shop"
-    : !owned(houses).length
-      ? "Buy your first home"
-      : count < 10
-        ? "Expand your business network"
-        : "Manage your holdings";
-  const action = !count
-    ? "detail:B0"
-    : !owned(houses).length
-      ? "jump:1"
-      : next
-        ? "detail:" + next.id
-        : "nav:1";
-  const active = owned(businesses).filter((a) => !p.own[a.id].paused);
-  const first = active
-    .map((a) => p.own[a.id].last + 600000)
-    .sort((a, b) => a - b)[0];
   const pins = lineup
     .map((a, i) => {
       const o = p.own[a.id];
       return `<button class="pin ${o ? "owned" : ""}" style="left:${i % 2 ? 75 : 25}%;top:${[24, 24, 54, 54, 87, 87][i]}%" data-act="detail:${a.id}"><span>${o ? "◆" : "＋"} ${a.name}</span><b>${o ? "Lv " + o.level + " · " + (o.paused ? "Paused" : o.end ? "Upgrading" : "Open") : a.price.toLocaleString() + " BC"}</b></button>`;
     })
     .join("");
-  return `<div class="playfield"><div class="district" aria-label="Tap a business to manage or buy it">
- <div class="streetcar"></div><div class="streetcar second"></div>${pins}
- </div><div class="command">
- <div class="identity"><div class="ownerBadge">${icon("User")} ${esc(p.name)}</div><small>NET WORTH</small><strong>${d.worth.toLocaleString()} <em>BC equiv.</em></strong></div>
- <div class="mission"><small>${icon("TrendingUp")} ACTIVE MISSION</small><h3>${target}</h3><progress max="10" value="${count}"></progress><p>${count} / 10 businesses · ${active.length} operating</p>
- ${button((!count ? "View shop" : !owned(houses).length ? "Find a property" : next ? "Visit " + next.name : "Manage empire") + icon("ChevronRight"), action, "gold")}</div>
- <div class="shift">${first ? `<small>NEXT SHIFT</small><strong id="countdown" data-seconds="${Math.max(0, Math.ceil((first - d.t) / 1000))}"></strong>` : "<small>DISTRICT GUIDE</small><p>Tap a price tag to buy a business. Each shift lasts 10 minutes.</p>"}</div>
- ${button("All businesses " + icon("ArrowUpRight"), "nav:1", "allshops")}
- <div class="stats">${stats.map(([label, arr, i], k) => button(icon(i) + `<span>${label}<b>${owned(arr).length}</b></span>`, "jump:" + k)).join("")}</div></div></div>
- `;
+  return `<div class="district" aria-label="Tap a business to manage or buy it"><div class="streetcar"></div><div class="streetcar second"></div>${pins}</div>`;
+}
+function home() {
+  const ownBiz = owned(businesses);
+  const ownProp = owned(houses);
+  const ownVeh = owned(vehicles);
+  const totalAssets = ownBiz.length + ownProp.length + ownVeh.length;
+  const active = ownBiz.filter((a) => !p.own[a.id].paused);
+  const first = active
+    .map((a) => p.own[a.id].last + 600000)
+    .sort((a, b) => a - b)[0];
+  const next = businesses.find((v) => !p.own[v.id]);
+  const primaryAction = !ownBiz.length
+    ? "detail:B0"
+    : !ownProp.length
+      ? "nav:3"
+      : next
+        ? "detail:" + next.id
+        : "nav:2";
+  const wcEquiv = Math.round(d.worth / 4);
+  const quickItems = [
+    ["Business Market", "Store", "nav:2"],
+    ["Currency Exchange", "ArrowLeftRight", "wallet:exchange"],
+    ["Property Market", "Building2", "nav:3"],
+    ["Personal Bank", "Landmark", "wallet:deposit"],
+    ["Stock Market", "ChartNoAxesCombined", "nav:4"],
+    ["Crypto Market", "Coins", "marketTab:1"],
+    ["Dealership", "Car", "nav:5"],
+    ["Phone & SIM", "Smartphone", "nav:6"],
+    ["Purchase History", "Receipt", "recordsTab:2"],
+    ["Documents", "Files", "recordsTab:1"],
+  ];
+  const bizList = ownBiz
+    .slice(0, 4)
+    .map((a) => {
+      const o = p.own[a.id];
+      return `<button class="miniRow" data-act="detail:${a.id}"><div><strong>${a.name}</strong><small>Level ${o.level} · ${o.paused ? "Paused" : o.end ? "Upgrading" : "Operating"}</small></div><span class="num">${money(o.profit || 0)} BC</span></button>`;
+    })
+    .join("");
+  const recentLogs = d.logs.slice(0, 4);
+  const marketPreview = d.q
+    .slice(0, 3)
+    .map(
+      (a) =>
+        `<div class="mktStat"><small>${a.id} · ${a.c}</small><strong class="num">${money(a.quote)}</strong><span>${a.event}</span></div>`,
+    )
+    .join("");
+  return `<div class="dashHero">
+    <div class="heroMain">
+      <div class="heroCopy">
+        <h2>Welcome Back, ${esc(p.name)}!</h2>
+        <p>Build your empire across ${businesses.length} businesses, ${houses.length} properties, and ${vehicles.length} vehicles.</p>
+        <div class="heroActions">
+          ${button((!ownBiz.length ? "Let's Grow" : next ? "Expand: " + next.name : "Manage Empire") + icon("ChevronRight"), primaryAction, "gold")}
+          ${button(icon("MapPin") + (showDistrict ? "Hide Map" : "District Map"), "toggleDistrict", "ghostBtn")}
+        </div>
+      </div>
+      <div class="netWorthCard">
+        <small>${icon("TrendingUp")} NET WORTH</small>
+        <strong class="num">${d.worth.toLocaleString()} <em>BC</em></strong>
+        <p class="num">≈ ${wcEquiv.toLocaleString()} WC · Bank ${money(p.bank)} BC</p>
+      </div>
+    </div>
+  </div>
+  ${showDistrict ? `<section class="districtWrap"><div class="sectionHead"><h3>Karachi District · Interactive Map</h3>${button("Close map", "toggleDistrict", "linkBtn")}</div>${districtMapBlock()}</section>` : ""}
+  <div class="kpiGrid">
+    <button class="kpiCard" data-act="nav:1">
+      <div class="kpiIcon amber">${icon("Wallet")}</div>
+      <div class="kpiBody"><small>Wallet Balance</small><strong class="num">${money(p.BC)} BC</strong><span>${money(p.WC)} WC · ${money(p.BE)} BE</span></div>
+      ${icon("ChevronRight")}
+    </button>
+    <button class="kpiCard" data-act="nav:2">
+      <div class="kpiIcon coral">${icon("Store")}</div>
+      <div class="kpiBody"><small>Your Businesses</small><strong class="num">${ownBiz.length} / ${businesses.length}</strong><span>${active.length} operating</span></div>
+      ${icon("ChevronRight")}
+    </button>
+    <button class="kpiCard" data-act="nav:3">
+      <div class="kpiIcon goldTint">${icon("Building2")}</div>
+      <div class="kpiBody"><small>Total Assets</small><strong class="num">${totalAssets}</strong><span>${ownProp.length} properties · ${ownVeh.length} vehicles</span></div>
+      ${icon("ChevronRight")}
+    </button>
+    <button class="kpiCard" data-act="reportSheet">
+      <div class="kpiIcon mint">${icon("TrendingUp")}</div>
+      <div class="kpiBody"><small>Next Shift</small><strong class="num" ${first ? `id="countdown" data-seconds="${Math.max(0, Math.ceil((first - d.t) / 1000))}"` : ""}>${first ? "" : "Idle"}</strong><span>10-min cycle · Report</span></div>
+      ${icon("ChevronRight")}
+    </button>
+  </div>
+  <div class="dashGrid3">
+    <article class="glassPanel">
+      <div class="panelHead"><h3>${icon("TrendingUp")} Quick Access</h3>${button("Markets", "nav:4", "linkBtn")}</div>
+      <div class="quickGrid">${quickItems.map(([label, ic, act]) => button(`<span class="qIcon">${icon(ic)}</span><span>${label}</span>`, act, "quickTile")).join("")}</div>
+    </article>
+    <article class="glassPanel">
+      <div class="panelHead"><h3>${icon("Briefcase")} My Businesses</h3>${button("View All", "bizTab:1", "linkBtn")}</div>
+      ${ownBiz.length ? `<div class="miniList">${bizList}</div>` : `<div class="emptyHero">${icon("Briefcase")}<p>You don't own any business yet!</p>${button("Buy Your First Business", "detail:B0", "gold")}</div>`}
+    </article>
+    <article class="glassPanel">
+      <div class="panelHead"><h3>${icon("Bell")} Notifications</h3>${button("View All", "nav:7", "linkBtn")}</div>
+      <div class="miniList">${recentLogs.length ? recentLogs.map((l) => `<button class="miniRow" data-act="receipt:${l.id}"><div><strong>${esc(l.label)}</strong><small>${date(l.t)}</small></div><span class="num ${l.delta >= 0 ? "pos" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</span></button>`).join("") : blank("No transactions yet.")}</div>
+    </article>
+  </div>
+  <div class="dashGrid2">
+    <article class="glassPanel districtBanner">
+      <div class="bannerCopy">
+        <small>KARACHI DISTRICT · LIVE</small>
+        <h3>Business Empire Operations</h3>
+        <p>Inspect city storefronts, settle 10-minute shifts, and expand across ${businesses.length} ventures.</p>
+        ${button("Open District Map" + icon("ChevronRight"), "toggleDistrict", "gold")}
+      </div>
+    </article>
+    <article class="glassPanel">
+      <div class="panelHead"><h3>${icon("ChartNoAxesCombined")} Market Overview</h3>${button("View Details", "nav:4", "linkBtn")}</div>
+      <div class="mktStrip">${marketPreview}</div>
+    </article>
+  </div>`;
 }
 function reportSheet() {
-  return ` <div class="split">${box(
+  return `<div class="split">${box(
     "Operating performance",
     `<small>NET PER STATEMENT · BC BEFORE SPLIT</small>` +
       chart(d.trend.map((l) => l.gross - l.expense)) +
@@ -361,8 +528,8 @@ function reportSheet() {
         )
         .join(""),
   )}
- ${box("Quick access", button(icon("Landmark") + " Trade assets", "nav:2") + button(icon("Smartphone") + " Open Empire Pay", "app:0") + button(icon("Files") + " View records", "nav:4"))}</div>
- ${box("Recent activity", history(d.logs.slice(0, 4)))}${button("What’s new " + icon("ChevronRight"), "nav:6")}`;
+ ${box("Quick access", button(icon("Landmark") + " Trade assets", "nav:4") + button(icon("Wallet") + " Open Empire Pay", "nav:1") + button(icon("Files") + " View records", "nav:7"))}</div>
+ ${box("Recent activity", history(d.logs.slice(0, 4)))}${button("What’s new " + icon("ChevronRight"), "nav:10")}`;
 }
 const tabs = (labels) =>
   '<div class="tabs">' +
@@ -371,15 +538,26 @@ const tabs = (labels) =>
     .join("") +
   "</div>";
 function art(a) {
+  const glyph =
+    a.kind === "Vehicle"
+      ? "Car"
+      : a.kind === "Property"
+        ? "Building2"
+        : a.kind === "Business"
+          ? "Store"
+          : a.kind === "Package"
+            ? "Package"
+            : "CardSim";
+  const fallback = `<div class="placeholder cat-${a.kind.toLowerCase()}">${icon(glyph)}<strong>${esc(a.category || a.kind)}</strong><span>${esc(a.id)}</span></div>`;
   return a.image
-    ? `<img loading="lazy" src="/art/${a.image}.webp" alt="${a.name}">`
-    : `<div class="placeholder">${icon(a.kind === "Vehicle" ? "Car" : "CardSim")}${a.kind === "Vehicle" ? "Image unverified · " + a.id : a.name}</div>`;
+    ? `<div class="mediaBox"><img loading="lazy" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.querySelector('.placeholder').style.display='flex'">${fallback.replace('class="placeholder', 'style="display:none" class="placeholder')}</div>`
+    : fallback;
 }
 function catalog(arr) {
   let categories = [...new Set(arr.map((a) => a.category).filter(Boolean))];
   return (
     (categories.length
-      ? `<select id="filter" aria-label="Category"><option value="">All categories</option>${categories.map((c) => `<option ${filter === c ? "selected" : ""}>${c}</option>`).join("")}</select>`
+      ? `<select id="filter" aria-label="Category"><option value="">All categories (${arr.length})</option>${categories.map((c) => `<option ${filter === c ? "selected" : ""}>${c}</option>`).join("")}</select>`
       : "") +
     `<div class="grid">${
       arr
@@ -397,7 +575,7 @@ function catalog(arr) {
                     : "Vacant"
                   : "Registered"
               : a.minutes
-                ? a.minutes + " minutes"
+                ? a.minutes + " minutes · " + a.days + "d"
                 : a.area || a.status || a.driver || a.kind;
           return `<button class="tile" data-act="detail:${a.id}">${art(a)}<div><small>${a.category || a.kind} · ${a.id}</small><h3>${a.name}</h3><p>${status}</p>${row(o ? "Owned" : a.price.toLocaleString() + " BC", icon("ArrowUpRight"))}</div></button>`;
         })
@@ -405,10 +583,16 @@ function catalog(arr) {
     }</div>`
   );
 }
-function empire() {
+function businessesView() {
   return (
-    tabs(["Businesses", "Properties", "My properties", "My businesses"]) +
-    catalog([businesses, houses, owned(houses), owned(businesses)][tab])
+    `<div class="sectionBar">${tabs(["Business Market · " + businesses.length, "My Businesses · " + owned(businesses).length])}${button(icon("MapPin") + "District Map", "districtModal", "ghostBtn")}</div>` +
+    catalog([businesses, owned(businesses)][tab])
+  );
+}
+function propertiesView() {
+  return (
+    tabs(["Property Market · " + houses.length, "My Properties · " + owned(houses).length]) +
+    catalog([houses, owned(houses)][tab])
   );
 }
 function garage() {
@@ -417,7 +601,7 @@ function garage() {
   const a = chosen.find((a) => a.id === featured) || chosen[0];
   if (a) featured = a.id;
   const filters = [...new Set(list.map((a) => a.category))];
-  const top = `<div class="garageTop">${tabs(["Showroom", "Garage · " + owned(vehicles).length])}
+  const top = `<div class="garageTop">${tabs(["Dealership · " + vehicles.length, "Garage · " + owned(vehicles).length])}
  <select id="filter" aria-label="Vehicle type"><option value="">All vehicles</option>${filters.map((c) => `<option ${filter === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>`;
   if (!a)
     return (
@@ -431,7 +615,7 @@ function garage() {
  <div class="spec"><small>${a.category} &nbsp; / &nbsp; ${String(chosen.indexOf(a) + 1).padStart(2, "0")} OF ${chosen.length}</small>
  <h2>${a.name}</h2><p>${a.desc} &nbsp; · &nbsp; ${p.own[a.id] ? "Registered" : a.status}</p>
  ${button((p.own[a.id] ? "Open registration" : a.price.toLocaleString() + " BC · Inspect") + icon("ChevronRight"), "detail:" + a.id, "gold")}
- </div></div><div class="fleet">${chosen.map((v) => `<button class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<span>${v.name}</span><b>${p.own[v.id] ? "Registered" : v.price.toLocaleString() + " BC"}</b></button>`).join("")}</div><p>Model illustrations · Details may vary by trim.</p>`
+ </div></div><div class="fleet">${chosen.map((v) => `<button class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<span>${v.name}</span><b class="num">${p.own[v.id] ? "Registered" : v.price.toLocaleString() + " BC"}</b></button>`).join("")}</div><p>Model illustrations · Details may vary by trim.</p>`
   );
 }
 function detail(id) {
@@ -512,7 +696,7 @@ function history(logs) {
     logs
       .map((l) =>
         button(
-          `<span>${esc(l.label)}<p>${date(l.t)}</p></span><strong>${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</strong>`,
+          `<span>${esc(l.label)}<p>${date(l.t)}</p></span><strong class="num ${l.delta > 0 ? "pos" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</strong>`,
           "receipt:" + l.id,
           "entry",
         ),
@@ -569,7 +753,6 @@ function records() {
     )
   );
 }
-
 function market() {
   return (
     tabs(["Stocks · WC", "Crypto · BC", "Portfolio"]) +
@@ -603,9 +786,22 @@ function market() {
     "</div>"
   );
 }
+function leaderboard() {
+  return box(
+    "Public Leaderboard · Founders",
+    `<p>Rankings update live by total owned businesses, properties, and vehicles.</p>` +
+      d.directory
+        .map(
+          (u, idx) =>
+            `<div class="leaderRow"><span class="rankNum num">#${idx + 1}</span><div><strong>${esc(u.name)}${u.uid === p.uid ? " (You)" : ""}</strong><small>${u.uid}</small></div><span class="num">${u.count} assets</span>${u.uid !== p.uid ? button("Chat", "chat:" + u.uid) : ""}</div>`,
+        )
+        .join(""),
+  );
+}
 function profile() {
   let retry = JSON.parse(localStorage.retry || "null");
   return (
+    `<div class="split">` +
     box(
       esc(p.name),
       row("Account", local ? "Local guest" : esc(user.email || "Guest")) +
@@ -625,13 +821,10 @@ function profile() {
         form("name", input("text", "New display name"), "Rename") +
         (!local && user.isAnonymous ? button("Link Google", "link") : "") +
         button("Sign out", "logout") +
-        (retry?.uid === p.uid ? button("Retry " + retry.x.op, "retry") : " "),
+        (retry?.uid === p.uid ? button("Retry " + retry.x.op, "retry") : ""),
     ) +
     preferences() +
-    box(
-      "Public leaderboard · assets",
-      d.directory.map((u) => row(esc(u.name), u.count)).join(""),
-    )
+    `</div>`
   );
 }
 function preferences() {
@@ -648,7 +841,7 @@ function help() {
   return (
     box(
       "What’s new · Founders edition",
-      "<p>Buy a Grocery Store or Coffee Shop in Empire. A shift closes every 10 minutes. Review actual costs in My Records. Earn one BE per 25% of purchase cost in cumulative business profit, up to 28 per business.</p><p>Empire Pay lives in Mobile. Prices and limits are proposed sandbox rules. Guest sign-out may permanently lose access. Link Google before switching devices online.</p>",
+      `<p>Grow across ${businesses.length} businesses, ${houses.length} properties, ${vehicles.length} vehicles, and ${d.q.length} market listings. A shift closes every 10 minutes. Earn one BE per 25% of purchase cost in cumulative business profit, up to 28 per business.</p><p>Empire Pay provides instant Bank Vault deposits, withdrawals, BC→WC currency exchange, and player-to-player transfers.</p>`,
     ) +
     box(
       "Contact support",
@@ -672,23 +865,41 @@ const others = () => d.directory.filter((u) => u.uid !== p.uid);
 const playerName = (id) =>
   esc(d.directory.find((u) => u.uid === id)?.name || id);
 function pay() {
-  return (
-    box(
-      "Empire Pay",
-      ["BC", "WC", "BE"]
-        .map((c, i) =>
-          row(
-            ["Black Cash", "White Cash", "BE Currency"][i],
-            money(p[c]) + " " + c,
-          ),
-        )
-        .join("") +
-        row("Personal Bank", money(p.bank) + " BC") +
-        ["deposit", "withdraw", "exchange", "transfer"]
-          .map((s) => button(s, "wallet:" + s))
-          .join(""),
-    ) + box("Wallet history", ledger())
-  );
+  const mask = (v) => (hideBalance ? "••••••" : v);
+  const actions = [
+    ["Money Transfer", "Send", "wallet:transfer", "jcRed"],
+    ["Bank Deposit", "Landmark", "wallet:deposit", "jcGold"],
+    ["Withdraw", "Wallet", "wallet:withdraw", "jcBlue"],
+    ["FX Exchange", "ArrowLeftRight", "wallet:exchange", "jcEmerald"],
+    ["SIM Packages", "CardSim", "app:2", "jcAmber"],
+    ["Empire Card", "CreditCard", "empireCard", "jcSlate"],
+    ["Receive QR", "QrCode", "receiveQR", "jcSlate"],
+    ["Statements", "Receipt", "nav:7", "jcSlate"],
+  ];
+  return `<div class="jazzShell">
+    <div class="jazzWallet">
+      <div class="jazzTop">
+        <div>
+          <span class="jazzBrand">EMPIRE PAY</span>
+          <small>${esc(p.name)} · ID ${esc(p.uid.slice(-8).toUpperCase())}</small>
+        </div>
+        ${button(icon(hideBalance ? "EyeOff" : "Eye") + (hideBalance ? "Show" : "Hide"), "toggleMask", "maskBtn")}
+      </div>
+      <div class="jazzPrimary">
+        <small>AVAILABLE BLACK CASH (BC)</small>
+        <strong class="num">${mask(money(p.BC) + " BC")}</strong>
+      </div>
+      <div class="jazzBalances">
+        <div><small>White Cash (WC)</small><b class="num">${mask(money(p.WC) + " WC")}</b></div>
+        <div><small>BE Currency</small><b class="num">${mask(money(p.BE) + " BE")}</b></div>
+        <div><small>Bank Vault</small><b class="num">${mask(money(p.bank) + " BC")}</b></div>
+      </div>
+    </div>
+    <div class="jazzGrid">
+      ${actions.map(([label, ic, act, tone]) => button(`<span class="jazzIcon ${tone}">${icon(ic)}</span><span>${label}</span>`, act, "jazzTile")).join("")}
+    </div>
+  </div>
+  ${box("Recent Transactions", ledger())}`;
 }
 function wallet(op) {
   let transfer = op === "transfer";
@@ -708,13 +919,16 @@ function wallet(op) {
             .join("") +
           '</select><select name="c"><option>BC</option><option>WC</option></select><p>Operating income limit · ' +
           money(p.earned) +
-          " BC equivalent. Google required online.</p>"
+          " BC equivalent.</p>"
         : op === "exchange"
           ? "<p>100 BC → 24.50 WC after 2% tax. Daily cap 500,000 BC. Multiples of 100 only.</p>"
-          : "Personal Bank · BC only") + input("qty", "Amount", "number"),
+          : "Personal Bank Vault · BC only") + input("qty", "Amount", "number"),
       "Review",
     ),
   );
+}
+function empirePay() {
+  return pay();
 }
 function contacts() {
   return (
@@ -759,7 +973,85 @@ function messages() {
 }
 function mobile() {
   let sim = p.sim;
-  return `<div class="phone ${app < 0 ? "launcher" : ""}">${app < 0 ? `<small>DOWNFALL &nbsp; / &nbsp; MOBILE</small><h2>${esc(p.name)}</h2><div class="apps">${apps.map((s, i) => button(icon(ai[i]) + s + (i === 4 && d.unread ? " (" + d.unread + ")" : ""), "app:" + i)).join("")}</div>` : button("‹ Apps", "nav:7") + "<h2>" + apps[app] + "</h2>" + [pay, () => (sim ? box(find(sim.type).name, row("Identity", sim.id) + row("Owner", sim.owner) + button("View packages", "app:2")) : catalog(sims)), () => (!sim ? button("Choose SIM first", "app:1") : box(find(sim.type).name, row("Status", sim.expiry > d.t ? "Active" : "Inactive") + row("Seconds left", Math.floor(sim.ms / 1000)) + row("Expires", sim.expiry ? date(sim.expiry) : "—")) + catalog(packs.filter((v) => v.sim === sim.type))), contacts, messages, () => button("Call a contact", "app:3") + d.calls.map((c) => row(playerName(p.uid === c.from ? c.to : c.from) + " · " + date(c.t), c.state + " · " + Math.floor(((c.end || d.t) - (c.start || c.end || d.t)) / 1000) + "s")).join(""), preferences][app]()}</div>`;
+  const activeApp = app < 0 ? 0 : app;
+  const simStatus = sim
+    ? `<div class="simPill"><strong>${esc(find(sim.type).name)}</strong><span>${sim.expiry > d.t ? "Active · " + Math.floor(sim.ms / 1000) + "s left" : "No active package"}</span></div>`
+    : `<div class="simPill"><strong>No SIM Installed</strong><span>Select SIM Market to activate</span></div>`;
+  const appContent = [
+    pay,
+    () =>
+      sim
+        ? box(
+            find(sim.type).name,
+            row("Identity", sim.id) +
+              row("Owner", sim.owner) +
+              button("View packages", "app:2", "gold"),
+          )
+        : catalog(sims),
+    () =>
+      !sim
+        ? box("SIM Required", button("Choose SIM first", "app:1", "gold"))
+        : box(
+            find(sim.type).name,
+            row("Status", sim.expiry > d.t ? "Active" : "Inactive") +
+              row("Seconds left", Math.floor(sim.ms / 1000)) +
+              row("Expires", sim.expiry ? date(sim.expiry) : "—"),
+          ) + catalog(packs.filter((v) => v.sim === sim.type)),
+    contacts,
+    messages,
+    () =>
+      box(
+        "Recent Calls",
+        button("Call a contact", "app:3", "gold") +
+          (d.calls.length
+            ? d.calls
+                .map((c) =>
+                  row(
+                    playerName(p.uid === c.from ? c.to : c.from) +
+                      " · " +
+                      date(c.t),
+                    c.state +
+                      " · " +
+                      Math.floor(
+                        ((c.end || d.t) - (c.start || c.end || d.t)) / 1000,
+                      ) +
+                      "s",
+                  ),
+                )
+                .join("")
+            : blank("No call history yet.")),
+      ),
+    preferences,
+  ][activeApp]();
+
+  return `<div class="mobileSplit">
+    <section class="mobileDock">
+      <div class="dockHeader">
+        <small>DOWNFALL MOBILE</small>
+        <h3>${esc(p.name)}</h3>
+        ${simStatus}
+      </div>
+      <div class="dockGrid">
+        ${apps
+          .map((s, i) =>
+            button(
+              icon(ai[i]) +
+                "<span>" +
+                s +
+                (i === 4 && d.unread ? " (" + d.unread + ")" : "") +
+                "</span>",
+              "app:" + i,
+              activeApp === i ? "active" : "",
+            ),
+          )
+          .join("")}
+      </div>
+    </section>
+    <section class="mobileStage">
+      <div class="stageHead"><h2>${apps[activeApp]}</h2></div>
+      ${appContent}
+    </section>
+  </div>`;
 }
 function applyPrefs() {
   document.body.className =
@@ -770,7 +1062,7 @@ function applyPrefs() {
 function go(i) {
   section = i;
   tab = 0;
-  app = -1;
+  if (i === 6 && app < 0) app = 0;
   filter = chat = "";
   page = offset = 0;
   modal.close();
@@ -783,6 +1075,32 @@ async function act(action) {
     pending = null;
     return modal.close();
   }
+  if (op === "toggleDistrict") {
+    showDistrict = !showDistrict;
+    return render();
+  }
+  if (op === "districtModal")
+    return dialog("Karachi District Map", districtMapBlock());
+  if (op === "toggleMask") {
+    hideBalance = !hideBalance;
+    return render();
+  }
+  if (op === "empireCard")
+    return dialog(
+      "Empire Pay Debit Card",
+      `<div class="card">EMPIRE PAY · JAZZCASH<br><br>5241 &nbsp; •••• &nbsp; •••• &nbsp; ${esc(p.uid.slice(-4).toUpperCase())}<p>${esc(p.name)} · Virtual NFC Card</p></div>` +
+        row("Available BC", money(p.BC) + " BC") +
+        row("Available WC", money(p.WC) + " WC") +
+        row("Daily FX Cap", "500,000 BC"),
+    );
+  if (op === "receiveQR")
+    return dialog(
+      "Receive Money · Empire Pay",
+      `<div class="qrBox"><svg viewBox="0 0 21 21" width="132" height="132"><rect width="21" height="21" fill="#fff"/><path fill="#0b1526" d="M1 1h7v7H1zm1 1v5h5V2zm1 1h3v3H3zm10-2h7v7h-7zm1 1v5h5V2zm1 1h3v3h-3zM1 13h7v7H1zm1 1v5h5v-5zm1 1h3v3H3zm7-12h2v2h-2zm0 4h2v2h-2zm3 4h2v2h-2zm-3 2h2v3h-2zm4 2h3v2h-3zm2 3h3v2h-3zm-5 1h2v3h-2zm4-5h2v2h-2z"/></svg></div>` +
+        row("Account Holder", esc(p.name)) +
+        row("Player ID", p.uid) +
+        "<p>Share your Account ID with other founders to receive instant Empire Pay transfers.</p>",
+    );
   if (op === "reportSheet") return dialog("Empire report", reportSheet());
   if (op === "showcase") {
     featured = id;
@@ -833,32 +1151,50 @@ async function act(action) {
   }
   if (op === "logout") {
     if (localStorage.retry) return toast("Resolve the pending request first");
-    if (!confirm("Sign out? Unlinked guest progress may become inaccessible."))
-      return;
+    return dialog(
+      "Sign out",
+      "<p>Sign out? Unlinked guest progress may become inaccessible.</p>" +
+        button("Sign out", "confirmLogout", "gold") +
+        button("Cancel", "close"),
+    );
+  }
+  if (op === "confirmLogout") {
+    modal.close();
     voice.stop();
     go(0);
-    return local ? sync({ op }) : auth.logout();
+    return local ? sync({ op: "logout" }) : auth.logout();
   }
   if (op === "more")
     return dialog(
-      "More",
-      [3, 4, 5, 6]
+      "More Sections",
+      [3, 4, 5, 7, 8, 9, 10]
         .map((j) => button(icon(ni[j]) + nav[j], "nav:" + j))
         .join(""),
     );
   if (op === "alerts")
     return dialog(
-      "Inbox",
+      "Inbox & Activity",
       button(d.unread + " unread messages", "app:4") +
         history(d.logs.slice(0, 4)),
     );
   if (op === "nav") go(i);
+  if (op === "bizTab") {
+    go(2);
+    tab = i;
+  }
+  if (op === "marketTab") {
+    go(4);
+    tab = i;
+  }
+  if (op === "recordsTab") {
+    go(7);
+    tab = i;
+  }
   if (op === "jump") {
-    go(i === 2 ? 3 : 1);
-    tab = i === 1 ? 1 : 0;
+    go(i === 2 ? 5 : i === 1 ? 3 : 2);
   }
   if (op === "app") {
-    go(7);
+    go(6);
     app = i;
   }
   if (op === "tab") {
@@ -936,7 +1272,7 @@ async function act(action) {
     return sync();
   }
   if (op === "chat") {
-    go(7);
+    go(6);
     app = 4;
     chat = id;
     return sync({ op: "read", to: id });
@@ -1064,7 +1400,7 @@ async function poll() {
     await sync({ op: "view" }, true);
   setTimeout(
     poll,
-    d?.calls.some((c) => !c.end) ? 1500 : section === 7 ? 2500 : 10000,
+    d?.calls.some((c) => !c.end) ? 1500 : section === 6 ? 2500 : 10000,
   );
 }
 poll();

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "npm run build && node local.js",
     "start": "node local.js",
     "test": "node --test test/*.js",
     "build": "node build.js"

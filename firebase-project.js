@@ -1,2 +1,6 @@
-export const apiKey = "AIzaSyCkzcDulowL245TQshH4hONLY6LbDot2_s",
-  project = "pakora-message";
+export const apiKey =
+    typeof process !== "undefined" ? process.env.FIREBASE_API_KEY || "" : "",
+  project =
+    typeof process !== "undefined"
+      ? process.env.EMPIRE_FIRESTORE_PROJECT || ""
+      : "";
