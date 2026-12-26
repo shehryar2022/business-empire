@@ -3,6 +3,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { apiKey, project } from "../firebase-project.js";
 import { runWorld } from "../world.js";
 import { execute } from "../engine.js";
+import {
+  APP_VERSION,
+  UPDATE_NOTES,
+  checkClientVersion,
+  errorCodeFor,
+  getMinVersion,
+} from "../version.js";
 
 let session;
 const tmpSave = "/tmp/.empire-sandbox.json";
@@ -28,13 +35,64 @@ async function credential(identity) {
   return session.token;
 }
 
-function handleStandalone(req, res, body) {
-  if (req.method === "GET") return res.json({ mode: "standalone" });
+function readServerMeta(identity) {
+  let serverBuildId = identity?.buildId || "";
+  if (!serverBuildId) {
+    try {
+      const vp = process.cwd() + "/dist/version.json";
+      if (existsSync(vp)) {
+        serverBuildId = JSON.parse(readFileSync(vp, "utf8")).buildId || "";
+      }
+    } catch {}
+  }
+  return {
+    version: APP_VERSION,
+    minVersion: getMinVersion(),
+    buildId: serverBuildId,
+    notes: UPDATE_NOTES,
+  };
+}
+
+function handleStandalone(req, res, body, meta) {
+  if (req.method === "GET") return res.json({ mode: "standalone", meta });
   if (
     req.method !== "POST" ||
     !req.headers["content-type"]?.startsWith("application/json")
   )
-    return res.status(400).json({ error: "JSON required" });
+    return res.status(400).json({
+      error: "JSON required",
+      code: "ERR_INVALID_CONTENT",
+      source: "server",
+      time: Date.now(),
+      meta,
+    });
+  let x;
+  try {
+    x = typeof body === "string" ? JSON.parse(body || "{}") : body || {};
+  } catch {
+    return res.status(400).json({
+      error: "Malformed JSON request",
+      code: "ERR_INVALID_JSON",
+      source: "server",
+      time: Date.now(),
+      meta,
+    });
+  }
+  const vCheck = checkClientVersion({
+    clientVersion: req.headers["x-app-version"] || x.clientVersion,
+    buildId: req.headers["x-build-id"] || x.buildId,
+    serverBuildId: meta.buildId,
+  });
+  if (vCheck.updateRequired) {
+    return res.status(426).json({
+      updateRequired: true,
+      error: vCheck.reason || "Mandatory app update required",
+      code: "ERR_UPDATE_REQUIRED",
+      source: "update",
+      time: Date.now(),
+      meta,
+    });
+  }
   let db = {};
   try {
     if (existsSync(tmpSave)) db = JSON.parse(readFileSync(tmpSave, "utf8"));
@@ -52,7 +110,6 @@ function handleStandalone(req, res, body) {
       : null) || cookieSid;
   let sess = sid ? db.sessions[sid] : null;
   let uid = typeof sess === "string" ? sess : sess?.uid;
-  const x = typeof body === "string" ? JSON.parse(body || "{}") : body || {};
   const cookieFlags = "; HttpOnly; SameSite=Lax; Secure; Path=/";
   if (x.op === "logout") {
     if (sid) delete db.sessions[sid];
@@ -63,7 +120,13 @@ function handleStandalone(req, res, body) {
       .trim()
       .toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      return res.status(400).json({ error: "Valid Google email required" });
+      return res.status(400).json({
+        error: "Valid Google email required",
+        code: "ERR_GOOGLE_ACCOUNT",
+        source: "auth",
+        time: Date.now(),
+        meta,
+      });
     uid = "g_" + createHash("sha256").update(email).digest("hex").slice(0, 20);
     sid = randomUUID();
     db.sessions[sid] = { uid, email, isGuest: false };
@@ -74,7 +137,7 @@ function handleStandalone(req, res, body) {
     );
     res.setHeader("X-Session-Id", sid);
   } else if (!uid) {
-    if (x.op !== "login") return res.status(200).json({ login: true });
+    if (x.op !== "login") return res.status(200).json({ login: true, meta });
     sid = randomUUID();
     uid = randomUUID();
     db.sessions[sid] = { uid, email: "", isGuest: true };
@@ -86,10 +149,21 @@ function handleStandalone(req, res, body) {
     res.setHeader("X-Session-Id", sid);
   }
   const isLogin = x.op === "login" || x.op === "googleLogin";
-  const out =
-    x.op === "logout"
-      ? {}
-      : execute(db, uid, isLogin ? { op: "view" } : x);
+  let out;
+  try {
+    out =
+      x.op === "logout"
+        ? {}
+        : execute(db, uid, isLogin ? { op: "view" } : x);
+  } catch (err) {
+    return res.status(400).json({
+      error: err.message,
+      code: errorCodeFor(err.message, "ERR_GAME_ACTION"),
+      source: "engine",
+      time: Date.now(),
+      meta,
+    });
+  }
   if (x.op === "googleLogin" && x.name && db.users?.[uid]) {
     const cleanName = String(x.name).trim().slice(0, 24);
     if (cleanName && db.users[uid].name.startsWith("Founder ")) {
@@ -103,40 +177,80 @@ function handleStandalone(req, res, body) {
       email: typeof sess === "object" ? sess?.email || "" : "",
     };
   }
+  out.meta = meta;
   try {
     writeFileSync(tmpSave + ".tmp", JSON.stringify(db));
     renameSync(tmpSave + ".tmp", tmpSave);
-  } catch {}
+  } catch (err) {
+    console.error("Failed to persist standalone save:", err);
+  }
   return res.status(out.error ? 400 : 200).json(out);
 }
 
 export default async function game(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  let meta;
   try {
     const runtimePath = process.cwd() + "/.runtime/world.json";
     const identity = existsSync(runtimePath)
       ? JSON.parse(readFileSync(runtimePath, "utf8"))
       : { mode: "standalone" };
+    meta = readServerMeta(identity);
     const useFirebase =
       Boolean(project && apiKey && identity.refreshToken) &&
       process.env.EMPIRE_FIRESTORE_PROJECT === project;
 
     if (!useFirebase) {
-      return handleStandalone(req, res, req.body);
+      return handleStandalone(req, res, req.body, meta);
     }
 
     if (req.method === "GET")
-      return res.json({ serverUID: identity.localId, mode: "online" });
+      return res.json({ serverUID: identity.localId, mode: "online", meta });
     if (
       req.method !== "POST" ||
       !req.headers["content-type"]?.startsWith("application/json")
     )
-      return res.status(400).json({ error: "JSON required" });
+      return res.status(400).json({
+        error: "JSON required",
+        code: "ERR_INVALID_CONTENT",
+        source: "server",
+        time: Date.now(),
+        meta,
+      });
+
+    const vCheck = checkClientVersion({
+      clientVersion: req.headers["x-app-version"] || req.body?.clientVersion,
+      buildId: req.headers["x-build-id"] || req.body?.buildId,
+      serverBuildId: meta.buildId,
+    });
+    if (vCheck.updateRequired) {
+      return res.status(426).json({
+        updateRequired: true,
+        error: vCheck.reason || "Mandatory app update required",
+        code: "ERR_UPDATE_REQUIRED",
+        source: "update",
+        time: Date.now(),
+        meta,
+      });
+    }
+
     if (!req.headers.authorization?.startsWith("Bearer "))
-      return res.status(401).json({ error: "Sign in again" });
+      return res.status(401).json({
+        error: "Sign in again",
+        code: "ERR_AUTH_REQUIRED",
+        source: "auth",
+        time: Date.now(),
+        meta,
+      });
     const user = await verify(req.headers.authorization.slice(7));
     if (user.uid === identity.localId)
-      return res.status(403).json({ error: "Player account required" });
+      return res.status(403).json({
+        error: "Player account required",
+        code: "ERR_PLAYER_REQUIRED",
+        source: "auth",
+        time: Date.now(),
+        meta,
+      });
     const result = await runWorld({
       project,
       token: await credential(identity),
@@ -144,14 +258,28 @@ export default async function game(req, res) {
       google: user.google,
       cmd: req.body,
     });
-    return res.status(result.error ? 400 : 200).json(result);
+    if (result.error) {
+      return res.status(400).json({
+        error: result.error,
+        code: errorCodeFor(result.error, "ERR_GAME_ACTION"),
+        source: "engine",
+        time: Date.now(),
+        meta,
+      });
+    }
+    result.meta = meta;
+    return res.status(200).json(result);
   } catch (e) {
     const expired = e.code?.startsWith("auth/");
-    console.error("World request failed", expired ? "auth" : e.code || e.name);
+    console.error("World request failed", expired ? "auth" : e.code || e.name, e.message);
     return res.status(expired ? 401 : 503).json({
       error: expired
         ? "Session expired. Sign in again."
-        : "Online world is unavailable. Retry shortly.",
+        : e.message || "Online world is unavailable. Retry shortly.",
+      code: expired ? "ERR_INVALID_SESSION" : "ERR_WORLD_UNAVAILABLE",
+      source: expired ? "auth" : "server",
+      time: Date.now(),
+      meta,
     });
   }
 }

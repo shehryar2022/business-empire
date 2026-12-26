@@ -50,6 +50,10 @@ import {
   Power,
   Mail,
   Crown,
+  AlertTriangle,
+  RefreshCw,
+  Copy,
+  Trash2,
 } from "lucide";
 import * as voice from "./voice.js";
 const icons = {
@@ -94,10 +98,17 @@ const icons = {
   Power,
   Mail,
   Crown,
+  AlertTriangle,
+  RefreshCw,
+  Copy,
+  Trash2,
 };
 const $ = (s) => document.querySelector(s),
   root = $("#root"),
   modal = $("dialog"),
+  APP_VERSION =
+    typeof __APP_VERSION__ === "undefined" ? "3.1.0" : __APP_VERSION__,
+  BUILD_ID = typeof __BUILD_ID__ === "undefined" ? "" : __BUILD_ID__,
   local =
     typeof __EMPIRE_ONLINE__ === "undefined"
       ? ["localhost", "127.0.0.1"].includes(location.hostname)
@@ -185,40 +196,225 @@ let featured = "V6",
   hold,
   showDistrict = false,
   hideBalance = false,
+  updateState = null,
+  dismissedErrorId = "",
+  errorLog = (() => {
+    try {
+      return JSON.parse(sessionStorage.empireErrors || "[]");
+    } catch {
+      return [];
+    }
+  })(),
   settings = JSON.parse(localStorage.prefs || "{}");
-function toast(s) {
-  $("#toast").textContent = s;
-  clearTimeout(timer);
-  timer = setTimeout(() => ($("#toast").textContent = ""), 4500);
+
+function compareVersions(a, b) {
+  const parse = (v) =>
+    String(v || "0.0.0")
+      .replace(/^v/i, "")
+      .split("-")[0]
+      .split(".")
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a),
+    pb = parse(b);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
 }
+
+function toast(s, isError = false) {
+  const el = $("#toast");
+  el.classList.toggle("errorToast", isError);
+  el.textContent = s;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    el.textContent = "";
+    el.classList.remove("errorToast");
+  }, isError ? 6000 : 4500);
+}
+
+function saveErrorLog() {
+  try {
+    sessionStorage.empireErrors = JSON.stringify(errorLog.slice(0, 25));
+  } catch {}
+}
+
+function reportError(err, source = "App", context = "") {
+  const message =
+    (typeof err === "string" ? err : err?.message) || "Unexpected error";
+  const code =
+    err?.code ||
+    (err?.name === "AbortError"
+      ? "ERR_TIMEOUT"
+      : err?.name === "TypeError"
+        ? "ERR_NETWORK"
+        : "ERR_CLIENT");
+  const cleanSource = err?.source || source;
+  const now = Date.now();
+  const top = errorLog[0];
+  if (
+    top &&
+    top.code === code &&
+    top.message === message &&
+    now - top.time < 2000
+  ) {
+    toast(`[${code}] ${message}`, true);
+    return top;
+  }
+  const entry = {
+    id: crypto.randomUUID ? crypto.randomUUID() : String(now),
+    time: now,
+    source: cleanSource,
+    code,
+    message,
+    detail: context || err?.detail || "",
+  };
+  errorLog.unshift(entry);
+  if (errorLog.length > 25) errorLog.length = 25;
+  dismissedErrorId = "";
+  saveErrorLog();
+  toast(`[${code}] ${message}`, true);
+  const authNote = $("#authNote");
+  if (authNote) {
+    authNote.textContent = `[${code}] ${message}`;
+    authNote.className = "errorNote";
+  }
+  if (d && !updateState && !modal.open && !$("form :focus")) {
+    render();
+  }
+  return entry;
+}
+
+window.addEventListener("error", (ev) => {
+  if (ev.target && ev.target !== window && ev.target.tagName === "IMG") return;
+  reportError(
+    ev.error || ev.message || "Unhandled runtime error",
+    "Runtime",
+    ev.filename ? `${ev.filename.split("/").pop()}:${ev.lineno || 0}` : "",
+  );
+});
+
+window.addEventListener("unhandledrejection", (ev) => {
+  reportError(ev.reason || "Unhandled promise rejection", "Async");
+});
+
+function renderUpdateGate() {
+  if (!updateState) return;
+  if (modal.open) modal.close();
+  root.innerHTML = `<section class="start updateGate"><div class="splash updateCard">
+    <div class="crest">${logo}</div>
+    <small>MANDATORY UPDATE REQUIRED</small>
+    <h2>Update Required</h2>
+    <p class="updateReason">${esc(updateState.reason || "A newer required version is available. Update now to continue.")}</p>
+    <div class="verCompare">
+      <div><span>Installed</span><strong class="num">v${esc(APP_VERSION)}</strong></div>
+      ${icon("ChevronRight")}
+      <div><span>Latest</span><strong class="num pos">v${esc(updateState.latest || APP_VERSION)}</strong></div>
+    </div>
+    ${updateState.notes ? `<div class="updateNotes"><small>RELEASE NOTES</small><p>${esc(updateState.notes)}</p></div>` : ""}
+    ${button(icon("RefreshCw") + "Update Now", "applyUpdate", "gold")}
+  </div></section>`;
+  paint();
+}
+
+function triggerMandatoryUpdate(info = {}) {
+  updateState = {
+    latest: info.latest || info.version || APP_VERSION,
+    min: info.min || info.minVersion || APP_VERSION,
+    buildId: info.buildId || "",
+    notes: info.notes || "",
+    reason:
+      info.reason ||
+      "A mandatory update is required to protect your account and game state.",
+  };
+  voice.stop();
+  renderUpdateGate();
+}
+
+async function checkVersionUpdate(manual = false) {
+  try {
+    const res = await fetch("/version.json?t=" + Date.now(), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) throw Object.assign(Error("Version manifest unavailable"), { code: "ERR_UPDATE_CHECK" });
+    const data = await res.json();
+    const minNeeded =
+      data.minVersion && compareVersions(APP_VERSION, data.minVersion) < 0;
+    const newerVersion =
+      data.version && compareVersions(APP_VERSION, data.version) < 0;
+    const newerBuild =
+      Boolean(BUILD_ID && data.buildId) && data.buildId !== BUILD_ID;
+    if (minNeeded || newerVersion || newerBuild) {
+      triggerMandatoryUpdate({
+        latest: data.version,
+        min: data.minVersion,
+        buildId: data.buildId,
+        notes: data.notes,
+        reason: minNeeded
+          ? `Version v${APP_VERSION} is below required v${data.minVersion}.`
+          : `New update v${data.version} is live and required.`,
+      });
+      return true;
+    }
+    if (manual) toast("Up to date · v" + APP_VERSION);
+    return false;
+  } catch (e) {
+    if (manual) reportError(e, "Update", "Could not reach /version.json");
+    return false;
+  }
+}
+
 function dialog(title, s) {
   modal.innerHTML = button("×", "close", "close") + `<h2>${title}</h2>` + s;
   if (!modal.open) modal.showModal();
   paint();
 }
-function login(reason = "") {
+function login(reason = "", isError = false) {
+  if (updateState) return renderUpdateGate();
   const signed = !!user && !local;
   root.innerHTML = `<section class="start"><div class="splash"><div class="crest">${logo}</div>
- <small>FOUNDERS EDITION</small><h1>Business<br><i>Empire</i></h1>
+ <small>FOUNDERS EDITION · v${esc(APP_VERSION)}</small><h1>Business<br><i>Empire</i></h1>
  <div class="signature">BY DOWNFALL</div>
  <div class="choices">${signed ? button("Resume empire", "resume", "gold") + button("Switch account", "logout") : button(icon("Store") + "Continue as Guest", "guest", "gold") + button("Sign in with Google", "google")}</div>
- <p id="authNote" role="status">${esc(reason || (signed ? "Signed in · Reconnect to your world" : "Guest access stays separate from Google accounts."))}</p></div></section>`;
+ <p id="authNote" role="status" class="${isError ? "errorNote" : ""}">${esc(reason || (signed ? "Signed in · Reconnect to your world" : "Guest access stays separate from Google accounts."))}</p></div></section>`;
   paint();
 }
 async function api(x) {
-  let res = await fetch("/api/game", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(local
-        ? localStorage.localSession
-          ? { "X-Session-Id": localStorage.localSession }
-          : {}
-        : { Authorization: "Bearer " + (await auth.token()) }),
-    },
-    body: JSON.stringify(x),
-    signal: AbortSignal.timeout(25000),
-  });
+  let res;
+  try {
+    res = await fetch("/api/game", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-App-Version": APP_VERSION,
+        ...(BUILD_ID ? { "X-Build-Id": BUILD_ID } : {}),
+        ...(local
+          ? localStorage.localSession
+            ? { "X-Session-Id": localStorage.localSession }
+            : {}
+          : { Authorization: "Bearer " + (await auth.token()) }),
+      },
+      body: JSON.stringify({
+        ...x,
+        clientVersion: APP_VERSION,
+        buildId: BUILD_ID,
+      }),
+      signal: AbortSignal.timeout(25000),
+    });
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      throw Object.assign(Error("Server request timed out after 25s."), {
+        code: "ERR_TIMEOUT",
+        source: "network",
+      });
+    }
+    throw Object.assign(
+      Error("Network connection failed. Check connection and retry."),
+      { code: "ERR_NETWORK", source: "network" },
+    );
+  }
   if (local) {
     const sid = res.headers.get("X-Session-Id");
     if (sid !== null) {
@@ -227,18 +423,61 @@ async function api(x) {
     }
   }
   let data = await res.json().catch(() => null);
-  if (!data) throw Error("World connection failed. Tap Resume to reconnect.");
-  if (!res.ok && !data.error) throw Error("World unavailable. Retry shortly.");
+  if (res.status === 426 || data?.updateRequired) {
+    triggerMandatoryUpdate({
+      ...(data?.meta || {}),
+      reason: data?.error || "Mandatory app update required.",
+    });
+    throw Object.assign(
+      Error(data?.error || "Mandatory app update required."),
+      {
+        code: "ERR_UPDATE_REQUIRED",
+        source: "update",
+        definite: true,
+      },
+    );
+  }
+  if (data?.meta) {
+    const m = data.meta;
+    if (
+      (m.minVersion && compareVersions(APP_VERSION, m.minVersion) < 0) ||
+      (BUILD_ID && m.buildId && m.buildId !== BUILD_ID)
+    ) {
+      triggerMandatoryUpdate({
+        ...m,
+        reason: "A newer version of Business Empire is required.",
+      });
+    }
+  }
+  if (!data)
+    throw Object.assign(
+      Error("World connection failed. Invalid server response."),
+      { code: "ERR_BAD_RESPONSE", source: "network" },
+    );
+  if (!res.ok && !data.error)
+    throw Object.assign(Error("World unavailable (HTTP " + res.status + ")."), {
+      code: "ERR_HTTP_" + res.status,
+      source: "server",
+    });
   if (!local && !data.me && !data.error)
-    throw Error("Online world unavailable. Try again shortly.");
+    throw Object.assign(Error("Online world unavailable. Try again shortly."), {
+      code: "ERR_WORLD_UNAVAILABLE",
+      source: "server",
+    });
   if (data.error) {
     let e = Error(data.error);
+    e.code = data.code || "ERR_REQUEST_FAILED";
+    e.source = data.source || "engine";
     e.definite = res.status === 400;
     throw e;
   }
   return data;
 }
 async function sync(x = { op: "view" }, quiet = false) {
+  if (updateState) {
+    renderUpdateGate();
+    return;
+  }
   if (busy) {
     if (!quiet) toast("Please wait for sync");
     return;
@@ -254,6 +493,8 @@ async function sync(x = { op: "view" }, quiet = false) {
         !x.id
       )
         throw Object.assign(Error("Resolve pending request in Profile"), {
+          code: "ERR_PENDING_RETRY",
+          source: "client",
           definite: false,
         });
       x.id ??= crypto.randomUUID();
@@ -306,8 +547,9 @@ async function sync(x = { op: "view" }, quiet = false) {
       JSON.parse(localStorage.retry || "null")?.x.id === x.id
     )
       delete localStorage.retry;
-    if (!d) login(e.message);
-    toast(e.message);
+    if (updateState) return;
+    if (!d) login(`[${e.code || "ERR"}] ${e.message}`, true);
+    reportError(e, e.source || "Sync", `op: ${x.op}`);
   } finally {
     busy = false;
   }
@@ -332,14 +574,16 @@ function notify(msg) {
   }
 }
 function render() {
+  if (updateState) return renderUpdateGate();
   let n = (i) =>
     button(
       icon(ni[i]) + "<span>" + nav[i] + "</span>",
       "nav:" + i,
       section === i ? "active" : "",
     );
+  const activeErr = errorLog.length && errorLog[0].id !== dismissedErrorId ? errorLog[0] : null;
   root.dataset.scene = section === 0 ? "dashboard" : "menu";
-  root.innerHTML = `<aside>${logo}<div class="sideLinks">${nav.map((_, i) => n(i)).join("")}</div><footer><div class="statusTag"><i class="beacon"></i>${local ? "Local Sandbox" : "Online · " + d.directory.length + " Founders"}</div></footer></aside>
+  root.innerHTML = `<aside>${logo}<div class="sideLinks">${nav.map((_, i) => n(i)).join("")}</div><footer><div class="statusTag"><i class="beacon"></i>${local ? "Local Sandbox" : "Online · " + d.directory.length + " Founders"} · v${esc(APP_VERSION)}</div></footer></aside>
  <main><header class="topBar">
   <div class="playerChip" data-act="nav:7">
     <div class="avatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
@@ -349,9 +593,11 @@ function render() {
     ${button(icon("Wallet") + "<span>Empire Pay</span>", "app:0", "ghostBtn headerPayBtn")}
     ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
     ${button(icon("Bell"), "alerts", "iconBtn")}
+    ${button(icon("AlertTriangle") + (errorLog.length ? `<em>${errorLog.length}</em>` : ""), "errors", "iconBtn errBtn" + (errorLog.length ? " hasErrors" : ""))}
     ${button(icon("Power"), "logout", "iconBtn")}
   </div>
  </header>
+ ${activeErr ? `<div class="errorBanner" role="alert"><div class="errBannerBody">${icon("AlertTriangle")}<div><span class="errCode">${esc(activeErr.code)}</span><strong>${esc(activeErr.message)}</strong><small>${esc(activeErr.source)} · ${date(activeErr.time)}</small></div></div><div class="errBannerActions">${button("Details", "errors", "ghostBtn")}${button("Dismiss", "dismissError", "linkBtn")}</div></div>` : ""}
  ${localStorage.retry ? button("Unresolved request · Review", "nav:7") : ""}
  ${[home, businessesView, propertiesView, market, garage, mobile, records, profileAndSupport][section]()}</main>
  <nav>${[0, 1, 2, 5].map(n).join("")}${button(icon("Menu") + "<span>More</span>", "more")}</nav>`;
@@ -820,6 +1066,9 @@ function profileAndSupport() {
             .join(" · ") || "Buy your first asset",
         ) +
         form("name", input("text", "New display name"), "Rename") +
+        row("App Version", "v" + esc(APP_VERSION) + (BUILD_ID ? " · " + esc(BUILD_ID.slice(-6)) : "")) +
+        button(icon("RefreshCw") + "Check for Updates", "checkUpdate") +
+        button(icon("AlertTriangle") + "Error Log (" + errorLog.length + ")", "errors") +
         button("Sign out", "logout") +
         (retry?.uid === p.uid ? button("Retry " + retry.x.op, "retry") : ""),
     ) +
@@ -1162,13 +1411,14 @@ async function act(action) {
     try {
       await (op === "guest" ? auth.guest() : auth.google());
     } catch (error) {
-      login(
+      const msg =
         error.code === "auth/popup-closed-by-user"
           ? "Google window closed. Try again."
           : error.code === "auth/network-request-failed"
             ? "Check your connection and try again."
-            : error.message,
-      );
+            : error.message;
+      reportError({ ...error, message: msg }, "Auth");
+      login(`[${error.code || "ERR_AUTH"}] ${msg}`, true);
     }
     return;
   }
@@ -1300,16 +1550,70 @@ async function act(action) {
     chat = id;
     return sync({ op: "read", to: id });
   }
+  if (op === "applyUpdate") {
+    delete localStorage.retry;
+    const url =
+      location.pathname +
+      "?upd=" +
+      encodeURIComponent(updateState?.buildId || updateState?.latest || Date.now());
+    return location.replace(url);
+  }
+  if (op === "checkUpdate") return checkVersionUpdate(true);
+  if (op === "dismissError") {
+    dismissedErrorId = errorLog[0]?.id || "";
+    return render();
+  }
+  if (op === "clearErrors") {
+    errorLog.length = 0;
+    dismissedErrorId = "";
+    saveErrorLog();
+    modal.close();
+    toast("Error log cleared");
+    return render();
+  }
+  if (op === "copyErrors") {
+    const report = errorLog
+      .map(
+        (e) =>
+          `[${new Date(e.time).toISOString()}] [${e.source}] ${e.code}: ${e.message}${e.detail ? " (" + e.detail + ")" : ""}`,
+      )
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(report || "No recorded errors");
+      toast("Error report copied");
+    } catch {
+      reportError("Clipboard permission unavailable", "Client");
+    }
+    return;
+  }
+  if (op === "errors") {
+    return dialog(
+      "Error & Diagnostics Log",
+      `<p>All recent client, network, auth, and server errors appear here with their error codes.</p>` +
+        (errorLog.length
+          ? `<div class="errActions">${button(icon("Copy") + "Copy Report", "copyErrors", "ghostBtn")}${button(icon("Trash2") + "Clear Log", "clearErrors")}</div>` +
+            `<div class="errList">${errorLog
+              .map(
+                (e) =>
+                  `<div class="errItem"><div class="errMeta"><span class="errCode">${esc(e.code)}</span><span>${esc(e.source)} · ${date(e.time)}</span></div><strong>${esc(e.message)}</strong>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}</div>`,
+              )
+              .join("")}</div>`
+          : blank("No errors recorded in this session.")),
+    );
+  }
   if (op === "dial") {
     toast("Requesting microphone and connecting…");
-    return voice.dial(id, signal);
+    return voice.dial(id, signal).catch((err) => {
+      reportError(err, "Voice", "Dial failed");
+      throw err;
+    });
   }
   if (op === "voice") return voice.control(id);
   render();
 }
 document.onclick = (e) => {
   let a = e.target.closest("[data-act]");
-  if (a) act(a.dataset.act).catch((e) => toast(e.message));
+  if (a) act(a.dataset.act).catch((err) => reportError(err, "Action", a.dataset.act));
 };
 document.oninput = (e) => {
   if (e.target.name === "search")
@@ -1394,6 +1698,8 @@ document.onkeydown = (e) => {
 document.onkeyup = release;
 window.onoffline = () => toast("Offline · transactions paused");
 applyPrefs();
+checkVersionUpdate(false);
+window.addEventListener("focus", () => checkVersionUpdate(false));
 if (local) sync();
 else
   import("./auth.js")
@@ -1403,6 +1709,7 @@ else
         user = u;
 
         if (u) {
+          if (updateState) return renderUpdateGate();
           root.innerHTML =
             '<div class="start"><div class="splash"><h2>Loading your district…</h2></div></div>';
           m.readPrefs(u.uid)
@@ -1412,7 +1719,7 @@ else
                 applyPrefs();
               }
             })
-            .catch(() => {});
+            .catch((err) => reportError(err, "Preferences"));
           sync();
         } else {
           d = p = null;
@@ -1420,9 +1727,16 @@ else
         }
       });
     })
-    .catch(() => login("Authentication unavailable. Tap to retry."));
+    .catch((err) => {
+      reportError(err, "Auth", "Auth module failed to load");
+      login("Authentication unavailable. Tap to retry.", true);
+    });
 async function poll() {
+  if (!updateState && navigator.onLine && !document.hidden) {
+    await checkVersionUpdate(false);
+  }
   if (
+    !updateState &&
     p &&
     navigator.onLine &&
     (!document.hidden || d.calls.some((c) => !c.end))

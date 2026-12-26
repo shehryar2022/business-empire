@@ -1489,3 +1489,173 @@ nav {
     color: var(--gold);
   }
 }
+
+/* Error System & Mandatory Update Gate */
+.errBtn.hasErrors {
+  border-color: rgba(255, 102, 118, 0.7);
+  background: rgba(165, 24, 44, 0.35);
+  color: #ffb0b9;
+}
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(145, 20, 38, 0.92), rgba(74, 12, 24, 0.95));
+  border: 1px solid rgba(255, 130, 145, 0.55);
+  box-shadow: 0 8px 24px rgba(100, 10, 24, 0.35);
+}
+.errBannerBody {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.errBannerBody svg {
+  color: #ffd370;
+  margin-top: 2px;
+}
+.errBannerBody strong {
+  display: block;
+  color: #fff;
+  font-size: 0.92rem;
+}
+.errBannerBody small {
+  margin-top: 2px;
+  color: #ffd2d8;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+.errBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.errBannerActions button {
+  margin: 0;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.errCode {
+  display: inline-block;
+  font-family: var(--title);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 215, 130, 0.2);
+  border: 1px solid rgba(255, 215, 130, 0.45);
+  color: #ffe39c;
+  margin-right: 6px;
+}
+#toast.errorToast:not(:empty) {
+  background: linear-gradient(135deg, #b81931, #6b0c1c);
+  color: #fff;
+  border: 1px solid rgba(255, 160, 172, 0.6);
+}
+.errorNote {
+  color: #ff9eab !important;
+  font-weight: 600;
+}
+.errActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.errActions button {
+  margin: 0;
+}
+.errList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+.errItem {
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(11, 22, 44, 0.85);
+  border: 1px solid rgba(255, 120, 135, 0.28);
+}
+.errMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.errItem strong {
+  display: block;
+  color: #fff;
+  font-size: 0.9rem;
+}
+.errItem small {
+  margin-top: 4px;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+.updateCard h2 {
+  margin: 8px 0;
+  font-size: 2rem;
+}
+.updateReason {
+  color: #d7e5fb;
+  margin-bottom: 16px;
+}
+.verCompare {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(8, 17, 36, 0.82);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.verCompare span {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.verCompare strong {
+  font-family: var(--title);
+  font-size: 1.35rem;
+}
+.updateNotes {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(12, 26, 52, 0.72);
+  border: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.updateNotes p {
+  margin: 4px 0 0;
+  color: #e4eeff;
+}
+.updateCard .gold {
+  width: 100%;
+  min-height: 50px;
+}
+@media (max-width: 760px) {
+  .errorBanner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .errBannerActions {
+    justify-content: flex-end;
+  }
+}
+
