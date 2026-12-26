@@ -41,7 +41,13 @@ Assessed every 24 hours regardless of uncollected profit/rent:
 - **Vehicles**: Normal `0.30%` BC/day; Premium `0.50%` BC + `0.02%` WC/day; Luxury `0.75%` BC + `0.05%` WC + `0.15 BE/day`.
 - **Late Penalty & Freeze**: Day 1 due -> Days 2–6 accrue `+5%/day` late penalty (strictly **capped at 50%** of principal) -> Day 7+ unpaid freezes account (`buy`, `upgrade`, `trade`, `sell`, outgoing `transfer` blocked; `EMPIRE PAY`, tax payment, incoming cash, messages & support remain active). Full payment automatically restores `Active` status.
 
-## 6. Prepaid SIM System (Configurable Tariffs)
-- **SIM Load**: `WC` only, `1,000 WC` min to `100,000 WC` max per transaction (+ `2.5%` tax), credited to `sim.balance`.
-- **Packages**: Daily package base **`1,000 BC`** (+ `2.5%` tax = `1,025 BC`); Weekly & Monthly packages priced in `WC` (+ `2.5%` tax) across Call, SMS, Data, and Combined tiers.
-- **Pay-Per-Use Tariffs (when package allowance inactive)**: `2 WC/min` connected call (`0` on missed/rejected/failed), `0.5 WC` per delivered SIM SMS (`0` on failed), `2.5%` SIM-to-SIM transfer fee. All tariffs & package allowances are configurable in `/economy.config.js` & `/catalog.js`.
+## 6. Complete SIM Package & Transfer System (Configurable Tariffs)
+- **Active Package Requirement**: An active (unexpired) SIM package is mandatory for outgoing connected Calls, SMS/messages, SIM monetary balance transfers, and package-based Internet Data sessions.
+- **SIM Load**: `WC` only, `1,000 WC` min to `100,000 WC` max per transaction (+ `2.5%` tax), credited directly to `sim.balance` (kept strictly separate from MB/GB, Call minutes, and SMS counts).
+- **Daily Packages (BC Only)**: `Daily Basic` (`3,000 BC`, 500 MB / 20m / 15 SMS), `Daily Plus` (`5,000 BC`, 1 GB / 40m / 30 SMS), `Daily Premium` (`8,000 BC`, 2 GB / 60m / 50 SMS).
+- **Weekly & Monthly Packages**: Base + schedule-rotating offers alternating between `BC` and `WC` (`Weekly Basic` 15k BC, `Weekly Plus` 25k BC, `Weekly Premium` 500 WC; `Monthly Basic` 50k BC, `Monthly Plus` 2,000 WC, `Monthly Premium` 4,000 WC), each + `2.5%` purchase tax.
+- **Offer Rotation & Independent Package Protection**: Offers rotate on authoritative Daily (`24h`), Weekly (`7d`), and Monthly (`30d`) cycles. Purchased packages are stored independently with their own activation/expiry timestamps and remaining allowances—never cancelled, shortened, or reset by new offers.
+- **Rare 1% BC Offers**: Independent per-player cryptographic `1%` appearance chance once per Weekly/Monthly cycle (`RW_BC`, `RM_BC`), visible and purchasable only by qualifying players.
+- **SIM Monetary Transfers & Non-Stacking Policy**: Daily transfer counts (`3`–`35/day`), max-per-transfer (`10,000`–`500,000`), and daily volume limits (`20,000`–`7,500,000`) follow the active package tier (`+2.5%` SIM transfer fee). When multiple active packages exist simultaneously, **effective limits use the `MAX_ACTIVE_TIER` non-stacking policy** (taking the maximum of each limit across active packages without summing them). Daily counters reset automatically at UTC day boundaries.
+- **Zero-Charge Unconnected Rules**: Missed, rejected, cancelled, and blocked calls/SMS deduct zero minutes/SMS. Data usage deducts strictly connected package MB without unlimited plans.
+

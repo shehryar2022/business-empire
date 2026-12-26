@@ -14,6 +14,8 @@ import {
   legacyCatalog,
   CUSTOM_SIM_FEE_WC,
   FREE_EXEC_PACK,
+  ROTATING_PACK_TEMPLATES,
+  RARE_BC_OFFERS,
 } from "./catalog.js";
 
 const min = 60000,
@@ -104,10 +106,219 @@ function auditLog(p, t, type, detail = "") {
   if (p.audit.length > 80) p.audit.length = 80;
 }
 
-function pushSimUsage(sim, t, type, detail, costWcCents = 0) {
+function pushSimUsage(sim, t, type, detail, costCents = 0, extra = {}) {
   sim.usage ??= [];
-  sim.usage.unshift({ t, type, detail, cost: costWcCents });
-  if (sim.usage.length > 60) sim.usage.length = 60;
+  sim.usage.unshift({ t, type, detail, cost: costCents, ...extra });
+  if (sim.usage.length > 80) sim.usage.length = 80;
+}
+
+export function rollRareChance() {
+  return randomInt(0, 100) < ECONOMY_CONFIG.simRareOfferChancePct;
+}
+
+export function getOfferSchedule(t = Date.now()) {
+  const dayMs = day;
+  const weekMs = ECONOMY_CONFIG.simCycleHours.Weekly * 60 * min;
+  const monthMs = ECONOMY_CONFIG.simCycleHours.Monthly * 60 * min;
+  const dayEpoch = Math.floor(t / dayMs);
+  const weekEpoch = Math.floor(t / weekMs);
+  const monthEpoch = Math.floor(t / monthMs);
+  const dailyList = ROTATING_PACK_TEMPLATES.Daily;
+  const weeklyList = ROTATING_PACK_TEMPLATES.Weekly;
+  const monthlyList = ROTATING_PACK_TEMPLATES.Monthly;
+  return {
+    dayEpoch,
+    weekEpoch,
+    monthEpoch,
+    dailyNextAt: (dayEpoch + 1) * dayMs,
+    weeklyNextAt: (weekEpoch + 1) * weekMs,
+    monthlyNextAt: (monthEpoch + 1) * monthMs,
+    dailyRotating: dailyList[dayEpoch % dailyList.length],
+    weeklyRotating: weeklyList[weekEpoch % weeklyList.length],
+    monthlyRotating: monthlyList[monthEpoch % monthlyList.length],
+  };
+}
+
+function ensureRareOfferRolls(sim, t) {
+  if (!sim || !t) return;
+  sim.offerRolls ??= {};
+  const schedule = getOfferSchedule(t);
+  if (sim.offerRolls.weeklyEpoch !== schedule.weekEpoch) {
+    sim.offerRolls.weeklyEpoch = schedule.weekEpoch;
+    sim.offerRolls.weeklyWon = rollRareChance();
+    sim.offerRolls.weeklyClaimed = false;
+  }
+  if (sim.offerRolls.monthlyEpoch !== schedule.monthEpoch) {
+    sim.offerRolls.monthlyEpoch = schedule.monthEpoch;
+    sim.offerRolls.monthlyWon = rollRareChance();
+    sim.offerRolls.monthlyClaimed = false;
+  }
+}
+
+export function getActiveSimPackages(sim, t) {
+  if (!sim || !Array.isArray(sim.packages)) return [];
+  return sim.packages
+    .filter((pk) => pk && pk.expiresAt > t)
+    .sort((a, b) => a.expiresAt - b.expiresAt);
+}
+
+export function syncSimPackages(sim, t) {
+  if (!sim) return;
+  const now = t || 0;
+  sim.packages ??= [];
+  const dayEpoch = Math.floor(now / day);
+  if (!sim.dailyTransfer || sim.dailyTransfer.dayEpoch !== dayEpoch) {
+    sim.dailyTransfer = { dayEpoch, count: 0, amount: 0 };
+  }
+  // One-time migration for legacy single-package saves
+  if (
+    sim.packages.length === 0 &&
+    (sim.expiry || 0) > 0 &&
+    (sim.pack || sim.ms || sim.sms || sim.dataMb)
+  ) {
+    const tpl =
+      item(sim.pack) || (sim.pack === "FREE_S2" ? FREE_EXEC_PACK : null);
+    sim.packages.push({
+      uid: `legacy:${sim.pack || "PACK"}:${sim.expiry}`,
+      id: sim.pack || "LEGACY",
+      name: tpl?.name || sim.pack || "Legacy SIM Package",
+      period: tpl?.period || "Legacy",
+      currency: tpl?.c || "BC",
+      activatedAt: Math.max(0, sim.expiry - (tpl?.days || 1) * day),
+      expiresAt: sim.expiry,
+      ms: Math.max(0, sim.ms || 0),
+      totalMs: Math.max(0, (tpl?.minutes || 0) * min, sim.ms || 0),
+      sms: Math.max(0, sim.sms || 0),
+      totalSms: Math.max(0, tpl?.sms || 0, sim.sms || 0),
+      dataMb: Math.max(0, sim.dataMb || 0),
+      totalDataMb: Math.max(0, tpl?.dataMb || 0, sim.dataMb || 0),
+      transfersPerDay: tpl?.transfersPerDay || 0,
+      maxPerTransfer: tpl?.maxPerTransfer || 0,
+      dailyAmount: tpl?.dailyAmount || 0,
+      expiredLogged: false,
+    });
+  }
+
+  for (const pk of sim.packages) {
+    if (pk.expiresAt <= now) {
+      pk.ms = 0;
+      pk.sms = 0;
+      pk.dataMb = 0;
+      if (!pk.expiredLogged) {
+        pk.expiredLogged = true;
+        pushSimUsage(
+          sim,
+          pk.expiresAt || now,
+          "Package Expired",
+          `${pk.name || pk.id} expired · unused allowances cleared`,
+          0,
+          { category: "pack_expire", packageId: pk.id, packageUid: pk.uid },
+        );
+      }
+    }
+  }
+
+  const active = getActiveSimPackages(sim, now);
+  const expired = sim.packages
+    .filter((pk) => pk && pk.expiresAt <= now)
+    .sort((a, b) => b.expiresAt - a.expiresAt)
+    .slice(0, 15);
+  sim.packages = [...active, ...expired];
+
+  sim.ms = active.reduce((sum, pk) => sum + Math.max(0, pk.ms || 0), 0);
+  sim.sms = active.reduce((sum, pk) => sum + Math.max(0, pk.sms || 0), 0);
+  sim.dataMb = active.reduce((sum, pk) => sum + Math.max(0, pk.dataMb || 0), 0);
+  sim.expiry = active.length
+    ? Math.max(...active.map((pk) => pk.expiresAt))
+    : 0;
+  sim.pack = active.length ? active[0].id : "";
+}
+
+export function effectiveTransferPolicy(sim, t) {
+  syncSimPackages(sim, t);
+  const active = getActiveSimPackages(sim, t);
+  // Multi-package transfer policy: MAX_ACTIVE_TIER (never stack daily counts or limits)
+  const transfersPerDay = active.reduce(
+    (m, pk) => Math.max(m, pk.transfersPerDay || 0),
+    0,
+  );
+  const maxPerTransfer = active.reduce(
+    (m, pk) => Math.max(m, pk.maxPerTransfer || 0),
+    0,
+  );
+  const dailyAmount = active.reduce(
+    (m, pk) => Math.max(m, pk.dailyAmount || 0),
+    0,
+  );
+  const usedTodayCount = sim?.dailyTransfer?.count || 0;
+  const usedTodayAmount = sim?.dailyTransfer?.amount || 0;
+  return {
+    policy: ECONOMY_CONFIG.simMultiPackageTransferPolicy,
+    hasActivePackage: active.length > 0,
+    activeCount: active.length,
+    transfersPerDay,
+    maxPerTransfer,
+    dailyAmount,
+    usedTodayCount,
+    usedTodayAmount,
+    remainingCount: Math.max(0, transfersPerDay - usedTodayCount),
+    remainingAmount: Math.max(0, dailyAmount - usedTodayAmount),
+  };
+}
+
+function consumeCallMs(sim, neededMs, t) {
+  if (!sim || neededMs <= 0) return 0;
+  let left = neededMs;
+  for (const pk of getActiveSimPackages(sim, t)) {
+    if (left <= 0) break;
+    const avail = Math.max(0, pk.ms || 0);
+    if (avail <= 0) continue;
+    const take = Math.min(avail, left);
+    pk.ms -= take;
+    left -= take;
+  }
+  syncSimPackages(sim, t);
+  return neededMs - left;
+}
+
+function consumeSms(sim, count, t) {
+  syncSimPackages(sim, t);
+  check(
+    sim && getActiveSimPackages(sim, t).length > 0 && (sim.sms || 0) >= count,
+    "Active SIM package with remaining SMS required",
+  );
+  let left = count;
+  for (const pk of getActiveSimPackages(sim, t)) {
+    if (left <= 0) break;
+    const avail = Math.max(0, pk.sms || 0);
+    if (avail <= 0) continue;
+    const take = Math.min(avail, left);
+    pk.sms -= take;
+    left -= take;
+  }
+  syncSimPackages(sim, t);
+}
+
+function consumeDataMb(sim, mb, t) {
+  syncSimPackages(sim, t);
+  check(
+    sim && getActiveSimPackages(sim, t).length > 0,
+    "Active SIM package required for Internet data",
+  );
+  check(
+    (sim.dataMb || 0) >= mb,
+    "Insufficient active SIM package data remaining",
+  );
+  let left = mb;
+  for (const pk of getActiveSimPackages(sim, t)) {
+    if (left <= 0) break;
+    const avail = Math.max(0, pk.dataMb || 0);
+    if (avail <= 0) continue;
+    const take = Math.min(avail, left);
+    pk.dataMb -= take;
+    left -= take;
+  }
+  syncSimPackages(sim, t);
 }
 
 function player(uid, t, db) {
@@ -214,6 +425,9 @@ function normalize(p, db, t = 0) {
     p.sim.sms ??= 0;
     p.sim.dataMb ??= 0;
     p.sim.usage ??= [];
+    p.sim.packages ??= [];
+    p.sim.offerRolls ??= {};
+    syncSimPackages(p.sim, t);
   }
 }
 
@@ -526,13 +740,39 @@ function worth(p, q) {
 
 function hasCallFunds(p, t) {
   if (!p.sim) return false;
-  if (p.sim.expiry > t && p.sim.ms > 0) return true;
-  return (p.sim.balance || 0) >= ECONOMY_CONFIG.simTariffs.callWcPerMin * 100;
+  syncSimPackages(p.sim, t);
+  return getActiveSimPackages(p.sim, t).some((pk) => (pk.ms || 0) > 0);
 }
 
-function finish(c, t, reason) {
+function finish(c, t, reason, db = null) {
   c.state = reason;
   c.end = t;
+  if (db && c.start && (c.billedMs || 0) > 0 && !c.callLogged) {
+    c.callLogged = true;
+    const secs = Math.max(1, Math.round(c.billedMs / 1000));
+    const pA = db.users?.[c.from];
+    const pB = db.users?.[c.to];
+    if (pA?.sim) {
+      pushSimUsage(
+        pA.sim,
+        t,
+        "Call Connected",
+        `To ${pB?.sim?.id || pB?.publicId || c.to} · ${secs}s`,
+        0,
+        { category: "call", durationSec: secs, peer: c.to },
+      );
+    }
+    if (pB?.sim) {
+      pushSimUsage(
+        pB.sim,
+        t,
+        "Call Connected",
+        `From ${pA?.sim?.id || pA?.publicId || c.from} · ${secs}s`,
+        0,
+        { category: "call", durationSec: secs, peer: c.from },
+      );
+    }
+  }
   delete c.offer;
   delete c.answer;
 }
@@ -540,21 +780,24 @@ function finish(c, t, reason) {
 function meter(db, c, t) {
   if (c.end) return;
   if (!c.start) {
-    if (t - c.t >= 45000) finish(c, t, c.answer ? "Failed" : "Missed");
+    if (t - c.t >= 45000) finish(c, t, c.answer ? "Failed" : "Missed", db);
     return;
   }
   const simA = db.users[c.from]?.sim;
   const simB = db.users[c.to]?.sim;
   if (!simA || !simB) {
-    finish(c, c.last || t, "Ended");
+    finish(c, c.last || t, "Ended", db);
     return;
   }
+  syncSimPackages(simA, t);
+  syncSimPackages(simB, t);
   const capFor = (sim) => {
-    if (sim.expiry > c.last && sim.ms > 0) {
-      return Math.min(sim.ms, Math.max(0, sim.expiry - c.last));
-    }
-    const perMsWcCents = (ECONOMY_CONFIG.simTariffs.callWcPerMin * 100) / min;
-    return perMsWcCents > 0 ? Math.floor((sim.balance || 0) / perMsWcCents) : 0;
+    const active = getActiveSimPackages(sim, c.last);
+    if (!active.length || (sim.ms || 0) <= 0) return 0;
+    return active.reduce(
+      (sum, pk) => sum + Math.min(Math.max(0, pk.ms || 0), Math.max(0, pk.expiresAt - c.last)),
+      0,
+    );
   };
   let until = Math.min(
     t,
@@ -564,26 +807,14 @@ function meter(db, c, t) {
     c.pingB + 15000,
   );
   let d = Math.max(0, until - c.last);
-  for (const sim of [simA, simB]) {
-    if (d <= 0) continue;
-    if (sim.expiry > c.last && sim.ms > 0) {
-      const usedMs = Math.min(d, sim.ms);
-      sim.ms -= usedMs;
-      const rem = d - usedMs;
-      if (rem > 0) {
-        const charge = Math.ceil((rem / min) * ECONOMY_CONFIG.simTariffs.callWcPerMin * 100);
-        sim.balance = Math.max(0, (sim.balance || 0) - charge);
-        pushSimUsage(sim, t, "Call (Pay-As-You-Go)", `${Math.ceil(rem / 1000)}s connected`, charge);
-      }
-    } else {
-      const charge = Math.ceil((d / min) * ECONOMY_CONFIG.simTariffs.callWcPerMin * 100);
-      sim.balance = Math.max(0, (sim.balance || 0) - charge);
-      pushSimUsage(sim, t, "Call (Pay-As-You-Go)", `${Math.ceil(d / 1000)}s connected`, charge);
-    }
+  if (d > 0) {
+    consumeCallMs(simA, d, t);
+    consumeCallMs(simB, d, t);
+    c.billedMs = (c.billedMs || 0) + d;
   }
   c.last += d;
-  if (until < t || (!capFor(simA) && !simA.ms) || (!capFor(simB) && !simB.ms))
-    finish(c, c.last, "Ended");
+  if (until < t || (simA.ms || 0) <= 0 || (simB.ms || 0) <= 0)
+    finish(c, c.last, "Ended", db);
 }
 
 function clean(s, n = 400) {
@@ -642,6 +873,7 @@ const FROZEN_BLOCKED_OPS = new Set([
   "exchange",
   "simLoad",
   "simTransfer",
+  "useData",
   "customSim",
   "deposit",
   "pause",
@@ -655,6 +887,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   db.messages ??= {};
   let p = (db.users[uid] ??= player(uid, t, db));
   normalize(p, db, t);
+  if (p.sim) ensureRareOfferRolls(p.sim, t);
   let q = quotes(t);
   let { op, id, ref, c, qty, to } = x;
 
@@ -897,37 +1130,125 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               sms: p.sim?.sms || 0,
               dataMb: p.sim?.dataMb || 0,
               expiry: p.sim?.expiry || 0,
+              packages: p.sim?.packages || [],
+              dailyTransfer: p.sim?.dailyTransfer || {
+                dayEpoch: Math.floor(t / day),
+                count: 0,
+                amount: 0,
+              },
+              offerRolls: p.sim?.offerRolls || {},
               usage: p.sim?.usage || [],
               ...(p.sim?.pack ? { pack: p.sim.pack } : {}),
               ...(p.sim?.freeDay !== undefined ? { freeDay: p.sim.freeDay } : {}),
             };
-            pushSimUsage(p.sim, t, "SIM Activated", `${a.name} (${nextSimId})`, 0);
+            ensureRareOfferRolls(p.sim, t);
+            syncSimPackages(p.sim, t);
+            pushSimUsage(p.sim, t, "SIM Activated", `${a.name} (${nextSimId})`, 0, {
+              category: "sim_activate",
+            });
           } else if (a.sim) {
             check(
               p.sim && (a.sim === "ALL" || p.sim.type === a.sim),
-              "Choose a matching SIM for this package",
+              "Install a SIM before purchasing a package",
             );
+            const schedule = getOfferSchedule(t);
+            ensureRareOfferRolls(p.sim, t);
+            if (a.isRotating) {
+              const activeRotIds = [
+                schedule.dailyRotating.id,
+                schedule.weeklyRotating.id,
+                schedule.monthlyRotating.id,
+              ];
+              check(
+                activeRotIds.includes(a.id),
+                "Rotating offer is not active in the current cycle",
+              );
+            }
+            if (a.isRare) {
+              if (a.id === RARE_BC_OFFERS.Weekly.id) {
+                check(
+                  p.sim.offerRolls?.weeklyEpoch === schedule.weekEpoch &&
+                    p.sim.offerRolls.weeklyWon &&
+                    !p.sim.offerRolls.weeklyClaimed,
+                  "Rare Weekly BC offer is not unlocked for your account",
+                );
+              } else if (a.id === RARE_BC_OFFERS.Monthly.id) {
+                check(
+                  p.sim.offerRolls?.monthlyEpoch === schedule.monthEpoch &&
+                    p.sim.offerRolls.monthlyWon &&
+                    !p.sim.offerRolls.monthlyClaimed,
+                  "Rare Monthly BC offer is not unlocked for your account",
+                );
+              } else {
+                throw Error("Unknown rare offer");
+              }
+            }
+            syncSimPackages(p.sim, t);
+            const activePackages = getActiveSimPackages(p.sim, t);
             check(
-              p.sim.expiry <= t || (!p.sim.ms && !p.sim.sms && !p.sim.dataMb),
-              "Current SIM package is still active",
+              activePackages.length < 12,
+              "Maximum concurrent active SIM packages reached",
             );
-            post(a.name, cur, -totalCents, taxCents, {
+            const simTaxRate = ECONOMY_CONFIG.simPackagePurchaseTaxRate;
+            const packTaxCents = Math.round(baseCents * simTaxRate);
+            const packTotalCents = baseCents + packTaxCents;
+            post(a.name, cur, -packTotalCents, packTaxCents, {
               baseCents,
-              taxRate: taxInfo.rate,
-              taxCents,
+              taxRate: simTaxRate,
+              taxCents: packTaxCents,
               isTaxReceipt: true,
               taxType: "SIM Package Tax (2.5%)",
             });
-            p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + taxCents;
-            p.stats.taxPaidTotal += taxCents;
-            Object.assign(p.sim, {
-              pack: ref,
-              expiry: t + a.days * day,
+            p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + packTaxCents;
+            p.stats.taxPaidTotal +=
+              packTaxCents * (ECONOMY_CONFIG.currencyInBC[cur] || 1);
+
+            if (a.id === RARE_BC_OFFERS.Weekly.id) {
+              p.sim.offerRolls.weeklyClaimed = true;
+            } else if (a.id === RARE_BC_OFFERS.Monthly.id) {
+              p.sim.offerRolls.monthlyClaimed = true;
+            }
+
+            p.sim.packages.push({
+              uid: id,
+              id: a.id,
+              name: a.name,
+              period: a.period,
+              currency: cur,
+              baseCents,
+              taxCents: packTaxCents,
+              totalCents: packTotalCents,
+              activatedAt: t,
+              expiresAt: t + a.days * day,
               ms: (a.minutes || 0) * min,
+              totalMs: (a.minutes || 0) * min,
               sms: a.sms || 0,
+              totalSms: a.sms || 0,
               dataMb: a.dataMb || 0,
+              totalDataMb: a.dataMb || 0,
+              transfersPerDay: a.transfersPerDay || 0,
+              maxPerTransfer: a.maxPerTransfer || 0,
+              dailyAmount: a.dailyAmount || 0,
+              isRotating: !!a.isRotating,
+              isRare: !!a.isRare,
+              expiredLogged: false,
             });
-            pushSimUsage(p.sim, t, "Package Activated", `${a.name} (${a.days}d)`, 0);
+            syncSimPackages(p.sim, t);
+            pushSimUsage(
+              p.sim,
+              t,
+              "Package Purchased",
+              `${a.name} (${a.days}d · ${a.dataMb} MB · ${a.minutes}m · ${a.sms} SMS)`,
+              packTotalCents,
+              {
+                category: "pack_buy",
+                currency: cur,
+                baseCents,
+                taxCents: packTaxCents,
+                packageId: a.id,
+                packageUid: id,
+              },
+            );
           } else {
             post(a.name, cur, -totalCents, taxCents, {
               baseCents,
@@ -970,28 +1291,70 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           p.sim.balance = (p.sim.balance || 0) + baseCents;
           p.tax.paidByCur.WC = (p.tax.paidByCur.WC || 0) + taxCents;
           p.stats.taxPaidTotal += taxCents;
-          pushSimUsage(p.sim, t, "SIM Balance Loaded", `+${v.toLocaleString()} WC prepaid`, baseCents);
+          pushSimUsage(
+            p.sim,
+            t,
+            "SIM Balance Loaded",
+            `+${v.toLocaleString()} WC prepaid`,
+            baseCents,
+            { category: "sim_load", currency: "WC", txId: id },
+          );
           break;
         }
         case "simTransfer": {
           check(p.sim, "Install a SIM first");
           peer();
           check(r.sim, "Recipient does not have an active SIM");
+          const policy = effectiveTransferPolicy(p.sim, t);
+          check(
+            policy.hasActivePackage,
+            "Active SIM package required to perform SIM monetary transfers",
+          );
           const v = amount();
+          check(
+            v <= policy.maxPerTransfer,
+            `Transfer exceeds max per-transfer limit (${policy.maxPerTransfer.toLocaleString()} WC)`,
+          );
+          check(
+            policy.usedTodayCount + 1 <= policy.transfersPerDay,
+            `Daily SIM transfer count limit reached (${policy.transfersPerDay}/day)`,
+          );
+          check(
+            policy.usedTodayAmount + v <= policy.dailyAmount,
+            `Daily SIM transfer volume limit reached (${policy.remainingAmount.toLocaleString()} WC remaining today)`,
+          );
           const baseCents = v * 100;
           const feeCents = Math.round(baseCents * ECONOMY_CONFIG.simTransferTaxRate);
           const totalCents = baseCents + feeCents;
           check(
             (p.sim.balance || 0) >= totalCents,
-            "Insufficient SIM prepaid balance",
+            "Insufficient SIM monetary balance",
           );
           p.sim.balance -= totalCents;
           r.sim.balance = (r.sim.balance || 0) + baseCents;
-          pushSimUsage(p.sim, t, "SIM Balance Sent", `To ${r.sim.id} (${feeCents / 100} WC fee)`, totalCents);
-          pushSimUsage(r.sim, t, "SIM Balance Received", `From ${p.sim.id}`, baseCents);
+          p.sim.dailyTransfer.count += 1;
+          p.sim.dailyTransfer.amount += v;
+          const txCode = "STX-" + id.slice(0, 8).toUpperCase();
+          pushSimUsage(
+            p.sim,
+            t,
+            "SIM Money Sent",
+            `To ${r.sim.id} (${r.name}) · Fee ${feeCents / 100} WC · ${txCode}`,
+            totalCents,
+            { category: "money_sent", currency: "WC", amountCents: baseCents, feeCents, peerSim: r.sim.id, txId: txCode },
+          );
+          pushSimUsage(
+            r.sim,
+            t,
+            "SIM Money Received",
+            `From ${p.sim.id} (${p.name}) · ${txCode}`,
+            baseCents,
+            { category: "money_received", currency: "WC", amountCents: baseCents, peerSim: p.sim.id, txId: txCode },
+          );
           p.log[id] = {
             id,
             t,
+            txId: txCode,
             label: `SIM Transfer to ${r.sim.id}`,
             c: "WC",
             delta: 0,
@@ -1001,6 +1364,26 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             taxRate: ECONOMY_CONFIG.simTransferTaxRate,
             simTransfer: true,
           };
+          break;
+        }
+        case "useData": {
+          check(p.sim, "Install a SIM first");
+          const mb = amount();
+          check(
+            mb >= ECONOMY_CONFIG.simTariffs.dataSessionMbMin &&
+              mb <= ECONOMY_CONFIG.simTariffs.dataSessionMbMax,
+            `Data session must be between ${ECONOMY_CONFIG.simTariffs.dataSessionMbMin} and ${ECONOMY_CONFIG.simTariffs.dataSessionMbMax} MB`,
+          );
+          const service = x.text ? clean(x.text, 48) : "Empire Data Session";
+          consumeDataMb(p.sim, mb, t);
+          pushSimUsage(
+            p.sim,
+            t,
+            "Data Usage",
+            `${service} · ${mb.toLocaleString()} MB consumed`,
+            0,
+            { category: "data", mb, service },
+          );
           break;
         }
         case "customSim": {
@@ -1033,7 +1416,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             },
           );
           p.sim.id = customNum;
-          pushSimUsage(p.sim, t, "Custom Number", customNum, baseCents + taxCents);
+          pushSimUsage(p.sim, t, "Custom Number", customNum, baseCents + taxCents, {
+            category: "sim_activate",
+          });
           break;
         }
         case "claimFreePack": {
@@ -1041,23 +1426,51 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             p.sim?.type === "S2",
             "Executive SIM (3rd SIM) required for daily free package",
           );
+          syncSimPackages(p.sim, t);
           const today = Math.floor(t / day);
           check(
             p.sim.freeDay !== today,
             "Daily free package already claimed today",
           );
           check(
-            p.sim.expiry <= t || (!p.sim.ms && !p.sim.sms && !p.sim.dataMb),
-            "Current SIM package is still active",
+            !getActiveSimPackages(p.sim, t).some((pk) => pk.id === FREE_EXEC_PACK.id),
+            "Complimentary pack is already active",
           );
           p.sim.freeDay = today;
-          p.sim.pack = "FREE_S2";
-          p.sim.ms = FREE_EXEC_PACK.minutes * min;
-          p.sim.sms = FREE_EXEC_PACK.sms;
-          p.sim.dataMb = FREE_EXEC_PACK.dataMb;
-          p.sim.expiry = t + FREE_EXEC_PACK.hours * 60 * min;
+          p.sim.packages.push({
+            uid: id,
+            id: FREE_EXEC_PACK.id,
+            name: FREE_EXEC_PACK.name,
+            period: FREE_EXEC_PACK.period,
+            currency: "BC",
+            baseCents: 0,
+            taxCents: 0,
+            totalCents: 0,
+            activatedAt: t,
+            expiresAt: t + FREE_EXEC_PACK.hours * 60 * min,
+            ms: FREE_EXEC_PACK.minutes * min,
+            totalMs: FREE_EXEC_PACK.minutes * min,
+            sms: FREE_EXEC_PACK.sms,
+            totalSms: FREE_EXEC_PACK.sms,
+            dataMb: FREE_EXEC_PACK.dataMb,
+            totalDataMb: FREE_EXEC_PACK.dataMb,
+            transfersPerDay: FREE_EXEC_PACK.transfersPerDay,
+            maxPerTransfer: FREE_EXEC_PACK.maxPerTransfer,
+            dailyAmount: FREE_EXEC_PACK.dailyAmount,
+            isRotating: false,
+            isRare: false,
+            expiredLogged: false,
+          });
+          syncSimPackages(p.sim, t);
           journal(p, id, t, "Executive SIM · Daily Free Pack", "BC", 0, "S2");
-          pushSimUsage(p.sim, t, "Daily Free Pack", `${FREE_EXEC_PACK.minutes}m / ${FREE_EXEC_PACK.sms} SMS`, 0);
+          pushSimUsage(
+            p.sim,
+            t,
+            "Package Purchased",
+            `${FREE_EXEC_PACK.name} (${FREE_EXEC_PACK.dataMb} MB / ${FREE_EXEC_PACK.minutes}m / ${FREE_EXEC_PACK.sms} SMS)`,
+            0,
+            { category: "pack_buy", packageId: FREE_EXEC_PACK.id, packageUid: id },
+          );
           break;
         }
         case "upgrade": {
@@ -1412,7 +1825,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           p.blocked[to] = !p.blocked[to];
           for (let b of calls)
             if (!b.end && mine(b) && [b.from, b.to].includes(to))
-              finish(b, t, "Ended");
+              finish(b, t, "Ended", db);
           break;
         case "report":
         case "support":
@@ -1430,19 +1843,12 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         case "message": {
           peer();
           check(!p.sent || t - p.sent >= 1200, "Please slow down");
-          let simCost = 0;
-          if (p.sim && x.viaSim !== false) {
-            if (p.sim.expiry > t && (p.sim.sms || 0) > 0) {
-              p.sim.sms -= 1;
-              pushSimUsage(p.sim, t, "SMS Sent (Package)", `To ${r.publicId}`, 0);
-            } else if ((p.sim.balance || 0) >= ECONOMY_CONFIG.simTariffs.smsWcPerMsg * 100) {
-              simCost = Math.round(ECONOMY_CONFIG.simTariffs.smsWcPerMsg * 100);
-              p.sim.balance -= simCost;
-              pushSimUsage(p.sim, t, "SMS Sent (Balance)", `To ${r.publicId}`, simCost);
-            } else if (x.viaSim === true) {
-              throw Error("Insufficient SIM balance or SMS allowance");
-            }
-          }
+          check(p.sim, "Install a SIM card before sending messages");
+          consumeSms(p.sim, 1, t);
+          pushSimUsage(p.sim, t, "SMS Sent", `To ${r.publicId} (${r.name})`, 0, {
+            category: "sms",
+            peer: r.uid,
+          });
           p.sent = t;
           p.stats.smsSent += 1;
           db.messages[uid + id] = { t, from: uid, to, text: clean(x.text) };
@@ -1452,7 +1858,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           peer();
           check(
             hasCallFunds(p, t) && hasCallFunds(r, t),
-            "Both players need an active SIM package or prepaid balance",
+            "Both players need an active SIM package with call minutes",
           );
           check(
             !calls.some(
@@ -1484,10 +1890,11 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               b,
               t,
               b.start ? "Ended" : b.to === uid ? "Rejected" : "Cancelled",
+              db,
             );
             break;
           }
-          check(hasCallFunds(p, t), "Package or prepaid SIM balance exhausted");
+          check(hasCallFunds(p, t), "Active SIM package call minutes exhausted");
           if (op === "answer") {
             check(uid === b.to && !b.answer);
             b.answer = clean(x.sdp, 18000);
@@ -1524,7 +1931,39 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     })
     .sort((a, b) => b.count - a.count);
 
-  // Strip server-private fields (seen, security.rates, challenge.serverCode) before returning to client
+  const schedule = getOfferSchedule(t);
+  const simPolicy = p.sim ? effectiveTransferPolicy(p.sim, t) : null;
+  const rareUnlocked = [];
+  if (
+    p.sim?.offerRolls?.weeklyEpoch === schedule.weekEpoch &&
+    p.sim.offerRolls.weeklyWon &&
+    !p.sim.offerRolls.weeklyClaimed
+  ) {
+    rareUnlocked.push(RARE_BC_OFFERS.Weekly);
+  }
+  if (
+    p.sim?.offerRolls?.monthlyEpoch === schedule.monthEpoch &&
+    p.sim.offerRolls.monthlyWon &&
+    !p.sim.offerRolls.monthlyClaimed
+  ) {
+    rareUnlocked.push(RARE_BC_OFFERS.Monthly);
+  }
+  const simOffers = {
+    schedule: {
+      dayEpoch: schedule.dayEpoch,
+      weekEpoch: schedule.weekEpoch,
+      monthEpoch: schedule.monthEpoch,
+      dailyNextAt: schedule.dailyNextAt,
+      weeklyNextAt: schedule.weeklyNextAt,
+      monthlyNextAt: schedule.monthlyNextAt,
+    },
+    dailyRotating: schedule.dailyRotating,
+    weeklyRotating: schedule.weeklyRotating,
+    monthlyRotating: schedule.monthlyRotating,
+    rare: rareUnlocked,
+  };
+
+  // Strip server-private fields (seen, security.rates, challenge.serverCode, sim.offerRolls) before returning to client
   let { seen, ...meRaw } = p;
   let me = structuredClone(meRaw);
   if (me.security?.challenge) {
@@ -1533,6 +1972,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   }
   if (me.security) {
     me.security.tabConflict = tabConflict;
+  }
+  if (me.sim) {
+    delete me.sim.offerRolls;
   }
   delete me.security?.rates;
   delete me.log;
@@ -1566,6 +2008,8 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       .map((o) => p.log[o.receipt])
       .filter(Boolean),
     me,
+    simOffers,
+    simPolicy,
     t,
     q,
     directory,

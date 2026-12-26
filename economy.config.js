@@ -110,13 +110,23 @@ export const ECONOMY_CONFIG = {
     { maxEquivBC: Infinity, rate: 0.05 },
   ],
 
-  // Prepaid SIM system & configurable tariffs (WC main balance)
+  // Prepaid SIM system & configurable package/transfer/offer parameters
   simLoadMinWC: 1000,
   simLoadMaxWC: 100000,
   simTransferTaxRate: 0.025, // 2.5% configurable SIM-to-SIM balance transfer fee
+  simPackagePurchaseTaxRate: 0.025, // 2.5% mandatory purchase tax on every SIM package
+  simRareOfferChancePct: 1, // 1% appearance probability per cycle (NOT a 1% discount)
+  simMultiPackageTransferPolicy: "MAX_ACTIVE_TIER", // Highest active package tier limits apply without stacking counts/amounts
+  simCycleHours: {
+    Daily: 24,
+    Weekly: 24 * 7,
+    Monthly: 24 * 30,
+  },
   simTariffs: {
-    callWcPerMin: 2, // Pay-per-use call rate in WC when no call allowance active
-    smsWcPerMsg: 0.5, // Pay-per-use SMS rate in WC when no SMS allowance active
+    callWcPerMin: 2,
+    smsWcPerMsg: 0.5,
+    dataSessionMbMin: 10,
+    dataSessionMbMax: 2000,
   },
   // Security configuration
   backgroundAwayThresholdMs: 2 * 60 * 1000, // 2 minutes away requires return verification

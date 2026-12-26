@@ -31,10 +31,11 @@ test("13. Standalone HTTP server: Guest->Google UID link, conflict handling, tab
     const base = `http://127.0.0.1:${port}`;
     const distInfo = JSON.parse(fs.readFileSync("dist/version.json", "utf8"));
 
-    // Verify dist static assets serve cleanly (including split Three.js chunk & art assets)
-    const sceneChunk = fs.readdirSync("dist").find((f) => f.startsWith("scene3d-") && f.endsWith(".js"));
-    assert.ok(sceneChunk, "scene3d split bundle exists in dist/");
-    for (const p of ["/", "/style.css", "/client.js", "/" + sceneChunk, "/art/B0.webp", "/art/V0.webp", "/version.json"]) {
+    // Verify dist static assets serve cleanly and no 3D city map files remain
+    const distFiles = fs.readdirSync("dist");
+    assert.equal(distFiles.some((f) => f.startsWith("scene3d-")), false, "scene3d bundle must not exist");
+    assert.equal(fs.existsSync("dist/art/city.webp"), false, "city.webp must not exist");
+    for (const p of ["/", "/style.css", "/client.js", "/art/B0.webp", "/art/V0.webp", "/version.json"]) {
       const r = await fetch(base + p);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
     }
@@ -106,6 +107,21 @@ test("13. Standalone HTTP server: Guest->Google UID link, conflict handling, tab
     const takeover = await callApi({ op: "claimTab", force: true }, switched.sid, "tab-other");
     assert.equal(takeover.status, 200);
     assert.equal(takeover.data.me.security.tabConflict, false);
+
+    // 5. Verify SIM catalog offers & active-package data consumption over HTTP
+    assert.ok(takeover.data.simOffers?.dailyRotating?.id);
+    assert.ok(takeover.data.simOffers?.weeklyRotating?.id);
+    assert.ok(takeover.data.simOffers?.monthlyRotating?.id);
+    const simBuy = await callApi({ op: "buy", ref: "S0" }, switched.sid, "tab-other");
+    assert.equal(simBuy.status, 200);
+    assert.equal(simBuy.data.me.sim.offerRolls, undefined, "offerRolls must stay server-private");
+    const packBuy = await callApi({ op: "buy", ref: "D00" }, switched.sid, "tab-other");
+    assert.equal(packBuy.status, 200);
+    assert.equal(packBuy.data.me.sim.dataMb, 500);
+    assert.equal(packBuy.data.simPolicy.transfersPerDay, 3);
+    const dataUse = await callApi({ op: "useData", qty: 100, text: "Empire Telemetry" }, switched.sid, "tab-other");
+    assert.equal(dataUse.status, 200);
+    assert.equal(dataUse.data.me.sim.dataMb, 400);
   } finally {
     proc.kill("SIGTERM");
     try { fs.unlinkSync(saveFile); } catch {}

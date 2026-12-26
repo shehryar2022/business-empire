@@ -4,6 +4,8 @@ import {
   vehicles,
   sims,
   packs,
+  ROTATING_PACK_TEMPLATES,
+  RARE_BC_OFFERS,
   assets,
   legacyCatalog,
   upgrade,
@@ -64,10 +66,13 @@ import {
   Wrench,
   Lock,
   Unlock,
-  Camera,
   CheckCircle2,
   Award,
   BarChart3,
+  Wifi,
+  Clock,
+  Sparkles,
+  History,
 } from "lucide";
 import * as voice from "./voice.js";
 
@@ -117,10 +122,13 @@ const icons = {
   Wrench,
   Lock,
   Unlock,
-  Camera,
   CheckCircle2,
   Award,
   BarChart3,
+  Wifi,
+  Clock,
+  Sparkles,
+  History,
 };
 
 const $ = (s) => document.querySelector(s),
@@ -187,6 +195,9 @@ const TAB_ID = (() => {
   }
 })();
 
+const mobileMedia = window.matchMedia("(max-width: 899px)");
+let isMobileView = mobileMedia.matches;
+
 const icon = (s) => `<i data-lucide="${s}"></i>`,
   paint = () => createIcons({ icons });
 
@@ -201,23 +212,27 @@ const esc = (v) =>
 const money = (v) =>
     (Number(v || 0) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }),
   date = (t) => new Date(t).toLocaleString(),
-  find = (id) => assets.find((a) => a.id === id) || (id ? legacyCatalog[id] : undefined);
+  find = (id) =>
+    assets.find((a) => a.id === id) || (id ? legacyCatalog[id] : undefined);
 
 const button = (label, act, cl = "") =>
   `<button type="button" class="${cl}" data-act="${act}">${label}</button>`;
 const box = (title, body, extraClass = "") =>
-  `<article class="${extraClass}"><h3>${title}</h3>${body}</article>`;
+  `<article class="panelBox ${extraClass}"><h3>${title}</h3>${body}</article>`;
 const blank = (t) => `<p class="empty">${t}</p>`;
 const row = (l, r) =>
   `<div class="row"><span>${l}</span><strong>${r}</strong></div>`;
 const input = (name, placeholder, type = "text") =>
   `<input required name="${name}" type="${type}" placeholder="${placeholder}" aria-label="${placeholder}" ${type === "number" ? 'min="1" step="1"' : 'maxlength="400"'}>`;
 const form = (op, fields, label) =>
-  `<form data-op="${op}">${fields}<button type="submit" class="gold">${label}</button></form>`;
+  `<form data-op="${op}">${fields}<button type="submit" class="primaryBtn">${label}</button></form>`;
 
 const logo = `<div class="brand"><div class="brandMark">${icon("Landmark")}</div><div>BUSINESS<br>EMPIRE<small>BY DOWNFALL</small></div></div>`;
 
 let featured = "V6",
+  selectedBiz = "B0",
+  selectedProp = "P0",
+  selectedMarket = "",
   offset = 0,
   d,
   p,
@@ -229,6 +244,8 @@ let featured = "V6",
   app = -1,
   payTab = "overview",
   packFilter = "ALL",
+  simTab = "home",
+  simHistFilter = "all",
   filter = "",
   page = 0,
   chat = "",
@@ -237,9 +254,8 @@ let featured = "V6",
   timer,
   hold,
   hideBalance = false,
-  cameraPreset = "iso",
-  sceneHandle = null,
-  sceneMountKey = "",
+  touchStartX = 0,
+  touchStartY = 0,
   updateState = null,
   dismissedErrorId = "",
   securityFlagSentAt = 0,
@@ -258,7 +274,14 @@ let featured = "V6",
     }
   })();
 
-// BroadcastChannel helps coordinate active tab lock immediately across same-origin tabs
+mobileMedia.addEventListener("change", (ev) => {
+  isMobileView = ev.matches;
+  if (updateState) renderUpdateGate();
+  else if (p) render();
+  else if (!d) login();
+});
+
+// BroadcastChannel coordinates single-tab lock across same-origin tabs
 let tabChannel = null;
 try {
   tabChannel = new BroadcastChannel("empire_active_tab");
@@ -365,20 +388,19 @@ window.addEventListener("unhandledrejection", (ev) => {
 
 function renderUpdateGate() {
   if (!updateState) return;
-  teardown3DScene();
   if (modal.open) modal.close();
-  root.innerHTML = `<section class="start updateGate"><div class="splash updateCard">
-    <div class="crest">${logo}</div>
-    <small>MANDATORY UPDATE REQUIRED</small>
-    <h2>Update Required</h2>
-    <p class="updateReason">${esc(updateState.reason || "A newer required version is available. Update now to continue.")}</p>
+  root.innerHTML = `<section class="gateCenter"><div class="gatePanel">
+    ${logo}
+    <small class="cyanText">Mandatory Update Required</small>
+    <h2>Client Upgrade Needed</h2>
+    <p>${esc(updateState.reason || "A newer required version is available. Update now to continue.")}</p>
     <div class="verCompare">
       <div><span>Installed</span><strong class="num">v${esc(APP_VERSION)}</strong></div>
       ${icon("ChevronRight")}
-      <div><span>Latest</span><strong class="num pos">v${esc(updateState.latest || APP_VERSION)}</strong></div>
+      <div><span>Required</span><strong class="num pos">v${esc(updateState.latest || APP_VERSION)}</strong></div>
     </div>
-    ${updateState.notes ? `<div class="updateNotes"><small>RELEASE NOTES</small><p>${esc(updateState.notes)}</p></div>` : ""}
-    ${button(icon("RefreshCw") + "Update Now", "applyUpdate", "gold")}
+    ${updateState.notes ? `<div><small>Release Notes</small><p>${esc(updateState.notes)}</p></div>` : ""}
+    ${button(icon("RefreshCw") + "Update Now", "applyUpdate", "primaryBtn")}
   </div></section>`;
   paint();
 }
@@ -442,13 +464,44 @@ function dialog(title, s) {
 
 function login(reason = "", isError = false) {
   if (updateState) return renderUpdateGate();
-  teardown3DScene();
   const signed = !!user && !local;
-  root.innerHTML = `<section class="start"><div class="splash"><div class="crest">${logo}</div>
- <small>3D TYCOON SIMULATION · v${esc(APP_VERSION)}</small><h1>Business<br><i>Empire</i></h1>
- <div class="signature">BY DOWNFALL</div>
- <div class="choices">${signed ? button("Resume Empire", "resume", "gold") + button("Switch Account", "logout") : button(icon("Store") + "Continue as Guest", "guest", "gold") + button("Sign in with Google", "google")}</div>
- <p id="authNote" role="status" class="${isError ? "errorNote" : ""}">${esc(reason || (signed ? "Signed in · Reconnect to your world" : "Start as a Guest or sign in with Google. Guests can link Google later without losing progress."))}</p></div></section>`;
+  root.innerHTML = `<section class="authViewport">
+    <div class="authHeroPane">
+      ${logo}
+      <div class="authHeroCopy">
+        <div class="authKicker">Strategic Business Simulation · v${esc(APP_VERSION)}</div>
+        <h1>Build Your <span>Commercial</span> Empire</h1>
+        <p class="authLead">Acquire industrial companies, curate real estate holdings, trade live markets, assemble an exotic showroom, and manage mobile telecom operations inside Empire Pay.</p>
+        <div class="authPillars">
+          <div><strong>10 Industries</strong><p>Scale operations from Grocery to Shopping Malls through 10 upgrade levels.</p></div>
+          <div><strong>6 Asset Classes</strong><p>Real estate rentals, stock & crypto terminals, vehicles, and aircraft.</p></div>
+          <div><strong>Empire Pay OS</strong><p>Multi-currency vault, FX desk, tax compliance, and live voice/SMS.</p></div>
+        </div>
+      </div>
+      <p>Independent Desktop Command and Mobile Touch interfaces · Server-verified economy</p>
+    </div>
+    <div class="authActionPane">
+      <div class="authBox">
+        <small class="cyanText">Access Terminal</small>
+        <h2>${signed ? "Session Ready" : "Enter Game World"}</h2>
+        <div class="authButtons">
+          ${
+            signed
+              ? button(icon("ArrowUpRight") + "Resume Empire", "resume", "primaryBtn") +
+                button("Switch Account", "logout", "ghostBtn")
+              : button(icon("Store") + "Continue as Guest", "guest", "primaryBtn") +
+                button(icon("ShieldCheck") + "Sign in with Google", "google", "ghostBtn")
+          }
+        </div>
+        <p id="authNote" role="status" class="${isError ? "errorNote" : ""}">${esc(
+          reason ||
+            (signed
+              ? "Authenticated · Reconnect to your saved empire."
+              : "Start instantly as a Guest or sign in with Google. Guests can link Google later without losing any progress."),
+        )}</p>
+      </div>
+    </div>
+  </section>`;
   paint();
 }
 
@@ -606,7 +659,7 @@ async function sync(x = { op: "view" }, quiet = false) {
         !modal.open &&
         !$("form :focus")) ||
       (section === 5 &&
-        [3, 4, 5].includes(app) &&
+        [1, 2, 3, 4, 5].includes(app) &&
         !$("form :focus") &&
         !modal.open) ||
       (!modal.open &&
@@ -686,12 +739,16 @@ function totalTaxDebtBCEquiv(tax) {
 function taxStatusSummary(tax) {
   if (!tax) return { label: "Clear", tone: "pos", debtEquiv: 0, daysLeft: 7 };
   const debtEquiv = totalTaxDebtBCEquiv(tax);
-  if (tax.frozen) return { label: "Frozen (Unpaid 7d+)", tone: "neg", debtEquiv, daysLeft: 0 };
-  if (debtEquiv <= 0) return { label: "Clear", tone: "pos", debtEquiv: 0, daysLeft: 7 };
-  const daysElapsed = tax.dueSince ? Math.floor((liveNow() - tax.dueSince) / 86400000) : 0;
+  if (tax.frozen)
+    return { label: "Frozen (7d+)", tone: "neg", debtEquiv, daysLeft: 0 };
+  if (debtEquiv <= 0)
+    return { label: "Clear", tone: "pos", debtEquiv: 0, daysLeft: 7 };
+  const daysElapsed = tax.dueSince
+    ? Math.floor((liveNow() - tax.dueSince) / 86400000)
+    : 0;
   const daysLeft = Math.max(0, ECONOMY_CONFIG.taxFreezeAfterDays - daysElapsed);
   return {
-    label: daysElapsed >= 1 ? `Overdue (${daysLeft}d left)` : "Due",
+    label: daysElapsed >= 1 ? `Overdue (${daysLeft}d)` : "Due",
     tone: "neg",
     debtEquiv,
     daysLeft,
@@ -702,7 +759,10 @@ function accruedRent(a, o, now = liveNow()) {
   if (!a?.rent || !o?.tenant) return 0;
   const netPerShift = Math.max(0, Math.round((a.rent - a.cost) * 100));
   const elapsed = Math.max(0, now - (o.last || now));
-  return Math.floor((Math.min(elapsed, 600000) * netPerShift) / 600000) + (o.uncollected || 0);
+  return (
+    Math.floor((Math.min(elapsed, 600000) * netPerShift) / 600000) +
+    (o.uncollected || 0)
+  );
 }
 
 function totalAccruedRent(now = liveNow()) {
@@ -715,7 +775,7 @@ function totalAccruedRent(now = liveNow()) {
 
 function totalCollectableProfit() {
   if (!p) return 0;
-  return owned(businesses).reduce(
+  return ownedAllBusinesses().reduce(
     (sum, a) => sum + (p.own[a.id]?.uncollected || 0),
     0,
   );
@@ -730,157 +790,221 @@ const ownedAllBusinesses = () => {
   return [...known, ...legacy];
 };
 
-function teardown3DScene() {
-  if (sceneHandle) {
-    try {
-      sceneHandle.dispose();
-    } catch {}
-    sceneHandle = null;
+function studioArtwork(a) {
+  const id = a?.id || "asset";
+  const badge = a?.category || a?.kind || "Asset";
+  const isSim = a?.kind === "SIM" || a?.kind === "Package";
+  let shape = "";
+  if (a?.kind === "Vehicle") {
+    shape = `<ellipse cx="200" cy="212" rx="140" ry="11" fill="rgba(34,211,238,0.16)"/><path d="M58 178 L76 148 L128 118 L252 118 L314 148 L342 158 L342 182 L58 182 Z" fill="url(#metal)" stroke="rgba(34,211,238,0.45)" stroke-width="2"/><circle cx="118" cy="184" r="21" fill="#080a0f" stroke="#22d3ee" stroke-width="4"/><circle cx="286" cy="184" r="21" fill="#080a0f" stroke="#22d3ee" stroke-width="4"/>`;
+  } else if (a?.kind === "Property") {
+    shape = `<rect x="44" y="208" width="312" height="5" fill="rgba(34,211,238,0.22)"/><rect x="82" y="72" width="114" height="136" rx="4" fill="url(#metal)" stroke="rgba(255,255,255,0.22)"/><rect x="206" y="102" width="110" height="106" rx="4" fill="#131823" stroke="#8b5cf6"/>`;
+  } else if (isSim) {
+    shape = `<rect x="134" y="54" width="132" height="152" rx="14" fill="url(#metal)" stroke="#22d3ee" stroke-width="2.5"/><rect x="160" y="104" width="80" height="56" rx="6" fill="rgba(34,211,238,0.22)" stroke="#22d3ee"/>`;
+  } else {
+    shape = `<rect x="46" y="208" width="308" height="5" fill="rgba(34,211,238,0.2)"/><rect x="78" y="82" width="244" height="126" rx="6" fill="url(#metal)" stroke="rgba(34,211,238,0.35)" stroke-width="2"/>`;
   }
-  sceneMountKey = "";
+  return `<div class="studioArt">
+    <svg viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#1e2738"/>
+          <stop offset="100%" stop-color="#0d111a"/>
+        </linearGradient>
+      </defs>
+      <rect width="400" height="250" fill="#090c13"/>
+      <path d="M0 190 H400 M0 120 H400 M100 0 V250 M200 0 V250 M300 0 V250" stroke="rgba(255,255,255,0.03)" stroke-width="1"/>
+      ${shape}
+    </svg>
+    <span class="studioLabel">${esc(badge)} · ${esc(id)}</span>
+  </div>`;
 }
 
-function currentSceneKey() {
-  if (!p) return "";
-  const ownSig = Object.entries(p.own || {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}:${v.level || 1}:${v.paused ? 1 : 0}:${v.tenant ? 1 : 0}:${(v.uncollected || 0) > 0 ? 1 : 0}`)
-    .join("|");
-  return `${settings.quality || "auto"}:${settings.motion !== false ? 1 : 0}:${ownSig}`;
+function art(a) {
+  const fallback = studioArtwork(a);
+  return a?.image
+    ? `<div class="mediaBox"><img loading="lazy" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.querySelector('.studioArt').style.display='block'">${fallback.replace('class="studioArt"', 'style="display:none" class="studioArt"')}</div>`
+    : fallback;
 }
 
-function mountHome3DScene() {
-  const host = $("#hq3dViewport");
-  if (!host || section !== 0 || !p || p.security?.tabConflict) {
-    teardown3DScene();
-    return;
-  }
-  const key = currentSceneKey();
-  sceneMountKey = key;
-  import("./scene3d.js")
-    .then((mod) => {
-      const target = $("#hq3dViewport");
-      if (!target || section !== 0 || sceneMountKey !== key) return;
-      sceneHandle = mod.mountCityScene(
-        target,
-        {
-          businesses,
-          properties: houses,
-          own: p.own || {},
-          quality: settings.quality || "auto",
-          animate: settings.motion !== false,
-        },
-        (assetId) => {
-          detail(assetId);
-        },
-      );
-      if (cameraPreset !== "iso") {
-        sceneHandle?.setCameraPreset?.(cameraPreset);
-      }
-    })
-    .catch(() => {
-      const target = $("#hq3dViewport");
-      if (target) {
-        target.innerHTML = `<div class="hqFallbackVisual"><img src="/art/city.webp" alt="Empire District" referrerpolicy="no-referrer"></div>`;
-      }
-    });
+function chart(values, svgClass = "plot", stroke = "#22d3ee") {
+  if (!values.length)
+    return blank("First statement arrives after 10 minutes of operations.");
+  let lo = Math.min(...values, 0),
+    hi = Math.max(...values, 1);
+  if (values.length > 1 && Math.min(...values) > 0)
+    lo = Math.min(...values) * 0.98;
+  const pts = values.map((n, i) => [
+    (i * 460) / Math.max(1, values.length - 1),
+    104 - (90 * (n - lo)) / Math.max(1e-6, hi - lo),
+  ]);
+  const linePts = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const areaPts = `0,112 ${linePts} 460,112`;
+  return `<svg class="${svgClass}" viewBox="0 0 460 115" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="chartGrad-${stroke.slice(1)}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${stroke}" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="${stroke}" stop-opacity="0.01"/>
+      </linearGradient>
+    </defs>
+    <path stroke="rgba(255,255,255,0.06)" d="M0 14H460 M0 59H460 M0 104H460"/>
+    <polygon points="${areaPts}" fill="url(#chartGrad-${stroke.slice(1)})"/>
+    <polyline points="${linePts}" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    ${pts.length === 1 ? `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="4" fill="${stroke}"/>` : `<circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="3.5" fill="${stroke}"/>`}
+  </svg>`;
 }
 
+// =====================================================================
+// GLOBAL RENDER SHELL (Independent Desktop Command & Mobile Native)
+// =====================================================================
 function render() {
   if (updateState) return renderUpdateGate();
   if (!p) return;
 
-  // Always dispose WebGL canvas cleanly before overwriting root DOM
-  teardown3DScene();
-
-  // Security Gate 1: One Active Game Tab Lock
   if (p.security?.tabConflict) {
     if (modal.open) modal.close();
-    root.innerHTML = `<section class="start securityGate"><div class="splash securityCard">
-      <div class="crest">${logo}</div>
-      <small>SESSION INTEGRITY LOCK</small>
+    root.innerHTML = `<section class="gateCenter"><div class="gatePanel">
+      ${logo}
+      <small class="neg">Session Integrity Lock</small>
       <h2>Active Tab Detected</h2>
-      <p class="updateReason">Your account is currently active in another browser tab or window. Concurrent multi-tab gameplay is disabled to protect your transactions and asset state.</p>
-      <div class="choices">
-        ${button(icon("Lock") + "Take Over This Tab", "claimTabForce", "gold")}
+      <p>Your account is currently active in another browser tab. Single-tab locking prevents duplicate deductions and conflicting state writes.</p>
+      <div class="homeActionRow">
+        ${button(icon("Lock") + "Take Over This Tab", "claimTabForce", "primaryBtn")}
         ${button("Refresh Status", "resume", "ghostBtn")}
       </div>
-      <p class="securityNote">Taking over disconnects the older tab immediately.</p>
+      <small>Taking over disconnects the older tab immediately.</small>
     </div></section>`;
     paint();
     return;
   }
 
-  let n = (i, cls = "") =>
-    button(
-      icon(ni[i]) + "<span>" + nav[i] + "</span>",
-      "nav:" + i,
-      (section === i ? "active " : "") + cls,
-    );
-
   const activeErr =
     errorLog.length && errorLog[0].id !== dismissedErrorId ? errorLog[0] : null;
   const taxStatus = taxStatusSummary(p.tax);
   const readyProfit = totalCollectableProfit();
-  const readyRent = totalAccruedRent();
   const totalAssets = Object.keys(p.own || {}).length;
-  const isGuestAccount = local ? d.account?.isGuest !== false : auth?.isAnonymous?.();
+  const isGuestAccount = local
+    ? d.account?.isGuest !== false
+    : auth?.isAnonymous?.();
 
-  root.dataset.scene = section === 0 ? "dashboard" : "menu";
-  root.innerHTML = `<div class="gameShell">
-  <header class="gameHud">
-    <button type="button" class="hudPlayer" data-act="nav:7" title="Founder Profile & Support">
-      <div class="hudCrest">
-        <span class="hudAvatar">${esc(p.name.slice(0, 2).toUpperCase())}</span>
-      </div>
-      <div class="hudPlayerMeta">
-        <div class="hudPlayerRow">
-          <strong>${esc(p.name)}</strong>
-          <span class="hudSubText num">UID ${esc(myId())} · ${isGuestAccount ? "Guest" : "Google Verified"}</span>
+  const freezeAlert = p.tax?.frozen
+    ? `<div class="alertStrip freezeStrip" role="alert">
+        <div class="alertBody">${icon("Lock")}<div><strong>Account Frozen · Taxes 7+ Days Overdue</strong><small>Acquisitions, market trades, FX, transfers, and SIM balance loads are paused until settled.</small></div></div>
+        <div>${button(icon("Receipt") + "Settle Taxes in EMPIRE PAY", "openPayTax", "primaryBtn")}</div>
+      </div>`
+    : "";
+
+  const errAlert = activeErr
+    ? `<div class="alertStrip errorStrip" role="alert">
+        <div class="alertBody">${icon("AlertTriangle")}<div><span class="errCode">${esc(activeErr.code)}</span><strong>${esc(activeErr.message)}</strong><small>${esc(activeErr.source)} · ${date(activeErr.time)}</small></div></div>
+        <div class="homeActionRow">${button("Details", "errors", "ghostBtn")}${button("Dismiss", "dismissError", "linkBtn")}</div>
+      </div>`
+    : "";
+
+  const retryAlert = localStorage.retry
+    ? `<div class="alertStrip"><span>Unresolved pending action saved locally</span>${button("Review in Profile", "nav:7", "ghostBtn")}</div>`
+    : "";
+
+  const banners = freezeAlert + errAlert + retryAlert;
+
+  if (isMobileView) {
+    const mobileHeaderTitle =
+      section === 5 && app >= 0 ? apps[app] : nav[section];
+    const mobileBody = [
+      homeMobile,
+      businessesMobile,
+      propertiesMobile,
+      marketMobile,
+      vehiclesMobile,
+      mobileSection,
+      recordsMobile,
+      profileMobile,
+    ][section]();
+
+    root.innerHTML = `<div class="mobileShell">
+      <header class="mobTopBar">
+        <div class="mobTitleGroup">
+          ${section === 5 && app >= 0 ? button(icon("ChevronLeft"), "app:-1", "iconBtn") : ""}
+          <strong>${esc(mobileHeaderTitle)}</strong>
         </div>
-      </div>
-    </button>
-    <div class="hudOpsCluster">
-      <span class="opsMetric"><span>Assets</span><strong class="num">${totalAssets}</strong></span>
-      <span class="opsMetric"><span>Ready Profit</span><strong class="num pos">${money(readyProfit)} BC</strong></span>
-      <button type="button" class="opsMetric opsAction ${taxStatus.tone}" data-act="openPayTax" title="Open Empire Pay Tax Desk">
-        <span>Tax Status</span>
-        <strong>${esc(taxStatus.label)}</strong>
-      </button>
-    </div>
-    <div class="hudControls">
-      ${button(icon("Wallet") + "<span>Empire Pay</span>", "app:0", "gold hudPayBtn")}
-      ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
-      ${button(icon("Bell"), "alerts", "iconBtn")}
-      ${errorLog.length ? button(icon("AlertTriangle") + `<em>${errorLog.length}</em>`, "errors", "iconBtn errBtn hasErrors") : ""}
-      ${button(icon("Power"), "logout", "iconBtn")}
-    </div>
-  </header>
-  <main class="gameStage">
-    ${
-      p.tax?.frozen
-        ? `<div class="freezeBanner" role="alert">
-            <div class="errBannerBody">${icon("Lock")}<div><strong>Account Frozen · Unpaid Taxes Overdue (7+ Days)</strong><small>Asset purchases, upgrades, trading, transfers, and SIM balance actions are paused until taxes are cleared.</small></div></div>
-            <div class="errBannerActions">${button(icon("Receipt") + "Settle Taxes in EMPIRE PAY", "openPayTax", "gold")}</div>
-          </div>`
-        : ""
-    }
-    ${activeErr ? `<div class="errorBanner" role="alert"><div class="errBannerBody">${icon("AlertTriangle")}<div><span class="errCode">${esc(activeErr.code)}</span><strong>${esc(activeErr.message)}</strong><small>${esc(activeErr.source)} · ${date(activeErr.time)}</small></div></div><div class="errBannerActions">${button("Details", "errors", "ghostBtn")}${button("Dismiss", "dismissError", "linkBtn")}</div></div>` : ""}
-    ${localStorage.retry ? `<div class="retryStrip">${button("Unresolved request · Review in Profile", "nav:7", "ghostBtn")}</div>` : ""}
-    ${[home, businessesView, propertiesView, market, garage, mobile, records, profileAndSupport][section]()}
-  </main>
-  <nav class="gameDock" aria-label="Game Navigation">
-    <div class="dockDesktop">${nav.map((_, i) => n(i, i === 5 && (d.unread || taxStatus.debtEquiv > 0) ? "hasDot" : "")).join("")}</div>
-    <div class="dockMobile">${[0, 1, 2, 5].map((i) => n(i)).join("")}${button(icon("Menu") + "<span>More</span>", "more")}</div>
-  </nav>
-</div>`;
+        <div class="mobTopActions">
+          ${button(icon("Wallet"), "app:0", "iconBtn")}
+          ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
+          ${button(icon("Power"), "logout", "iconBtn")}
+        </div>
+      </header>
+      <main class="mobStage">
+        ${banners}
+        ${mobileBody}
+      </main>
+      <nav class="mobBottomBar" aria-label="Mobile Navigation">
+        ${[
+          [0, "Home"],
+          [1, "Ventures"],
+          [2, "Estates"],
+          [5, "Mobile"],
+        ]
+          .map(([idx, lbl]) =>
+            button(
+              icon(ni[idx]) + `<span>${lbl}</span>`,
+              "nav:" + idx,
+              `mobTabBtn ${section === idx ? "active" : ""} ${idx === 5 && (d.unread || taxStatus.debtEquiv > 0) ? "hasDot" : ""}`,
+            ),
+          )
+          .join("")}
+        ${button(icon("Menu") + "<span>More</span>", "more", `mobTabBtn ${[3, 4, 6, 7].includes(section) ? "active" : ""}`)}
+      </nav>
+    </div>`;
+  } else {
+    const desktopBody = [
+      homeDesktop,
+      businessesDesktop,
+      propertiesDesktop,
+      marketDesktop,
+      vehiclesDesktop,
+      mobileSection,
+      recordsDesktop,
+      profileDesktop,
+    ][section]();
+
+    root.innerHTML = `<div class="desktopShell">
+      <header class="cmdTopBar">
+        <div class="cmdTopTitle">
+          <span class="cmdTopWordmark">BUSINESS <span>EMPIRE</span></span>
+          <span class="cmdTopSectionLabel">${esc(nav[section])} · ${esc(p.name)} · UID ${esc(myId())} · ${isGuestAccount ? "Guest" : "Verified"}</span>
+        </div>
+        <div class="cmdTopRight">
+          <span class="cmdTopSectionLabel num">${totalAssets} Assets · ${money(readyProfit)} BC Ready</span>
+          ${button("Tax: " + esc(taxStatus.label), "openPayTax", `cmdTaxBtn ${taxStatus.tone}`)}
+          ${button(icon("Wallet") + "Empire Pay", "app:0", "primaryBtn")}
+          ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
+          ${button(icon("Bell"), "alerts", "iconBtn")}
+          ${errorLog.length ? button(icon("AlertTriangle") + `<em>${errorLog.length}</em>`, "errors", "iconBtn hasErrors") : ""}
+          ${button(icon("Power"), "logout", "iconBtn")}
+        </div>
+      </header>
+      <aside class="cmdRail" aria-label="Primary Game Sectors">
+        ${nav
+          .map((label, i) =>
+            button(
+              icon(ni[i]) + `<span>${esc(label.split(" ")[0])}</span>`,
+              "nav:" + i,
+              `railItem ${section === i ? "active" : ""} ${i === 5 && (d.unread || taxStatus.debtEquiv > 0) ? "hasDot" : ""}`,
+            ),
+          )
+          .join("")}
+      </aside>
+      <main class="desktopWorkspace">
+        ${banners}
+        ${desktopBody}
+      </main>
+    </div>`;
+  }
 
   paint();
   updateClock();
   if ($("#thread")) $("#thread").scrollTop = $("#thread").scrollHeight;
-  if (section === 0) mountHome3DScene();
 
-  // Security Gate 2: Background Inactivity Verification Challenge
   if (p.security?.challenge) {
     showBgChallengeModal();
   }
@@ -894,7 +1018,7 @@ function showBgChallengeModal() {
   dialog(
     "Session Verification Required",
     `<div class="bgVerifyBox">
-      <p>You were away for over 2 minutes. Enter the 6-character security code below to resume transactions.</p>
+      <p>You were inactive for over 2 minutes. Enter the 6-character code below to resume gameplay actions.</p>
       <div class="challengeSvgWrap">${ch.svg}</div>
       ${row("Code expires in", `<span id="bgCountdown" class="num" data-exp="${ch.expiresAt}">${secsLeft}s</span>`)}
       ${row("Attempts remaining", `<span class="num">${attemptsLeft}</span>`)}
@@ -918,7 +1042,10 @@ function updateClock() {
   }
   const bg = $("#bgCountdown");
   if (bg && bg.dataset.exp) {
-    const rem = Math.max(0, Math.ceil((Number(bg.dataset.exp) - liveNow()) / 1000));
+    const rem = Math.max(
+      0,
+      Math.ceil((Number(bg.dataset.exp) - liveNow()) / 1000),
+    );
     bg.textContent = rem + "s";
   }
   if (p) {
@@ -935,23 +1062,7 @@ function updateClock() {
 }
 setInterval(updateClock, 1000);
 
-function chart(values) {
-  if (!values.length)
-    return blank("First statement arrives after 10 minutes of operations.");
-  let lo = Math.min(...values, 0),
-    hi = Math.max(...values, 1);
-  if (values.length > 1 && Math.min(...values) > 0)
-    lo = Math.min(...values) * 0.98;
-  let points = values
-    .map((n, i) => [
-      (i * 460) / Math.max(1, values.length - 1),
-      106 - (96 * (n - lo)) / (hi - lo),
-    ])
-    .join(" ");
-  return `<svg class="plot" viewBox="0 0 460 115" preserveAspectRatio="none"><path stroke="#263750" d="M0 10H460 M0 58H460 M0 106H460"/><polyline points="${points}" fill="none" stroke="#deb76c" stroke-width="3"/>${values.length === 1 ? '<circle cx="4" cy="12" r="4" fill="gold"/>' : ""}</svg>`;
-}
-
-function home() {
+function homeMetrics() {
   const ownBiz = ownedAllBusinesses();
   const ownProp = owned(houses);
   const ownVeh = owned(vehicles);
@@ -976,7 +1087,9 @@ function home() {
       Math.max(
         0,
         (a.gross - a.cost) *
-          (1 + ECONOMY_CONFIG.businessLevelRevenueBonus * ((p.own[a.id].level || 1) - 1)),
+          (1 +
+            ECONOMY_CONFIG.businessLevelRevenueBonus *
+              ((p.own[a.id].level || 1) - 1)),
       ),
     0,
   );
@@ -984,109 +1097,124 @@ function home() {
     .filter((a) => p.own[a.id]?.tenant)
     .reduce((sum, a) => sum + Math.max(0, a.rent - a.cost), 0);
 
-  const quickZones = [
-    ["Businesses", `${ownBiz.length}/${businesses.length} Owned`, "Briefcase", "nav:1", "toneGold"],
-    ["Properties", ownProp.length ? `${occupiedCount}/${ownProp.length} Leased` : `${houses.length} Listings`, "Building2", "nav:2", "toneMint"],
-    ["Markets", `${d.q?.length || 10} Live Quotes`, "ChartNoAxesCombined", "nav:3", "toneSky"],
-    ["Vehicles", `${ownVeh.length}/${vehicles.length} Garage`, "Car", "nav:4", "toneIndigo"],
-    ["EMPIRE PAY", "Balances, FX & Tax", "Wallet", "app:0", "toneAmber"],
-    ["Mobile", p.sim ? `SIM ${esc(p.sim.id)}` : "Activate SIM", "Smartphone", "nav:5", "toneEmerald"],
-    ["My Records", `${d.total || 0} Ledger Entries`, "Files", "nav:6", "toneSlate"],
-    ["Profile & Support", "Account & Security", "ShieldCheck", "nav:7", "toneCoral"],
+  return {
+    ownBiz,
+    ownProp,
+    ownVeh,
+    occupiedCount,
+    readyProfit,
+    readyRent,
+    totalAssets,
+    active,
+    first,
+    next,
+    primaryAction,
+    taxInfo,
+    bizPerShift,
+    rentPerShift,
+  };
+}
+
+// =====================================================================
+// SECTION 0: HOME (Desktop Editorial Strategy Dossier / Mobile Portrait)
+// =====================================================================
+function homeDesktop() {
+  const m = homeMetrics();
+  const sectorShortcuts = [
+    ["Businesses", `${m.ownBiz.length}/${businesses.length} Active`, "Briefcase", "nav:1"],
+    ["Properties", m.ownProp.length ? `${m.occupiedCount}/${m.ownProp.length} Leased` : `${houses.length} Estates`, "Building2", "nav:2"],
+    ["Markets", `${d.q?.length || 10} Instruments`, "ChartNoAxesCombined", "nav:3"],
+    ["Vehicles", `${m.ownVeh.length}/${vehicles.length} Owned`, "Car", "nav:4"],
+    ["Empire Pay", "Balances, FX & Tax", "Wallet", "app:0"],
+    ["Mobile OS", p.sim ? `SIM ${esc(p.sim.id)}` : "Setup SIM", "Smartphone", "nav:5"],
+    ["My Records", `${d.total || 0} Statements`, "Files", "nav:6"],
+    ["Profile & Support", "Identity & Audit", "ShieldCheck", "nav:7"],
   ];
 
-  const bizList = ownBiz
-    .slice(0, 4)
-    .map((a) => {
-      const o = p.own[a.id];
-      const uncol = o.uncollected || 0;
-      return `<button type="button" class="miniRow" data-act="detail:${a.id}"><div><strong>${esc(a.name)}</strong><small>Lv ${o.level} · ${o.paused ? "Paused" : o.end ? "Upgrading" : "Operating"}</small></div><span class="num ${uncol > 0 ? "pos" : ""}">${uncol > 0 ? "+" + money(uncol) + " BC Ready" : "Shift " + money(o.profit || 0)}</span></button>`;
-    })
-    .join("");
+  const recentLogs = d.logs.slice(0, 5);
 
-  return `<div class="tycoonArena">
-    <section class="hqStage3DCard">
-      <div class="hqStageHeader">
+  return `<div class="homeDesktopGrid">
+    <section class="homeEditorialPanel">
+      <div class="homeIdentityStrip">
         <div>
-          <span class="worldKicker">INTERACTIVE 3D EMPIRE DISTRICT</span>
-          <h2>${esc(p.name)}’s Headquarters</h2>
+          <small class="cyanText">Executive Overview · UID ${esc(myId())}</small>
+          <h1>${esc(p.name)}</h1>
         </div>
-        <div class="camPresetBar" role="group" aria-label="Camera Presets">
-          ${["iso", "aerial", "street"]
-            .map((preset) =>
-              button(
-                preset[0].toUpperCase() + preset.slice(1),
-                "cam:" + preset,
-                cameraPreset === preset ? "camBtn active" : "camBtn",
-              ),
-            )
-            .join("")}
+        <div class="homeActionRow">
+          ${button((!m.ownBiz.length ? "Buy First Business" : m.next ? "Acquire " + m.next.name : "Manage Ventures") + icon("ChevronRight"), m.primaryAction, "primaryBtn")}
+          ${button(icon("TrendingUp") + "Shift Report", "reportSheet", "ghostBtn")}
         </div>
       </div>
-      <div class="hqViewportFrame">
-        <div id="hq3dViewport" class="hq3dViewport" aria-label="Interactive 3D Business District"></div>
-        <div class="hqFloatingStats">
-          <div class="hqStatChip">
-            <span>Projected 10m Output</span>
-            <strong class="num pos">+${Math.round(bizPerShift + rentPerShift).toLocaleString()} BC</strong>
+
+      <div class="homePulseCanvas">
+        <div class="panelTopRow">
+          <div>
+            <small>10-Minute Operating Velocity</small>
+            <h3>Net Profit & Rent Trajectory</h3>
           </div>
-          <div class="hqStatChip">
-            <span>Next Shift</span>
-            <strong class="num" ${first ? `id="countdown" data-seconds="${Math.max(0, Math.ceil((first - d.t) / 1000))}"` : ""}>${first ? "" : "Idle"}</strong>
+          <strong class="num pos">+${Math.round(m.bizPerShift + m.rentPerShift).toLocaleString()} BC / 10m</strong>
+        </div>
+        ${chart(d.trend.map((l) => l.gross - l.expense), "plot", "#22d3ee")}
+        <div class="pulseMetricsRow">
+          <div>
+            <small>Business Profit Ready</small>
+            <strong class="num pos">${money(m.readyProfit)} BC</strong>
           </div>
-          <div class="hqStatChip">
-            <span>Tax Compliance</span>
-            <strong class="${taxInfo.tone}">${esc(taxInfo.label)}</strong>
+          <div>
+            <small>Property Rent Ready</small>
+            <strong class="num pos" data-rent="all">+${money(m.readyRent)} BC</strong>
+          </div>
+          <div>
+            <small>Next Shift Settlement</small>
+            <strong class="num" ${m.first ? `id="countdown" data-seconds="${Math.max(0, Math.ceil((m.first - d.t) / 1000))}"` : ""}>${m.first ? "" : "Idle"}</strong>
           </div>
         </div>
-        <span class="hqSceneHint">Drag to orbit · Scroll to zoom · Click any building plot to inspect</span>
       </div>
-      <div class="heroActions">
-        ${button((!ownBiz.length ? "Buy First Business" : next ? "Acquire " + next.name : "Manage Businesses") + icon("ChevronRight"), primaryAction, "gold")}
-        ${readyProfit > 0 ? button(icon("Coins") + `Collect Profit (+${money(readyProfit)} BC)`, "collectProfit:all", "gold") : ""}
-        ${ownProp.length && occupiedCount ? button(icon("Coins") + `Collect Rent (+${money(readyRent)} BC)`, "collectRent:all", "ghostBtn") : ""}
-        ${button(icon("TrendingUp") + "Shift Report", "reportSheet", "ghostBtn")}
+
+      <div class="homeActionRow">
+        ${m.readyProfit > 0 ? button(icon("Coins") + `Collect Business Profit (+${money(m.readyProfit)} BC)`, "collectProfit:all", "primaryBtn") : ""}
+        ${m.ownProp.length && m.occupiedCount ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "violetBtn") : ""}
+        ${button(icon("Wallet") + "Open EMPIRE PAY", "app:0", "ghostBtn")}
       </div>
     </section>
 
-    <div class="tycoonOpsCol">
-      <article class="vaultPulseCard">
-        <div class="panelHead"><h3>${icon("Coins")} Shift Collections</h3>${button("Manage", "bizTab:1", "linkBtn")}</div>
-        <div class="vaultReadout">
-          <div><span>Business Profit Ready</span><strong class="num pos">${money(readyProfit)} BC</strong></div>
-          <div><span>Property Rent Ready</span><strong class="num pos" data-rent="all">+${money(readyRent)} BC</strong></div>
-        </div>
-        <div class="collectSplitBtns">
-          ${readyProfit > 0 ? button(icon("Briefcase") + "Collect All Profit", "collectProfit:all", "gold") : button(icon("Briefcase") + "Businesses", "nav:1", "ghostBtn")}
-          ${ownProp.length && occupiedCount ? button(icon("Building2") + "Collect All Rent", "collectRent:all", "gold") : button(icon("Building2") + "Properties", "nav:2", "ghostBtn")}
-        </div>
-      </article>
+    <aside class="homeFeedPanel">
+      <h3>Live Operations & Compliance</h3>
+      ${row("Asset Portfolio", `${m.ownBiz.length} Biz · ${m.ownProp.length} Prop · ${m.ownVeh.length} Veh`)}
+      ${row("Valuation (BC eq)", d.worth.toLocaleString() + " BC")}
+      ${row("Daily Ownership Tax", `<span class="${m.taxInfo.tone}">${esc(m.taxInfo.label)}</span>`)}
+      ${row("Tax Desk Notice", button("Inspect Tax in EMPIRE PAY", "openPayTax", "linkBtn"))}
 
-      <article class="glassPanel">
-        <div class="panelHead"><h3>${icon("Briefcase")} Business Operations</h3>${button("View All", "bizTab:1", "linkBtn")}</div>
-        ${ownBiz.length ? `<div class="miniList">${bizList}</div>` : blank("No businesses acquired yet. Launch B0 to start 10-minute shifts.")}
-      </article>
+      <div class="feedDivider"></div>
+      <h3>Active Ventures (${m.ownBiz.length})</h3>
+      ${
+        m.ownBiz.length
+          ? m.ownBiz
+              .slice(0, 4)
+              .map((a) => {
+                const o = p.own[a.id];
+                const uncol = o.uncollected || 0;
+                return `<button type="button" class="miniRow" data-act="detail:${a.id}"><div><strong>${esc(a.name)}</strong><small>Level ${o.level} · ${o.paused ? "Paused" : "Operating"}</small></div><span class="num ${uncol > 0 ? "pos" : ""}">${uncol > 0 ? "+" + money(uncol) + " BC" : money(o.profit || 0) + " BC"}</span></button>`;
+              })
+              .join("")
+          : blank("Acquire Grocery Store (B0) to start earning 10-minute BC profits.")
+      }
 
-      <article class="glassPanel">
-        <div class="panelHead"><h3>${icon("Receipt")} Daily Tax & EMPIRE PAY</h3>${button("Open Wallet", "app:0", "linkBtn")}</div>
-        <div class="taxMiniSummary">
-          ${row("Daily Assessment Status", `<span class="${taxInfo.tone}">${esc(taxInfo.label)}</span>`)}
-          ${row("Freeze Protection", p.tax?.frozen ? '<span class="neg">Account Frozen</span>' : `<span>${taxInfo.daysLeft} days grace left</span>`)}
-          <p>All BC, WC, and BE currency balances, conversions, transfers, and tax settlements live inside <strong>EMPIRE PAY</strong>.</p>
-          ${button(icon("Wallet") + "Open EMPIRE PAY", "app:0", "ghostBtn")}
-        </div>
-      </article>
-    </div>
+      <div class="feedDivider"></div>
+      <h3>Recent Financial Events</h3>
+      ${recentLogs.length ? history(recentLogs) : blank("No events recorded yet.")}
+    </aside>
   </div>
-  <section class="tycoonModeSection">
-    <div class="panelHead"><h3>${icon("Landmark")} Empire Sectors</h3><span class="zoneSub">${totalAssets} Owned Assets · Valuation ${d.worth.toLocaleString()} BC eq</span></div>
-    <div class="tycoonModeGrid">
-      ${quickZones
-        .map(([title, sub, ic, act, tone]) =>
+
+  <section class="homeSectorsStrip">
+    <small>Command Sectors · Press 1–8 to jump directly</small>
+    <div class="sectorStripGrid">
+      ${sectorShortcuts
+        .map(([title, sub, ic, a]) =>
           button(
-            `<span class="modeIcon ${tone}">${icon(ic)}</span><span class="modeMeta"><strong>${title}</strong><small>${sub}</small></span>${icon("ChevronRight")}`,
-            act,
-            "tycoonModeTile",
+            `<span class="sectorTileLeft">${icon(ic)}<span><strong>${title}</strong><small>${sub}</small></span></span>${icon("ChevronRight")}`,
+            a,
+            "sectorTileBtn",
           ),
         )
         .join("")}
@@ -1094,21 +1222,73 @@ function home() {
   </section>`;
 }
 
+function homeMobile() {
+  const m = homeMetrics();
+  return `<section class="mobHomeBanner">
+    <small class="cyanText">UID ${esc(myId())} · ${m.totalAssets} Assets</small>
+    <h2>${esc(p.name)}</h2>
+    <p>Projected output +${Math.round(m.bizPerShift + m.rentPerShift).toLocaleString()} BC per 10m</p>
+    <div class="homeActionRow" style="margin-top:12px;">
+      ${m.readyProfit > 0 ? button(icon("Coins") + `Collect +${money(m.readyProfit)} BC`, "collectProfit:all", "primaryBtn") : button((!m.ownBiz.length ? "Buy First Business" : m.next ? "Acquire " + m.next.name : "Businesses"), m.primaryAction, "primaryBtn")}
+      ${m.ownProp.length && m.occupiedCount ? button("Collect Rent", "collectRent:all", "violetBtn") : ""}
+    </div>
+  </section>
+
+  <div class="mobSnapStrip">
+    <div class="mobSnapCard">
+      <small>Profit Ready</small>
+      <strong class="num pos">${money(m.readyProfit)} BC</strong>
+      <small>${m.active.length} active businesses</small>
+    </div>
+    <div class="mobSnapCard">
+      <small>Rent Ready</small>
+      <strong class="num pos" data-rent="all">+${money(m.readyRent)} BC</strong>
+      <small>${m.occupiedCount} leased properties</small>
+    </div>
+    <div class="mobSnapCard">
+      <small>Next Settlement</small>
+      <strong class="num" ${m.first ? `id="countdown" data-seconds="${Math.max(0, Math.ceil((m.first - d.t) / 1000))}"` : ""}>${m.first ? "" : "Idle"}</strong>
+      <small>Tax: ${esc(m.taxInfo.label)}</small>
+    </div>
+  </div>
+
+  <div class="mobActionList">
+    ${button(`<span>${icon("Wallet")} Empire Pay · Wallet & Tax</span>`, "app:0")}
+    ${button(`<span>${icon("ChartNoAxesCombined")} Markets · Stocks & Crypto</span>`, "nav:3")}
+    ${button(`<span>${icon("Car")} Vehicles · Exotic Showroom</span>`, "nav:4")}
+    ${button(`<span>${icon("Files")} My Records · Statements & Deeds</span>`, "nav:6")}
+    ${button(`<span>${icon("User")} Profile & Support</span>`, "nav:7")}
+  </div>
+
+  <div class="panelBox">
+    <div class="panelTopRow"><h3>Recent Activity</h3>${button("Report", "reportSheet", "linkBtn")}</div>
+    ${history(d.logs.slice(0, 4))}
+  </div>`;
+}
+
 function reportSheet() {
   return `<div class="split">${box(
-    "Operating performance",
-    `<small>NET PER STATEMENT · BC BEFORE MANUAL COLLECTION</small>` +
+    "Operating Performance",
+    `<small>Net BC per 10-minute shift statement</small>` +
       chart(d.trend.map((l) => l.gross - l.expense)) +
       d.trend
         .slice(-3)
         .reverse()
         .map((l) =>
-          row(find(l.ref)?.name || l.ref, Math.round((l.gross - l.expense) * 100) / 100 + " BC"),
+          row(
+            find(l.ref)?.name || l.ref,
+            Math.round((l.gross - l.expense) * 100) / 100 + " BC",
+          ),
         )
         .join(""),
   )}
- ${box("Quick access", button(icon("Landmark") + " Trade Markets", "nav:3") + button(icon("Wallet") + " Open EMPIRE PAY", "app:0") + button(icon("Files") + " View Records", "nav:6"))}</div>
- ${box("Recent Activity", history(d.logs.slice(0, 4)))}`;
+ ${box(
+   "Quick Navigation",
+   button(icon("ChartNoAxesCombined") + "Trade Markets", "nav:3") +
+     button(icon("Wallet") + "Open EMPIRE PAY", "app:0") +
+     button(icon("Files") + "View Records", "nav:6"),
+ )}</div>
+ ${box("Recent Ledger Entries", history(d.logs.slice(0, 4)))}`;
 }
 
 const tabs = (labels) =>
@@ -1118,202 +1298,393 @@ const tabs = (labels) =>
     .join("") +
   "</div>";
 
-function studioArtwork(a) {
-  const id = a.id || "";
-  const [bg, mid, accent, badge] = [
-    "#0f203f",
-    "#1e3a6d",
-    "#f5c35e",
-    a.category || a.kind,
-  ];
-  const isSim = a.kind === "SIM" || a.kind === "Package";
-  let shape = "";
-  if (a.kind === "Vehicle") {
-    shape = `<ellipse cx="200" cy="214" rx="145" ry="12" fill="rgba(0,0,0,0.55)"/><path d="M58 178 L72 152 L124 118 L248 118 L314 148 L342 158 L342 182 L58 182 Z" fill="url(#vehBody)" stroke="rgba(255,255,255,0.38)" stroke-width="2"/><path d="M128 124 L240 124 L286 148 L106 148 Z" fill="rgba(186,230,253,0.28)"/><circle cx="118" cy="184" r="22" fill="#090f1d" stroke="${accent}" stroke-width="5"/><circle cx="118" cy="184" r="9" fill="#94a3b8"/><circle cx="286" cy="184" r="22" fill="#090f1d" stroke="${accent}" stroke-width="5"/><circle cx="286" cy="184" r="9" fill="#94a3b8"/>`;
-  } else if (a.kind === "Property") {
-    shape = `<rect x="40" y="210" width="320" height="6" rx="3" fill="rgba(255,255,255,0.12)"/><rect x="86" y="72" width="110" height="140" rx="8" fill="url(#vehBody)" stroke="rgba(255,255,255,0.28)" stroke-width="2"/><rect x="206" y="102" width="108" height="110" rx="8" fill="rgba(15,28,54,0.85)" stroke="${accent}" stroke-width="2"/>`;
-  } else if (isSim) {
-    shape = `<rect x="132" y="54" width="136" height="154" rx="18" fill="url(#vehBody)" stroke="${accent}" stroke-width="3"/><polygon points="222,54 268,96 268,54" fill="${bg}"/><rect x="160" y="108" width="80" height="62" rx="10" fill="${accent}" opacity="0.9"/><path d="M160 128 H240 M160 148 H240 M188 108 V170 M212 108 V170" stroke="${bg}" stroke-width="2.5"/>`;
-  } else {
-    shape = `<rect x="44" y="210" width="312" height="6" rx="3" fill="rgba(255,255,255,0.12)"/><rect x="78" y="84" width="244" height="126" rx="12" fill="url(#vehBody)" stroke="rgba(255,255,255,0.3)" stroke-width="2"/>`;
+// =====================================================================
+// SECTION 1: BUSINESSES — Industrial Management Blueprint
+// =====================================================================
+function businessStageHtml(a) {
+  if (!a) return blank("Select an industry from the roster.");
+  const o = p.own[a.id];
+  const u = o && o.level < 10 ? upgrade(a, o.level) : null;
+  const pTax = getPurchaseTaxRate(a);
+  const dailyTax = computeDailyAssetTax(a, o || { level: 1 });
+  const revFactor =
+    1 + ECONOMY_CONFIG.businessLevelRevenueBonus * ((o?.level || 1) - 1);
+  const costFactor =
+    1 + ECONOMY_CONFIG.businessLevelExpenseGrowth * ((o?.level || 1) - 1);
+  const projGross = a.gross * revFactor;
+  const projCost = a.cost * costFactor;
+  const revPct = Math.round((projGross / Math.max(1, projGross + projCost)) * 100);
+  const ready = o?.uncollected || 0;
+  const minsLeft =
+    o?.end && o.end > d.t ? Math.ceil((o.end - d.t) / 60000) : 0;
+
+  return `<article class="indBlueprintStage">
+    <div class="indStageHero">
+      <div class="indArtFrame">${art(a)}</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <small class="cyanText">${esc(a.category)} · ${esc(a.tierLabel || "Normal")} · ${esc(a.id)}</small>
+        <h2>${esc(a.name)}</h2>
+        <p>Demand driver: ${esc(a.driver)} · Output paid strictly in BC on manual collection.</p>
+        ${
+          o
+            ? row(
+                "Operational State",
+                o.paused
+                  ? '<span class="warn">Paused</span>'
+                  : o.end
+                    ? `<span class="violetText">Upgrading (${minsLeft}m left)</span>`
+                    : '<span class="pos">Operating · Level ' + o.level + "</span>",
+              )
+            : row(
+                "Acquisition Cost",
+                `${a.price.toLocaleString()} BC (+${Math.round(pTax.rate * 100)}% Tax)`,
+              )
+        }
+        ${row("Projected 24h Ownership Tax", `${money(dailyTax.BC)} BC${dailyTax.WC ? " + " + money(dailyTax.WC) + " WC" : ""}${dailyTax.BE ? " + " + money(dailyTax.BE) + " BE" : ""}`)}
+      </div>
+    </div>
+
+    <div>
+      <div class="panelTopRow">
+        <small>10m Shift Revenue vs Operating Cost</small>
+        <span class="num">+${projGross.toFixed(2)} BC / -${projCost.toFixed(2)} BC</span>
+      </div>
+      <div class="ratioBarTrack">
+        <div class="ratioRev" style="width:${revPct}%"></div>
+        <div class="ratioCost" style="width:${100 - revPct}%"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panelTopRow">
+        <small>Industrial Expansion Level (${o ? o.level : 0} / 10)</small>
+        <span>${o && o.level >= 10 ? "Max Capacity" : u ? `Next: L${o.level + 1} (${u.minutes}m · ${u.price} ${u.c} + 2.5% Tax)` : "Acquire to begin scaling"}</span>
+      </div>
+      <div class="levelTrack">
+        ${Array.from({ length: 10 }, (_, idx) => {
+          const lv = idx + 1;
+          const cls =
+            o && lv <= o.level ? "done" : o && lv === o.level + 1 ? "next" : "";
+          return `<div class="levelNode ${cls}"></div>`;
+        }).join("")}
+      </div>
+    </div>
+
+    ${
+      o
+        ? `<div class="homeActionRow">
+            ${ready > 0 ? button(icon("Coins") + `Collect Profit (+${money(ready)} BC)`, "collectProfit:" + a.id, "primaryBtn") : ""}
+            ${button(o.paused ? "Resume Operations" : "Pause Operations", "pause:" + a.id, "ghostBtn")}
+            ${!o.end && o.level < 10 ? button(`Upgrade → L${o.level + 1}`, "upgrade:" + a.id, "violetBtn") : ""}
+            ${button("Full Dossier & Deed", "detail:" + a.id, "ghostBtn")}
+          </div>`
+        : `<div class="homeActionRow">
+            ${button(icon("Store") + "Review & Acquire " + esc(a.name), "detail:" + a.id, "primaryBtn")}
+          </div>`
+    }
+  </article>`;
+}
+
+function businessesDesktop() {
+  const ownBiz = ownedAllBusinesses();
+  const list = tab === 1 ? ownBiz : businesses;
+  if (!list.find((a) => a.id === selectedBiz) && list.length) {
+    selectedBiz = list[0].id;
   }
-  return `<div class="studioArt">
-    <svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <radialGradient id="glow-${esc(id)}" cx="50%" cy="38%" r="65%">
-          <stop offset="0%" stop-color="${mid}" stop-opacity="0.72"/>
-          <stop offset="100%" stop-color="${bg}" stop-opacity="1"/>
-        </radialGradient>
-        <linearGradient id="vehBody" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="rgba(255,255,255,0.28)"/>
-          <stop offset="100%" stop-color="rgba(15,28,54,0.92)"/>
-        </linearGradient>
-      </defs>
-      <rect width="400" height="260" fill="url(#glow-${esc(id)})"/>
-      ${shape}
-    </svg>
-    <span class="studioLabel">${esc(badge)}</span>
+  const active = list.find((a) => a.id === selectedBiz) || list[0];
+  const readyProfit = totalCollectableProfit();
+  const operating = ownBiz.filter((a) => !p.own[a.id]?.paused).length;
+  const lifetime = ownBiz.reduce((s, a) => s + (p.own[a.id]?.profit || 0), 0);
+
+  return `<div class="bizIndustrialShell">
+    <div class="indHeaderStrip">
+      <div>
+        ${tabs(["Business Market · " + businesses.length, "My Businesses · " + ownBiz.length])}
+      </div>
+      <div class="indTelemetryRow">
+        <div><small>Operating Units</small><strong class="num">${operating} / ${ownBiz.length}</strong></div>
+        <div><small>Uncollected BC</small><strong class="num pos">${money(readyProfit)} BC</strong></div>
+        <div><small>Lifetime Net</small><strong class="num">${money(lifetime)} BC</strong></div>
+      </div>
+      <div class="homeActionRow">
+        ${readyProfit > 0 ? button(icon("Coins") + "Collect All Profit", "collectProfit:all", "primaryBtn") : ""}
+        ${button("Shift Report", "reportSheet", "ghostBtn")}
+      </div>
+    </div>
+
+    ${
+      list.length
+        ? `<div class="indWorkspace">
+            <div class="indRoster">
+              ${list
+                .map((a, idx) => {
+                  const o = p.own[a.id];
+                  const ready = o?.uncollected || 0;
+                  return button(
+                    `<div style="min-width:0;"><strong>${String(idx + 1).padStart(2, "0")}. ${esc(a.name)}</strong><small>${o ? `Lv ${o.level} · ${o.paused ? "Paused" : "Active"}` : `${a.price.toLocaleString()} BC · ${esc(a.category)}`}</small></div>` +
+                      `<span class="num ${ready > 0 ? "pos" : ""}">${ready > 0 ? "+" + money(ready) + " BC" : o ? "Owned" : "Inspect"}</span>`,
+                    "selectBiz:" + a.id,
+                    `indRosterItem ${active?.id === a.id ? "selected" : ""}`,
+                  );
+                })
+                .join("")}
+            </div>
+            ${businessStageHtml(active)}
+          </div>`
+        : box("No Owned Businesses", blank("Switch to Business Market to acquire your first enterprise.") + button("Browse Business Market", "tab:0", "primaryBtn"))
+    }
   </div>`;
 }
 
-function art(a) {
-  const fallback = studioArtwork(a);
-  return a.image
-    ? `<div class="mediaBox"><img loading="lazy" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.querySelector('.studioArt').style.display='flex'">${fallback.replace('class="studioArt"', 'style="display:none" class="studioArt"')}</div>`
-    : fallback;
-}
-
-function catalog(arr, mode = "default") {
-  let categories = [...new Set(arr.map((a) => a.category).filter(Boolean))];
-  return (
-    (categories.length
-      ? `<select id="filter" aria-label="Category"><option value="">All categories (${arr.length})</option>${categories.map((c) => `<option ${filter === c ? "selected" : ""}>${c}</option>`).join("")}</select>`
-      : "") +
-    `<div class="grid">${
-      arr
-        .filter((a) => !filter || filter === a.category)
-        .map((a) => {
-          let o = p.own[a.id],
-            status = o
-              ? a.driver
-                ? "Level " +
-                  o.level +
-                  (o.paused ? " · Paused" : o.end ? " · Upgrading" : " · Operating")
-                : a.rent
-                  ? o.tenant
-                    ? "Occupied · " + o.tenant
-                    : "Vacant · Ready to lease"
-                  : "Registered"
-              : a.driver
-                ? `+${(a.gross - a.cost).toFixed(2)} BC/10m · ${a.tierLabel || "Normal"} · ${a.driver}`
-                : a.rent
-                  ? `+${(a.rent - a.cost).toFixed(2)} BC/10m · ${a.tierLabel || "Normal"} · ${a.area}`
-                  : a.minutes || a.sms || a.dataMb
-                    ? [
-                        a.minutes ? `${a.minutes}m Call` : "",
-                        a.sms ? `${a.sms} SMS` : "",
-                        a.dataMb ? `${(a.dataMb / 1000).toFixed(1).replace(".0", "")} GB` : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") + ` · ${a.days}d`
-                    : a.desc || a.status || a.kind;
-
-          if (mode === "propertyOwned" && o && a.rent) {
-            const netRate = (a.rent - a.cost).toFixed(2);
-            const ready = accruedRent(a, o);
-            const cond = Math.round(o.condition ?? 100);
-            return `<article class="tile tileCard">
-              <div class="tileTap" data-act="detail:${a.id}">${art(a)}<div>
-                <small>${a.category} · ${a.tierLabel || "Normal"} · Cond ${cond}%</small>
-                <h3>${a.name}</h3>
-                <p>${status} · +${netRate} BC/10m</p>
-                <div class="row"><span>${o.tenant ? "Rent Ready" : "Status"}</span><strong class="num ${o.tenant ? "pos" : ""}" ${o.tenant ? `data-rent="${a.id}"` : ""}>${o.tenant ? "+" + money(ready) + " BC" : "Vacant"}</strong></div>
-              </div></div>
-              <div class="tileActions">
-                ${o.tenant ? button(icon("Coins") + "Collect Rent", "collectRent:" + a.id, "gold") : button(icon("User") + "Find Tenant", "lease:" + a.id, "gold")}
-                ${cond < 100 ? button(icon("Wrench") + "Repair", "repairProperty:" + a.id, "ghostBtn") : button("Manage", "detail:" + a.id, "ghostBtn")}
-              </div>
-            </article>`;
-          }
-
-          if (mode === "businessOwned" && o && a.driver) {
-            const ready = o.uncollected || 0;
-            return `<article class="tile tileCard">
-              <div class="tileTap" data-act="detail:${a.id}">${art(a)}<div>
-                <small>${a.category} · ${a.tierLabel || "Normal"} · ${a.id}</small>
-                <h3>${a.name}</h3>
-                <p>${status}</p>
-                <div class="row"><span>Profit Ready (BC)</span><strong class="num ${ready > 0 ? "pos" : ""}">${money(ready)} BC</strong></div>
-              </div></div>
-              <div class="tileActions">
-                ${ready > 0 ? button(icon("Coins") + "Collect Profit", "collectProfit:" + a.id, "gold") : button(o.paused ? "Resume" : "Pause", "pause:" + a.id, "ghostBtn")}
-                ${button("Details", "detail:" + a.id, "ghostBtn")}
-              </div>
-            </article>`;
-          }
-
-          const simInstalled = a.kind === "SIM" && p.sim?.type === a.id;
-          const simHigher =
-            a.kind === "SIM" &&
-            p.sim &&
-            Number(p.sim.type.slice(1)) > Number(a.id.slice(1));
-          const pTax = getPurchaseTaxRate(a);
-          const priceLabel = o
-            ? "Owned"
-            : simInstalled
-              ? "Active · " + p.sim.id
-              : simHigher
-                ? "Lower tier"
-                : `${a.price.toLocaleString()} ${a.c || "BC"} (+${Math.round(pTax.rate * 100)}% tax)`;
-          return `<button type="button" class="tile ${o ? "ownedTile" : ""}" data-act="detail:${a.id}">${art(a)}<div><small>${a.category || a.kind}${a.tierLabel ? " · " + a.tierLabel : ""} · ${a.id}${o ? " · OWNED" : ""}</small><h3>${a.name}</h3><p>${status}</p>${row(priceLabel, icon("ArrowUpRight"))}</div></button>`;
-        })
-        .join("") || blank("No assets here yet.")
-    }</div>`
-  );
-}
-
-function businessesView() {
+function businessesMobile() {
   const ownBiz = ownedAllBusinesses();
-  const operating = ownBiz.filter((a) => !p.own[a.id]?.paused).length;
+  const list = tab === 1 ? ownBiz : businesses;
+  if (!list.find((a) => a.id === selectedBiz) && list.length) {
+    selectedBiz = list[0].id;
+  }
+  const active = list.find((a) => a.id === selectedBiz) || list[0];
   const readyProfit = totalCollectableProfit();
-  const totalProfit = ownBiz.reduce(
-    (sum, a) => sum + (p.own[a.id]?.profit || 0),
-    0,
-  );
-  const summary = ownBiz.length
-    ? `<article class="rentBar">
-        <div class="rentBarInfo">
-          <small>${icon("Briefcase")} BUSINESS OPERATIONS (BC PROFIT ONLY)</small>
-          <div class="rentBarStats">
-            <div><span>Operating</span><strong class="num">${operating} / ${ownBiz.length}</strong></div>
-            <div><span>Profit Ready</span><strong class="num pos">${money(readyProfit)} BC</strong></div>
-            <div><span>Lifetime Net</span><strong class="num">${money(totalProfit)} BC</strong></div>
-          </div>
+
+  return `${tabs(["Market · " + businesses.length, "Owned · " + ownBiz.length])}
+  ${
+    readyProfit > 0
+      ? button(icon("Coins") + `Collect All Profit (+${money(readyProfit)} BC)`, "collectProfit:all", "primaryBtn")
+      : ""
+  }
+  ${
+    list.length
+      ? `<div class="mobChipScroller">
+          ${list
+            .map((a) =>
+              button(
+                `${a.id} · ${esc(a.name)}`,
+                "selectBiz:" + a.id,
+                `mobChipBtn ${active?.id === a.id ? "active" : ""}`,
+              ),
+            )
+            .join("")}
         </div>
-        <div class="rentBarActions">
-          ${readyProfit > 0 ? button(icon("Coins") + `Collect All Profit (+${money(readyProfit)} BC)`, "collectProfit:all", "gold") : ""}
-          ${button("Shift Report", "reportSheet", "ghostBtn")}
-          ${button(icon("Receipt") + "Tax Desk", "openPayTax", "ghostBtn")}
-        </div>
-      </article>`
-    : "";
-  return (
-    `<div class="sectionBar">${tabs(["Business Market · " + businesses.length, "My Businesses · " + ownBiz.length])}</div>` +
-    summary +
-    catalog([businesses, ownBiz][tab], tab === 1 ? "businessOwned" : "default")
-  );
+        ${businessStageHtml(active)}`
+      : box("No Owned Businesses", button("Explore Business Market", "tab:0", "primaryBtn"))
+  }`;
 }
 
-function propertiesView() {
+// =====================================================================
+// SECTION 2: PROPERTIES — Luxury Editorial Real Estate Showcase
+// =====================================================================
+function renderPropertyBlock(a, featuredMode = false) {
+  const o = p.own[a.id];
+  const ready = o ? accruedRent(a, o) : 0;
+  const cond = Math.round(o?.condition ?? 100);
+  const pTax = getPurchaseTaxRate(a);
+  const net10m = (a.rent - a.cost).toFixed(2);
+
+  if (featuredMode) {
+    return `<section class="propSpotlight">
+      <div class="propSpotlightMedia">${art(a)}</div>
+      <div class="propSpotlightBody">
+        <div>
+          <small class="violetText">${esc(a.category)} · ${esc(a.tierLabel)} Tier · ${esc(a.area)}</small>
+          <h2 style="font-size:1.9rem;margin:4px 0 8px;">${esc(a.name)}</h2>
+          <p>${esc(a.desc)} · ${esc(a.size)}</p>
+        </div>
+        <div>
+          ${row("Net Rent / 10m Shift", `+${net10m} ${ECONOMY_CONFIG.rentCurrency}`)}
+          ${row(o ? "Occupancy Status" : "Purchase Price", o ? (o.tenant ? `Leased to ${esc(o.tenant)}` : "Vacant") : `${a.price.toLocaleString()} BC (+${Math.round(pTax.rate * 100)}% Tax)`)}
+          ${o ? row("Accrued Rent Ready", `<span data-rent="${a.id}" class="num pos">+${money(ready)} BC</span>`) : ""}
+          ${o ? `<div style="margin-top:8px;"><small>Structural Condition (${cond}%)</small><div class="condBar"><div class="condFill" style="width:${cond}%"></div></div></div>` : ""}
+        </div>
+        <div class="homeActionRow">
+          ${
+            o
+              ? (o.tenant
+                  ? button(icon("Coins") + "Collect Rent", "collectRent:" + a.id, "primaryBtn")
+                  : button(icon("User") + "Find Tenant", "lease:" + a.id, "primaryBtn")) +
+                (cond < 100 ? button(icon("Wrench") + "Repair", "repairProperty:" + a.id, "ghostBtn") : "") +
+                button("Property Dossier", "detail:" + a.id, "ghostBtn")
+              : button(icon("ArrowUpRight") + "Inspect & Acquire", "detail:" + a.id, "primaryBtn")
+          }
+        </div>
+      </div>
+    </section>`;
+  }
+
+  return `<article class="propFeatureRow">
+    <div class="propFeatureThumb">${art(a)}</div>
+    <div class="propFeatureMeta">
+      <div>
+        <small>${esc(a.category)} · ${esc(a.tierLabel)}</small>
+        <h3 style="margin:2px 0;">${esc(a.name)}</h3>
+        <p>${esc(a.area)} · +${net10m} BC/10m</p>
+      </div>
+      ${
+        o
+          ? `<div>
+              <div class="row"><span>${o.tenant ? esc(o.tenant) : "Vacant"} · Cond ${cond}%</span><strong class="num pos" ${o.tenant ? `data-rent="${a.id}"` : ""}>${o.tenant ? "+" + money(ready) + " BC" : "—"}</strong></div>
+              <div class="homeActionRow" style="margin-top:8px;">
+                ${o.tenant ? button("Collect Rent", "collectRent:" + a.id, "primaryBtn") : button("Find Tenant", "lease:" + a.id, "primaryBtn")}
+                ${cond < 100 ? button("Repair", "repairProperty:" + a.id, "ghostBtn") : button("Inspect", "detail:" + a.id, "ghostBtn")}
+              </div>
+            </div>`
+          : `<div class="homeActionRow">
+              ${button(`${a.price.toLocaleString()} BC (+${Math.round(pTax.rate * 100)}%)`, "detail:" + a.id, "ghostBtn")}
+            </div>`
+      }
+    </div>
+  </article>`;
+}
+
+function propertiesViewImpl() {
   const ownProp = owned(houses);
   const occupied = ownProp.filter((a) => p.own[a.id]?.tenant).length;
-  const vacant = ownProp.length - occupied;
   const ready = totalAccruedRent();
-  const rentSummary = ownProp.length
-    ? `<article class="rentBar">
-      <div class="rentBarInfo">
-        <small>${icon("Building2")} PROPERTY RENT MANAGEMENT (${ECONOMY_CONFIG.rentCurrency})</small>
-        <div class="rentBarStats">
-          <div><span>Rent Ready</span><strong class="num pos" data-rent="all">+${money(ready)} BC</strong></div>
-          <div><span>Occupied</span><strong class="num">${occupied} / ${ownProp.length}</strong></div>
-          <div><span>Vacant</span><strong class="num">${vacant}</strong></div>
-        </div>
-      </div>
-      <div class="rentBarActions">
-        ${occupied ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "gold") : ""}
-        ${button(icon("Receipt") + "Tax Desk", "openPayTax", "ghostBtn")}
-        ${tab === 0 ? button("Manage Owned (" + ownProp.length + ")", "tab:1", "ghostBtn") : ""}
-      </div>
-    </article>`
-    : "";
-  return (
-    tabs(["Property Market · " + houses.length, "My Properties · " + ownProp.length]) +
-    rentSummary +
-    catalog([houses, ownProp][tab], tab === 1 ? "propertyOwned" : "default")
-  );
+  const baseList = tab === 1 ? ownProp : houses;
+  const cats = [...new Set(baseList.map((a) => a.category))];
+  const filtered = baseList.filter((a) => !filter || a.category === filter);
+  if (!filtered.find((a) => a.id === selectedProp) && filtered.length) {
+    selectedProp = filtered[0].id;
+  }
+  const spotlight = filtered.find((a) => a.id === selectedProp) || filtered[0];
+
+  const headerControls = `<div class="indHeaderStrip">
+    <div>${tabs(["Property Market · " + houses.length, "My Properties · " + ownProp.length])}</div>
+    <div class="indTelemetryRow">
+      <div><small>Occupied</small><strong class="num">${occupied} / ${ownProp.length}</strong></div>
+      <div><small>Rent Ready</small><strong class="num pos" data-rent="all">+${money(ready)} BC</strong></div>
+    </div>
+    <div class="homeActionRow">
+      ${occupied ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "primaryBtn") : ""}
+      ${cats.length ? `<select id="filter" aria-label="Property Category"><option value="">All 6 Categories</option>${cats.map((c) => `<option ${filter === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>` : ""}
+    </div>
+  </div>`;
+
+  return `<div class="propEditorialWrap">
+    ${headerControls}
+    ${
+      filtered.length
+        ? (spotlight ? renderPropertyBlock(spotlight, true) : "") +
+          `<div class="propEditorialGrid">${filtered.map((a) => renderPropertyBlock(a, false)).join("")}</div>`
+        : box("No Properties Yet", blank("Acquire a property to collect 10-minute BC rents.") + button("Browse Property Market", "tab:0", "primaryBtn"))
+    }
+  </div>`;
 }
 
-function garage() {
+const propertiesDesktop = propertiesViewImpl;
+const propertiesMobile = propertiesViewImpl;
+
+// =====================================================================
+// SECTION 3: MARKETS — Professional 3-Pane Trading Terminal
+// =====================================================================
+function marketViewImpl() {
+  if (tab === 2) {
+    const held = d.q.filter((a) => (p.hold[a.id]?.qty || 0) > 0);
+    return `<div class="terminalShell">
+      ${tabs(["Stocks · WC", "Crypto · BC", "Portfolio"])}
+      <div class="panelBox">
+        <h3>Owned Market Holdings</h3>
+        ${
+          held.length
+            ? `<table class="portfolioTable">
+                <thead><tr><th>Symbol</th><th>Shares</th><th>Avg Basis</th><th>Quote</th><th>Net P&amp;L</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${held
+                    .map((a) => {
+                      const h = p.hold[a.id];
+                      const pnl = a.quote * h.qty - h.basis;
+                      return `<tr>
+                        <td><strong>${esc(a.id)}</strong><small>${esc(a.name)}</small></td>
+                        <td class="num">${h.qty}</td>
+                        <td class="num">${money(h.qty ? h.basis / h.qty : 0)} ${a.c}</td>
+                        <td class="num">${money(a.quote)} ${a.c}</td>
+                        <td class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${a.c}</td>
+                        <td>${button("Buy", "Buy:" + a.id, "ghostBtn")} ${button("Sell", "Sell:" + a.id, "violetBtn")}</td>
+                      </tr>`;
+                    })
+                    .join("")}
+                </tbody>
+              </table>`
+            : blank("No market positions open yet.")
+        }
+      </div>
+    </div>`;
+  }
+
+  const targetCur = tab === 1 ? "BC" : "WC";
+  const instruments = d.q.filter((a) => a.c === targetCur);
+  if (!instruments.find((a) => a.id === selectedMarket) && instruments.length) {
+    selectedMarket = instruments[0].id;
+  }
+  const active = instruments.find((a) => a.id === selectedMarket) || instruments[0];
+  const h = active ? p.hold[active.id] || { qty: 0, basis: 0 } : { qty: 0, basis: 0 };
+  const pnl = active ? active.quote * h.qty - h.basis : 0;
+
+  return `<div class="terminalShell">
+    <div class="panelTopRow">
+      ${tabs(["Stocks · WC", "Crypto · BC", "Portfolio"])}
+      <small>Shared minute quotes · +2.5% Buy Tax · -1.25% Sell Fee</small>
+    </div>
+
+    <div class="terminalGrid">
+      <div class="termPane">
+        <small>Market Watchlist (${targetCur})</small>
+        ${instruments
+          .map((m) =>
+            button(
+              `<div><strong>${esc(m.id)}</strong><small>${esc(m.event)}</small></div><span class="num">${money(m.quote)} ${m.c}</span>`,
+              "selectMarket:" + m.id,
+              `watchItem ${active?.id === m.id ? "selected" : ""}`,
+            ),
+          )
+          .join("")}
+      </div>
+
+      ${
+        active
+          ? `<div class="termPane">
+              <div class="panelTopRow">
+                <div>
+                  <small class="cyanText">${esc(active.id)} · ${esc(active.event)}</small>
+                  <h2 style="font-size:1.7rem;">${esc(active.name)}</h2>
+                </div>
+                <div style="text-align:right;">
+                  <strong class="num cyanText" style="font-size:1.45rem;">${money(active.quote)} ${active.c}</strong>
+                  <small>30-minute window</small>
+                </div>
+              </div>
+              ${chart(active.history, "termChartSvg", "#22d3ee")}
+              <div class="pulseMetricsRow">
+                <div><small>30m Low</small><strong class="num">${money(Math.min(...active.history))} ${active.c}</strong></div>
+                <div><small>30m High</small><strong class="num">${money(Math.max(...active.history))} ${active.c}</strong></div>
+                <div><small>Position Value</small><strong class="num">${money(active.quote * h.qty)} ${active.c}</strong></div>
+              </div>
+            </div>
+
+            <div class="termPane">
+              <small>Order Execution Desk</small>
+              <h3>${esc(active.id)} Order</h3>
+              ${row("Held Shares", `<span class="num">${h.qty}</span>`)}
+              ${row("Average Basis", `<span class="num">${money(h.qty ? h.basis / h.qty : 0)} ${active.c}</span>`)}
+              ${row("Unrealized P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
+              ${row("Buy Purchase Tax", "2.5%")}
+              ${row("Sell Brokerage Fee", "1.25%")}
+              <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
+                ${button(icon("TrendingUp") + `Buy ${active.id} (+2.5% Tax)`, "Buy:" + active.id, "primaryBtn")}
+                ${h.qty ? button(`Sell ${active.id} (-1.25% Fee)`, "Sell:" + active.id, "violetBtn") : ""}
+              </div>
+            </div>`
+          : ""
+      }
+    </div>
+  </div>`;
+}
+
+const marketDesktop = marketViewImpl;
+const marketMobile = marketViewImpl;
+
+// =====================================================================
+// SECTION 4: VEHICLES — Dark Cinematic Automotive Showroom
+// =====================================================================
+function vehiclesViewImpl() {
   const list = tab ? owned(vehicles) : vehicles;
   const chosen = list.filter((a) => !filter || a.category === filter);
   const a = chosen.find((a) => a.id === featured) || chosen[0];
@@ -1322,32 +1693,1074 @@ function garage() {
   const ownVeh = a ? p.own[a.id] : null;
   const cond = ownVeh ? Math.round(ownVeh.condition ?? 100) : 100;
   const pTax = a ? getPurchaseTaxRate(a) : { rate: 0.1 };
-  const top = `<div class="garageTop">${tabs(["Vehicle Market · " + vehicles.length, "My Garage · " + owned(vehicles).length])}
- <select id="filter" aria-label="Vehicle category"><option value="">All 6 vehicle categories</option>${filters.map((c) => `<option ${filter === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>`;
-  if (!a)
-    return (
-      top +
-      box("Your garage is empty", button("Explore Vehicle Market", "tab:0", "gold"))
-    );
-  return (
-    top +
-    `<div class="showcase">
- <div class="model">${art(a)}${chosen.length > 1 ? button("‹", "cycle:-1", "previous") + button("›", "cycle:1", "next") : ""}</div>
- <div class="spec"><small>${a.category} · ${a.tierLabel || "Normal"} &nbsp; / &nbsp; ${String(chosen.indexOf(a) + 1).padStart(2, "0")} OF ${chosen.length}</small>
- <h2>${a.name}</h2><p>${a.desc} &nbsp; · &nbsp; ${ownVeh ? `Condition ${cond}%` : a.status}</p>
- ${
-   ownVeh
-     ? `<div class="vehBtnRow">
-          ${button("Open Registration & Valuation", "detail:" + a.id, "gold")}
-          ${cond < 100 ? button(icon("Wrench") + "Repair", "repairVehicle:" + a.id, "ghostBtn") : ""}
-          ${button("Sell / Trade-In", "confirmSellVehicle:" + a.id, "ghostBtn")}
-        </div>`
-     : button(`${a.price.toLocaleString()} BC (+${Math.round(pTax.rate * 100)}% Tax) · Inspect` + icon("ChevronRight"), "detail:" + a.id, "gold")
- }
- </div></div><div class="fleet">${chosen.map((v) => `<button type="button" class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<span>${v.name}</span><small>${v.category}</small><b class="num">${p.own[v.id] ? "Owned · " + Math.round(p.own[v.id].condition ?? 100) + "%" : v.price.toLocaleString() + " BC"}</b></button>`).join("")}</div><p>6 vehicle categories · Exact model illustrations · Condition wear and dealership buybacks supported.</p>`
+
+  const header = `<div class="panelTopRow" style="flex-wrap:wrap;">
+    ${tabs(["Vehicle Showroom · " + vehicles.length, "My Garage · " + owned(vehicles).length])}
+    <select id="filter" aria-label="Vehicle category">
+      <option value="">All 6 Vehicle Categories</option>
+      ${filters.map((c) => `<option ${filter === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+    </select>
+  </div>`;
+
+  if (!a) {
+    return `<div class="showroomWrap">
+      ${header}
+      ${box("Your Garage Is Empty", blank("Acquire motorcycles, luxury cars, or aircraft from the showroom.") + button("Open Vehicle Showroom", "tab:0", "primaryBtn"))}
+    </div>`;
+  }
+
+  return `<div class="showroomWrap">
+    ${header}
+    <section class="showroomStage">
+      <div class="showroomMedia">
+        ${art(a)}
+        ${chosen.length > 1 ? button("‹", "cycle:-1", "showroomArrow prev") + button("›", "cycle:1", "showroomArrow next") : ""}
+      </div>
+      <div class="showroomSpec">
+        <div>
+          <small class="cyanText">${esc(a.category)} · ${esc(a.tierLabel)} · ${String(chosen.indexOf(a) + 1).padStart(2, "0")} / ${chosen.length}</small>
+          <h2>${esc(a.name)}</h2>
+          <p style="margin-top:6px;">${esc(a.desc)} · ${ownVeh ? `Condition ${cond}%` : esc(a.status)}</p>
+        </div>
+        <div>
+          ${row("List Valuation", `${a.price.toLocaleString()} BC`)}
+          ${row("Asset Purchase Tax", `${Math.round(pTax.rate * 100)}%`)}
+          ${ownVeh ? row("Status", "Registered · BE-" + (ownVeh.receipt || a.id).slice(-8)) : ""}
+          ${ownVeh ? row("Condition Wear", `${cond}%`) : ""}
+        </div>
+        <div class="homeActionRow">
+          ${
+            ownVeh
+              ? button("Registration & Valuation", "detail:" + a.id, "primaryBtn") +
+                (cond < 100 ? button(icon("Wrench") + "Repair", "repairVehicle:" + a.id, "ghostBtn") : "") +
+                button("Dealership Trade-In", "confirmSellVehicle:" + a.id, "violetBtn")
+              : button(`${a.price.toLocaleString()} BC · Inspect & Buy`, "detail:" + a.id, "primaryBtn")
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="fleet">
+      ${chosen
+        .map(
+          (v) =>
+            `<button type="button" class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<strong>${esc(v.name)}</strong><small>${esc(v.category)}</small><span class="num cyanText">${p.own[v.id] ? "Owned · " + Math.round(p.own[v.id].condition ?? 100) + "%" : v.price.toLocaleString() + " BC"}</span></button>`,
+        )
+        .join("")}
+    </div>
+  </div>`;
+}
+
+const vehiclesDesktop = vehiclesViewImpl;
+const vehiclesMobile = vehiclesViewImpl;
+
+// =====================================================================
+// SECTION 5: MOBILE OS & 7 APPROVED APPS (EMPIRE PAY LIVES HERE ONLY)
+// =====================================================================
+const myId = () => p?.publicId || p?.uid || "";
+const dirId = (u) => u?.publicId || u?.uid || "";
+const others = () => d.directory.filter((u) => u.uid !== p.uid);
+const playerName = (id) => {
+  const hit = d.directory.find(
+    (u) => u.uid === id || u.publicId === id || u.simId === id,
+  );
+  return esc(hit?.name || id);
+};
+
+// SINGLE AUTHORITATIVE CURRENCY DISPLAY: EMPIRE PAY
+function pay() {
+  const mask = (v) => (hideBalance ? "••••••" : v);
+  const tax = p.tax || {
+    principal: { BC: 0, WC: 0, BE: 0 },
+    penalty: { BC: 0, WC: 0, BE: 0 },
+    maintenance: 0,
+    paid: 0,
+  };
+  const taxInfo = taxStatusSummary(tax);
+  const dueBC = (tax.principal?.BC || 0) + (tax.penalty?.BC || 0);
+  const dueWC = (tax.principal?.WC || 0) + (tax.penalty?.WC || 0);
+  const dueBE = (tax.principal?.BE || 0) + (tax.penalty?.BE || 0);
+  const dueMaint = tax.maintenance || 0;
+
+  const subTabs = [
+    ["overview", "Vault & Actions"],
+    ["send", "Transfers & FX"],
+    ["tax", `Tax Authority${taxInfo.debtEquiv > 0 ? " (!)" : ""}`],
+  ];
+
+  const overviewBody = `
+    <div class="payActionsGrid">
+      ${[
+        ["Send Money", "Send", "wallet:transfer"],
+        ["Bank Deposit", "Landmark", "wallet:deposit"],
+        ["Bank Withdraw", "Wallet", "wallet:withdraw"],
+        ["FX Convert (5%)", "ArrowLeftRight", "wallet:exchange"],
+        ["SIM Top-Up", "CardSim", "app:1"],
+        ["Empire Card", "CreditCard", "empireCard"],
+        ["Receive QR", "QrCode", "receiveQR"],
+        ["Pay Daily Tax", "Receipt", "payTab:tax"],
+      ]
+        .map(([label, ic, act]) => button(`${icon(ic)}<span>${label}</span>`, act, "payActionTile"))
+        .join("")}
+    </div>
+    <div class="panelBox">
+      <small class="cyanText">Personal Bank Vault (BC)</small>
+      ${row("Vault Deposited BC", mask(money(p.bank) + " BC"))}
+      ${row("Liquid Cash BC", mask(money(p.BC) + " BC"))}
+      <div class="homeActionRow">
+        ${button("Deposit BC", "wallet:deposit", "primaryBtn")}
+        ${button("Withdraw BC", "wallet:withdraw", "ghostBtn")}
+      </div>
+    </div>`;
+
+  const sendFxBody = `<div class="split">
+    ${box(
+      "P2P Transfer (2%–5% Slab Tax)",
+      `<p>Transfer BC or WC via Directory, 9-digit UID, or SIM number. Earned cap remaining: ${money(p.earned)} BC eq.</p>` +
+        button(icon("Send") + "Send Money", "wallet:transfer", "primaryBtn"),
+    )}
+    ${box(
+      "FX Desk (BC · WC · BE · 5% Tax)",
+      `<p>1 WC = 4 BC · 1 BE = 200 WC = 800 BC. Daily cap left: <strong class="num">${Math.max(0, ECONOMY_CONFIG.dailyConversionCapBC - (p.used || 0)).toLocaleString()} BC</strong>.</p>` +
+        button(icon("ArrowLeftRight") + "Convert Currency", "wallet:exchange", "violetBtn"),
+    )}
+  </div>`;
+
+  const dailyHistory = (tax.history || []).slice(0, 8);
+  const taxBody = `<div class="panelBox">
+    <div class="panelTopRow">
+      <div>
+        <small class="${tax.frozen ? "neg" : "cyanText"}">Daily 24h Ownership Tax Authority</small>
+        <h3>${tax.frozen ? "Account Frozen (7+ Days Unpaid)" : "Compliance Status: " + esc(taxInfo.label)}</h3>
+      </div>
+      ${taxInfo.debtEquiv > 0 ? button(icon("Coins") + "Pay All Taxes", "payTax:all", "primaryBtn") : `<span class="pos">Clear</span>`}
+    </div>
+    <div class="taxGrid">
+      <div>
+        ${row("BC Tax + Penalty", `<span class="num ${dueBC ? "neg" : ""}">${money(dueBC)} BC</span>`)}
+        ${row("Property Maintenance", `<span class="num ${dueMaint ? "neg" : ""}">${money(dueMaint)} BC</span>`)}
+        ${dueBC ? button("Pay BC Tax", "payTax:BC", "primaryBtn") : ""}
+        ${dueMaint ? button("Maintain Properties", "payTax:maintenance", "ghostBtn") : ""}
+      </div>
+      <div>
+        ${row("WC Tax + Penalty", `<span class="num ${dueWC ? "neg" : ""}">${money(dueWC)} WC</span>`)}
+        ${row("BE Tax + Penalty", `<span class="num ${dueBE ? "neg" : ""}">${money(dueBE)} BE</span>`)}
+        ${row("Freeze Protection", tax.frozen ? '<span class="neg">FROZEN</span>' : `${taxInfo.daysLeft} days remaining`)}
+        ${dueWC ? button("Pay WC Tax", "payTax:WC", "primaryBtn") : ""}
+        ${dueBE ? button("Pay BE Tax", "payTax:BE", "violetBtn") : ""}
+      </div>
+    </div>
+    ${
+      dailyHistory.length
+        ? `<div class="feedDivider"></div><small>Recent 24h Assessments</small>` +
+          dailyHistory
+            .map((h) =>
+              row(
+                date(h.t) + ` (${h.days}d)`,
+                `${money(h.BC)} BC · ${money(h.WC)} WC · ${money(h.BE)} BE`,
+              ),
+            )
+            .join("")
+        : ""
+    }
+  </div>`;
+
+  return `<div class="payVaultHeader">
+      <div class="panelTopRow" style="margin-bottom:0;">
+        <div>
+          <small class="cyanText">EMPIRE PAY · AUTHORITATIVE VAULT</small>
+          <strong>${esc(p.name)} · UID ${esc(myId())}${p.tax?.frozen ? " · FROZEN" : ""}</strong>
+        </div>
+        ${button(icon(hideBalance ? "EyeOff" : "Eye") + (hideBalance ? "Show" : "Hide"), "toggleMask", "ghostBtn")}
+      </div>
+      <div class="payCurrencyStrip">
+        <div class="payCurrencyCell primary"><small>Black Cash (BC)</small><strong class="num">${mask(money(p.BC) + " BC")}</strong></div>
+        <div class="payCurrencyCell"><small>White Cash (WC)</small><strong class="num">${mask(money(p.WC) + " WC")}</strong></div>
+        <div class="payCurrencyCell"><small>Bullion (BE)</small><strong class="num">${mask(money(p.BE) + " BE")}</strong></div>
+        <div class="payCurrencyCell"><small>Bank Vault (BC)</small><strong class="num">${mask(money(p.bank) + " BC")}</strong></div>
+      </div>
+    </div>
+    <div class="tabs">${subTabs.map(([k, lbl]) => button(lbl, "payTab:" + k, payTab === k ? "active" : "")).join("")}</div>
+    ${payTab === "tax" ? taxBody : payTab === "send" ? sendFxBody : overviewBody}
+    ${box("Wallet & Tax Receipts", ledger())}`;
+}
+
+function wallet(op) {
+  let transfer = op === "transfer";
+  if (transfer && !others().length)
+    return dialog("P2P Transfer", blank("No other players online in directory yet."));
+  const title =
+    op === "deposit"
+      ? "Bank Deposit (BC)"
+      : op === "withdraw"
+        ? "Bank Withdraw (BC)"
+        : op === "exchange"
+          ? "Currency Conversion (5% Tax)"
+          : "P2P Transfer (2%–5% Slab Tax)";
+
+  dialog(
+    title,
+    row("Wallet BC / WC / BE", `${money(p.BC)} BC · ${money(p.WC)} WC · ${money(p.BE)} BE`) +
+      row("Bank Vault BC", money(p.bank) + " BC") +
+      form(
+        op,
+        (transfer
+          ? '<select name="to">' +
+            others()
+              .map(
+                (u) =>
+                  `<option value="${dirId(u)}">${esc(u.name)} · UID ${dirId(u)}${u.simId ? " · SIM " + u.simId : ""}</option>`,
+              )
+              .join("") +
+            '</select><input name="toManual" type="text" inputmode="numeric" pattern="\\d{9}" maxlength="9" placeholder="Or enter 9-digit UID / SIM number (optional)" aria-label="9-digit UID or SIM number"><select name="c"><option value="BC">Black Cash (BC)</option><option value="WC">White Cash (WC)</option></select><p>Slab tax: 2% (<=10k BC eq), 3% (<=50k), 4% (<=250k), 5% (>250k). Earned limit: ' +
+            money(p.earned) +
+            " BC eq.</p>"
+          : op === "exchange"
+            ? `<div class="fxRow">
+                <label>From<select name="from"><option value="BC">BC</option><option value="WC">WC</option><option value="BE">BE</option></select></label>
+                <label>To<select name="c"><option value="WC">WC</option><option value="BC">BC</option><option value="BE">BE</option></select></label>
+              </div>
+              <p>Rates: 1 WC = 4 BC · 1 BE = 200 WC = 800 BC. 5% conversion tax applies. Daily cap: ${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq.</p>`
+            : op === "deposit"
+              ? "<p>Move Black Cash (BC) into your Personal Bank Vault.</p>"
+              : "<p>Withdraw Black Cash (BC) from your Personal Bank Vault.</p>") +
+          input("qty", op === "exchange" ? "Amount in From currency" : "Amount", "number"),
+        "Preview Transaction",
+      ),
   );
 }
 
+function contacts() {
+  return (
+    input("search", "Search by name, 9-digit UID, or SIM number") +
+    others()
+      .map(
+        (u) =>
+          `<div class="panelBox" data-person="${esc(u.name)} ${u.uid} ${dirId(u)} ${u.simId || ""}"><h3>${esc(u.name)}</h3><p>UID ${esc(dirId(u))}${u.simId ? " · SIM " + esc(u.simId) : ""}</p><div class="homeActionRow">${p.contacts[u.uid] ? '<span class="pos">Saved</span>' : button("Save", "contact:" + u.uid, "ghostBtn")}${button("Chat", "chat:" + u.uid, "primaryBtn")}${button("Call", "dial:" + u.uid, "violetBtn")}${button(p.blocked[u.uid] ? "Unblock" : "Block", "block:" + u.uid, "ghostBtn")}${button("Report", "report:" + u.uid, "ghostBtn")}</div></div>`,
+      )
+      .join("") +
+    (others().length ? "" : blank("No other players in directory yet."))
+  );
+}
+
+function formatDataMb(mb) {
+  const n = Math.max(0, Number(mb || 0));
+  if (n >= 1000) {
+    const gb = n / 1000;
+    return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
+  }
+  return `${n} MB`;
+}
+
+function formatCountdown(ms) {
+  const rem = Math.max(0, Number(ms || 0));
+  if (rem <= 0) return "Expired";
+  const totalSec = Math.floor(rem / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hrs = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  if (days > 0) return `${days}d ${hrs}h`;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  return `${Math.max(1, mins)}m`;
+}
+
+function getClientActivePackages(sim, now = liveNow()) {
+  if (!sim) return [];
+  if (Array.isArray(sim.packages) && sim.packages.length) {
+    return sim.packages
+      .filter((pk) => pk && pk.expiresAt > now)
+      .sort((a, b) => a.expiresAt - b.expiresAt);
+  }
+  if ((sim.expiry || 0) > now) {
+    return [
+      {
+        uid: "legacy",
+        id: sim.pack || "PACK",
+        name: find(sim.pack)?.name || sim.pack || "Active SIM Pack",
+        period: find(sim.pack)?.period || "Active",
+        expiresAt: sim.expiry,
+        ms: sim.ms || 0,
+        totalMs: sim.ms || 0,
+        sms: sim.sms || 0,
+        totalSms: sim.sms || 0,
+        dataMb: sim.dataMb || 0,
+        totalDataMb: sim.dataMb || 0,
+        transfersPerDay: find(sim.pack)?.transfersPerDay || 0,
+        maxPerTransfer: find(sim.pack)?.maxPerTransfer || 0,
+        dailyAmount: find(sim.pack)?.dailyAmount || 0,
+      },
+    ];
+  }
+  return [];
+}
+
+function getClientTransferPolicy(sim, now = liveNow()) {
+  const active = getClientActivePackages(sim, now);
+  const serverPolicy = d?.simPolicy;
+  const dayEpoch = Math.floor(now / 86400000);
+  const sameDay = sim?.dailyTransfer?.dayEpoch === dayEpoch;
+  const usedCount = sameDay ? sim.dailyTransfer.count || 0 : 0;
+  const usedAmount = sameDay ? sim.dailyTransfer.amount || 0 : 0;
+  const transfersPerDay = active.reduce((m, pk) => Math.max(m, pk.transfersPerDay || 0), 0);
+  const maxPerTransfer = active.reduce((m, pk) => Math.max(m, pk.maxPerTransfer || 0), 0);
+  const dailyAmount = active.reduce((m, pk) => Math.max(m, pk.dailyAmount || 0), 0);
+  if (serverPolicy && sameDay && serverPolicy.activeCount === active.length) {
+    return serverPolicy;
+  }
+  return {
+    policy: ECONOMY_CONFIG.simMultiPackageTransferPolicy,
+    hasActivePackage: active.length > 0,
+    activeCount: active.length,
+    transfersPerDay,
+    maxPerTransfer,
+    dailyAmount,
+    usedTodayCount: usedCount,
+    usedTodayAmount: usedAmount,
+    remainingCount: Math.max(0, transfersPerDay - usedCount),
+    remainingAmount: Math.max(0, dailyAmount - usedAmount),
+  };
+}
+
+function messages() {
+  if (!chat)
+    return (
+      others()
+        .map((u) =>
+          button(
+            `<span><strong>${esc(u.name)}</strong><p>UID ${esc(dirId(u))} · ${d.counts[u.uid] || 0} unread</p></span>` +
+              icon("ChevronRight"),
+            "chat:" + u.uid,
+            "entry",
+          ),
+        )
+        .join("") || blank("No conversations yet.")
+    );
+  const now = liveNow();
+  const activePacks = getClientActivePackages(p.sim, now);
+  const hasSms = p.sim && activePacks.length > 0 && (p.sim.sms || 0) > 0;
+  const simSmsNote = !p.sim
+    ? "SIM required: Acquire a SIM in SIM Market to send SMS"
+    : hasSms
+      ? `Active Package SMS: ${p.sim.sms} remaining across ${activePacks.length} active package(s)`
+      : "Active SIM package with SMS required before messaging";
+  return (
+    button(icon("ChevronLeft") + "All Chats", "app:4", "ghostBtn") +
+    box(
+      playerName(chat),
+      `<small class="${hasSms ? "pos" : "warn"}">${simSmsNote}</small>` +
+        (!hasSms ? button(icon("Package") + "Open SIM Marketplace", "openSimTab:market", "ghostBtn") : "") +
+        (d.more ? button("Earlier messages", "earlier", "ghostBtn") : "") +
+        (offset ? button("Later messages", "later", "ghostBtn") : "") +
+        '<div id="thread">' +
+        (d.thread.length
+          ? d.thread
+              .map((m) =>
+                row(m.from === chat ? playerName(chat) : "You", esc(m.text)),
+              )
+              .join("")
+          : blank("No messages yet. Say hello!")) +
+        "</div>" +
+        (hasSms ? form("message", input("text", "Private message"), "Send SMS") : ""),
+    )
+  );
+}
+
+function freePackCard(sim) {
+  if (sim?.type !== "S2") return "";
+  const now = liveNow();
+  const today = Math.floor(now / 86400000);
+  const claimedToday = sim.freeDay === today;
+  const activeFree = getClientActivePackages(sim, now).some((pk) => pk.id === FREE_EXEC_PACK.id);
+  return `<div class="simPkgCard">
+    <small class="violetText">Executive SIM Daily Complimentary Pack</small>
+    <h3>${FREE_EXEC_PACK.dataMb} MB · ${FREE_EXEC_PACK.minutes}m Call · ${FREE_EXEC_PACK.sms} SMS</h3>
+    <p>${FREE_EXEC_PACK.hours}h window · ${FREE_EXEC_PACK.transfersPerDay}/day transfer (${FREE_EXEC_PACK.maxPerTransfer.toLocaleString()} WC max). ${claimedToday ? "Already claimed today (UTC)." : activeFree ? "Currently active." : "Ready to claim for free."}</p>
+    ${!claimedToday && !activeFree ? button(icon("Package") + "Claim Free Daily Pack", "claimFreePack", "violetBtn") : ""}
+  </div>`;
+}
+
+function simCatalogList(arr) {
+  return `<div class="split">${arr
+    .map((a) => {
+      const pTax = getPurchaseTaxRate(a);
+      const ownedTier = a.kind === "SIM" && p.sim?.type === a.id;
+      return `<div class="simPkgCard">
+        <small class="cyanText">${esc(a.period || a.kind)} · ${esc(a.id)}</small>
+        <h3>${esc(a.name)}</h3>
+        <p>${esc(a.desc || "")}</p>
+        ${row("Base + 2.5% Tax", `${a.price.toLocaleString()} ${a.c || "BC"} (+${Math.round(pTax.rate * 100)}%)`)}
+        ${ownedTier ? `<span class="pos">Active · ${esc(p.sim.id)}</span>` : button("Inspect & Acquire", "detail:" + a.id, "primaryBtn")}
+      </div>`;
+    })
+    .join("")}</div>`;
+}
+
+function simPackageCard(a) {
+  const taxRate = ECONOMY_CONFIG.simPackagePurchaseTaxRate;
+  const baseCents = a.price * 100;
+  const taxCents = Math.round(baseCents * taxRate);
+  const totalCents = baseCents + taxCents;
+  const cur = a.c || "BC";
+  const cardCls = a.isRare ? "simPkgCard rare" : a.isRotating ? "simPkgCard rotating" : "simPkgCard";
+  const tagLabel = a.isRare
+    ? `Rare 1% Drop · ${a.period} BC`
+    : a.isRotating
+      ? `Cycle Rotating · ${a.period} (${cur})`
+      : `${a.period} Tier · ${cur}`;
+  return `<article class="${cardCls}">
+    <div class="panelTopRow" style="margin-bottom:0;">
+      <small class="${a.isRare ? "warn" : "cyanText"}">${esc(tagLabel)}</small>
+      <span class="num" style="font-size:0.78rem;color:var(--muted);">${esc(a.id)}</span>
+    </div>
+    <h3>${esc(a.name)}</h3>
+    <p style="font-size:0.84rem;">${esc(a.desc || "")}</p>
+    ${row("Base Price", `<span class="num">${a.price.toLocaleString()} ${cur}</span>`)}
+    ${row("Purchase Tax (2.5%)", `<span class="num">${money(taxCents)} ${cur}</span>`)}
+    ${row("Total Checkout", `<strong class="num cyanText">${money(totalCents)} ${cur}</strong>`)}
+    ${row("Validity", `${a.days} Day${a.days > 1 ? "s" : ""}`)}
+    ${row("Data / Call / SMS", `${formatDataMb(a.dataMb)} · ${a.minutes}m · ${a.sms} SMS`)}
+    ${row("Transfer Limits", `${a.transfersPerDay}/d · ${a.maxPerTransfer.toLocaleString()} max · ${a.dailyAmount.toLocaleString()}/d`)}
+    ${button(icon("Package") + `Buy · ${money(totalCents)} ${cur}`, "detail:" + a.id, a.isRare ? "violetBtn" : "primaryBtn")}
+  </article>`;
+}
+
+function preferences() {
+  return box(
+    "Device Preferences",
+    `<div class="split">${["sound", "notifications", "motion", "compact"]
+      .map((k) =>
+        button(
+          `${k[0].toUpperCase() + k.slice(1)}: ${settings[k] !== false ? "On" : "Off"}`,
+          "pref:" + k,
+          settings[k] !== false ? "primaryBtn" : "ghostBtn",
+        ),
+      )
+      .join("")}</div>`,
+  );
+}
+
+function simWorkspace(sim) {
+  const now = liveNow();
+  const activePacks = getClientActivePackages(sim, now);
+  const policy = getClientTransferPolicy(sim, now);
+  const simOffers = d.simOffers || {
+    schedule: {},
+    dailyRotating: ROTATING_PACK_TEMPLATES.Daily[0],
+    weeklyRotating: ROTATING_PACK_TEMPLATES.Weekly[0],
+    monthlyRotating: ROTATING_PACK_TEMPLATES.Monthly[0],
+    rare: [],
+  };
+  const totalDataCap = Math.max(1, activePacks.reduce((s, pk) => s + (pk.totalDataMb || pk.dataMb || 0), 0));
+  const totalMsCap = Math.max(1, activePacks.reduce((s, pk) => s + (pk.totalMs || pk.ms || 0), 0));
+  const totalSmsCap = Math.max(1, activePacks.reduce((s, pk) => s + (pk.totalSms || pk.sms || 0), 0));
+  const minsLeft = Math.floor((sim.ms || 0) / 60000);
+  const secsLeft = Math.floor(((sim.ms || 0) % 60000) / 1000);
+
+  const navTabs = `<div class="tabs">
+    ${[
+      ["home", "SIM Home"],
+      ["market", "Marketplace"],
+      ["transfer", "SIM Transfer"],
+      ["history", "SIM History"],
+      ["hardware", "SIM Hardware"],
+    ]
+      .map(([k, lbl]) => button(lbl, "simTab:" + k, simTab === k ? "active" : ""))
+      .join("")}
+  </div>`;
+
+  const lockedNotice = !policy.hasActivePackage
+    ? `<div class="simNoticeBanner">
+        <div>
+          <strong class="warn">Active SIM Package Required</strong>
+          <small>Calls, SMS messaging, SIM monetary transfers, and Internet data sessions are locked until you activate a SIM package.</small>
+        </div>
+        ${button(icon("Package") + "Browse Packages", "simTab:market", "primaryBtn")}
+      </div>`
+    : "";
+
+  const homeView = `
+    <section class="simGlassHero">
+      <div class="panelTopRow" style="margin-bottom:0;">
+        <div>
+          <small class="cyanText">${esc(find(sim.type).name)} · ACTIVE TELECOM TERMINAL</small>
+          <h2 class="num" style="margin-top:4px;">${esc(sim.id)} ${button(icon("Copy") + "Copy", "copyVal:" + sim.id, "linkBtn")}</h2>
+        </div>
+        <span class="${policy.hasActivePackage ? "pos" : "warn"}" style="font-weight:700;">
+          ${policy.hasActivePackage ? `${activePacks.length} Active Package${activePacks.length > 1 ? "s" : ""}` : "No Active Package"}
+        </span>
+      </div>
+      <div class="simHeroGrid">
+        <div class="simStatGlass accent">
+          <small class="pos">SIM Monetary Balance (WC Only)</small>
+          <strong class="num pos">${money(sim.balance || 0)} WC</strong>
+          <small>Separate from MB/GB, Minutes & SMS</small>
+        </div>
+        <div class="simStatGlass">
+          <small>Package Validity Window</small>
+          <strong class="num">${policy.hasActivePackage ? formatCountdown(sim.expiry - now) : "Inactive"}</strong>
+          <small>${policy.hasActivePackage ? "Max expiry " + date(sim.expiry) : "Activate any package"}</small>
+        </div>
+        <div class="simStatGlass">
+          <small>Daily SIM Transfer Quota (${esc(policy.policy)})</small>
+          <strong class="num">${policy.hasActivePackage ? `${policy.remainingCount}/${policy.transfersPerDay} left` : "Locked"}</strong>
+          <small>${policy.hasActivePackage ? `Max ${policy.maxPerTransfer.toLocaleString()} WC/tx · ${policy.remainingAmount.toLocaleString()} WC/d left` : "Package required"}</small>
+        </div>
+      </div>
+      <div class="simMeterStack">
+        <div class="simMeterCard">
+          <div class="panelTopRow" style="margin-bottom:0;">
+            <small>Internet Data</small>
+            <strong class="num cyanText">${formatDataMb(sim.dataMb || 0)}</strong>
+          </div>
+          <div class="simProgressTrack"><div class="simProgressFill" style="width:${Math.min(100, Math.round(((sim.dataMb || 0) / totalDataCap) * 100))}%"></div></div>
+        </div>
+        <div class="simMeterCard">
+          <div class="panelTopRow" style="margin-bottom:0;">
+            <small>Voice Minutes</small>
+            <strong class="num">${minsLeft}m ${secsLeft}s</strong>
+          </div>
+          <div class="simProgressTrack"><div class="simProgressFill" style="width:${Math.min(100, Math.round(((sim.ms || 0) / totalMsCap) * 100))}%"></div></div>
+        </div>
+        <div class="simMeterCard">
+          <div class="panelTopRow" style="margin-bottom:0;">
+            <small>SMS Allowance</small>
+            <strong class="num violetText">${sim.sms || 0} SMS</strong>
+          </div>
+          <div class="simProgressTrack"><div class="simProgressFill violet" style="width:${Math.min(100, Math.round(((sim.sms || 0) / totalSmsCap) * 100))}%"></div></div>
+        </div>
+      </div>
+      <div class="homeActionRow">
+        ${button(icon("Package") + "Buy SIM Package", "simTab:market", "primaryBtn")}
+        ${button(icon("Send") + "SIM Money Transfer", "simTab:transfer", "violetBtn")}
+        ${button(icon("History") + "SIM History", "simTab:history", "ghostBtn")}
+        ${button(icon("MessageCircle") + "Messages", "app:4", "ghostBtn")}
+        ${button(icon("Phone") + "Calls", "app:5", "ghostBtn")}
+      </div>
+    </section>
+    ${lockedNotice}
+    <div class="simDesktopCols">
+      <div class="panelBox">
+        <div class="panelTopRow" style="margin-bottom:0;">
+          <div>
+            <small class="cyanText">Independent Package Lifecycle</small>
+            <h3>Active SIM Packages (${activePacks.length})</h3>
+          </div>
+          <small>FIFO Consumption · Zero Rollover</small>
+        </div>
+        ${
+          activePacks.length
+            ? `<div class="simActivePkgList">${activePacks
+                .map(
+                  (pk) => `<div class="simPkgCard">
+                    <div class="panelTopRow" style="margin-bottom:0;">
+                      <small class="cyanText">${esc(pk.period || "Package")} · ${esc(pk.id)}</small>
+                      <span class="num pos">${formatCountdown(pk.expiresAt - now)} left</span>
+                    </div>
+                    <strong>${esc(pk.name)}</strong>
+                    ${row("Data Remaining", `<span class="num">${formatDataMb(pk.dataMb)} / ${formatDataMb(pk.totalDataMb || pk.dataMb)}</span>`)}
+                    ${row("Voice / SMS", `<span class="num">${Math.floor((pk.ms || 0) / 60000)}m · ${pk.sms || 0} SMS</span>`)}
+                    ${row("Transfer Tier", `<span class="num">${pk.transfersPerDay || 0}/d · ${(pk.maxPerTransfer || 0).toLocaleString()} max</span>`)}
+                    <small>Expires ${date(pk.expiresAt)}</small>
+                  </div>`,
+                )
+                .join("")}</div>`
+            : blank("No active SIM packages. New cycle offers never disrupt active plans once bought.")
+        }
+      </div>
+      <div class="panelBox">
+        <small class="cyanText">Package-Based Internet Terminal</small>
+        <h3>${icon("Wifi")} Launch Data Session</h3>
+        <p>Run encrypted Empire telemetry, cloud sync, or market feeds from your active SIM data pool (${formatDataMb(sim.dataMb || 0)} left).</p>
+        ${
+          policy.hasActivePackage && (sim.dataMb || 0) >= ECONOMY_CONFIG.simTariffs.dataSessionMbMin
+            ? form(
+                "useData",
+                `<select name="text">
+                  <option value="Market Ticker Sync">Market Ticker Sync</option>
+                  <option value="Empire Cloud Backup">Empire Cloud Backup</option>
+                  <option value="Executive Video Feed">Executive Video Feed</option>
+                </select>` +
+                  input(
+                    "qty",
+                    `MB (${ECONOMY_CONFIG.simTariffs.dataSessionMbMin}–${ECONOMY_CONFIG.simTariffs.dataSessionMbMax})`,
+                    "number",
+                  ),
+                "Use Package Data (MB)",
+              )
+            : `<p class="warn">Activate a SIM package with at least ${ECONOMY_CONFIG.simTariffs.dataSessionMbMin} MB data to run Internet sessions.</p>`
+        }
+        ${freePackCard(sim)}
+      </div>
+    </div>`;
+
+  const sched = simOffers.schedule || {};
+  const rareList = simOffers.rare || [];
+  const allStd = packs;
+  const rotatingList = [
+    simOffers.dailyRotating,
+    simOffers.weeklyRotating,
+    simOffers.monthlyRotating,
+  ].filter(Boolean);
+  const filteredRotating = rotatingList.filter(
+    (v) => packFilter === "ALL" || v.period === packFilter,
+  );
+  const filteredStd = allStd.filter(
+    (v) => packFilter === "ALL" || v.period === packFilter,
+  );
+
+  const marketView = `
+    ${freePackCard(sim)}
+    <div class="panelBox">
+      <div class="panelTopRow" style="margin-bottom:0;">
+        <div>
+          <small class="cyanText">Authoritative Server Offer Rotation</small>
+          <h3>SIM Package Marketplace</h3>
+        </div>
+        <small>+2.5% mandatory purchase tax applies · Active packages stay unaffected by new cycles</small>
+      </div>
+      <div class="simHeroGrid">
+        <div class="simStatGlass">
+          <small>Daily Rotation (BC Only)</small>
+          <strong>${esc(simOffers.dailyRotating?.name || "Daily Flash")}</strong>
+          <small>Refreshes in ${formatCountdown((sched.dailyNextAt || now + 3600000) - now)}</small>
+        </div>
+        <div class="simStatGlass">
+          <small>Weekly Rotation (${esc(simOffers.weeklyRotating?.c || "BC/WC")})</small>
+          <strong>${esc(simOffers.weeklyRotating?.name || "Weekly Offer")}</strong>
+          <small>Alternates BC ↔ WC · ${formatCountdown((sched.weeklyNextAt || now + 3600000) - now)}</small>
+        </div>
+        <div class="simStatGlass">
+          <small>Monthly Rotation (${esc(simOffers.monthlyRotating?.c || "BC/WC")})</small>
+          <strong>${esc(simOffers.monthlyRotating?.name || "Monthly Offer")}</strong>
+          <small>Alternates BC ↔ WC · ${formatCountdown((sched.monthlyNextAt || now + 3600000) - now)}</small>
+        </div>
+      </div>
+    </div>
+    <div class="tabs">
+      ${[
+        ["ALL", "All Offers"],
+        ["Daily", "Daily (BC Only)"],
+        ["Weekly", "Weekly (7d)"],
+        ["Monthly", "Monthly (30d)"],
+        ["Rare", `Rare BC (${rareList.length})`],
+      ]
+        .map(([k, lbl]) => button(lbl, "packFilter:" + k, packFilter === k ? "active" : ""))
+        .join("")}
+    </div>
+    ${
+      packFilter === "Rare"
+        ? rareList.length
+          ? `<div class="simMarketGrid">${rareList.map(simPackageCard).join("")}</div>`
+          : `<div class="panelBox"><small class="warn">Rare 1% Drop Status</small><h3>No Rare BC Offer Unlocked This Cycle</h3><p>Weekly and Monthly Rare BC offers independently trigger with a 1% chance per player at the start of each cycle. Check back after the next Weekly or Monthly refresh.</p></div>`
+        : `${
+            rareList.length
+              ? `<div class="panelBox"><small class="warn">Rare 1% BC Offer Unlocked For Your Account!</small><div class="simMarketGrid">${rareList.map(simPackageCard).join("")}</div></div>`
+              : ""
+          }
+          ${
+            filteredRotating.length
+              ? `<div class="panelBox"><small class="cyanText">Current Cycle Rotating Offers</small><div class="simMarketGrid">${filteredRotating.map(simPackageCard).join("")}</div></div>`
+              : ""
+          }
+          <div class="simMarketGrid">${filteredStd.map(simPackageCard).join("")}</div>`
+    }`;
+
+  const simRecipients = others().filter((u) => u.simId);
+  const transferView = `
+    ${lockedNotice}
+    <div class="simDesktopCols">
+      <div class="panelBox">
+        <small class="violetText">SIM-to-SIM Monetary Transfer Desk</small>
+        <h3>Send SIM Balance (WC)</h3>
+        <p>Transfers move <strong>SIM Monetary Balance (WC)</strong> only (+2.5% fee). Package Data (MB/GB), Call Minutes, and SMS remain strictly non-transferable.</p>
+        ${
+          !policy.hasActivePackage
+            ? `<p class="warn">Activate any SIM package before initiating transfers.</p>` +
+              button(icon("Package") + "Choose SIM Package", "simTab:market", "primaryBtn")
+            : form(
+                "simTransfer",
+                (simRecipients.length
+                  ? '<select name="to">' +
+                    simRecipients
+                      .map((u) => `<option value="${u.simId}">${esc(u.name)} · SIM ${u.simId}</option>`)
+                      .join("") +
+                    "</select>"
+                  : "") +
+                  '<input name="toManual" type="text" inputmode="numeric" pattern="\\d{9}" maxlength="9" placeholder="Or enter recipient 9-digit SIM number" aria-label="Recipient 9-digit SIM number">' +
+                  input(
+                    "qty",
+                    `WC Amount (Max ${policy.maxPerTransfer.toLocaleString()} WC)`,
+                    "number",
+                  ),
+                "Preview SIM Transfer",
+              )
+        }
+      </div>
+      <div class="panelBox">
+        <small class="cyanText">Active Transfer Policy · ${esc(policy.policy)}</small>
+        ${row("SIM Monetary Balance", `<strong class="num pos">${money(sim.balance || 0)} WC</strong>`)}
+        ${row("Transfers Today", `<span class="num">${policy.usedTodayCount} / ${policy.transfersPerDay}</span>`)}
+        ${row("Remaining Count", `<span class="num">${policy.remainingCount} transfers</span>`)}
+        ${row("Max Per Transfer", `<span class="num">${policy.maxPerTransfer.toLocaleString()} WC</span>`)}
+        ${row("Remaining Daily Volume", `<span class="num">${policy.remainingAmount.toLocaleString()} / ${policy.dailyAmount.toLocaleString()} WC</span>`)}
+        <div class="feedDivider"></div>
+        <small class="cyanText">Load Prepaid Monetary Balance (${ECONOMY_CONFIG.simLoadMinWC.toLocaleString()}–${ECONOMY_CONFIG.simLoadMaxWC.toLocaleString()} WC + 2.5% Tax)</small>
+        ${form("simLoad", input("qty", "WC Amount (1000–100000)", "number"), "Load SIM WC")}
+      </div>
+    </div>`;
+
+  const usageEntries = (sim.usage || []).filter((u) => {
+    if (simHistFilter === "all") return true;
+    const cat = u.category || "";
+    if (cat === simHistFilter) return true;
+    const lt = String(u.type || "").toLowerCase();
+    if (simHistFilter === "pack_buy") return lt.includes("purchased") || lt.includes("activated") || lt.includes("free pack");
+    if (simHistFilter === "pack_expire") return lt.includes("expired");
+    if (simHistFilter === "money_sent") return lt.includes("sent") && lt.includes("balance");
+    if (simHistFilter === "money_received") return lt.includes("received");
+    if (simHistFilter === "call") return lt.includes("call");
+    if (simHistFilter === "sms") return lt.includes("sms");
+    if (simHistFilter === "data") return lt.includes("data");
+    return false;
+  });
+
+  const historyView = `
+    <div class="tabs">
+      ${[
+        ["all", "All"],
+        ["pack_buy", "Purchases"],
+        ["pack_expire", "Expiries"],
+        ["money_sent", "Money Sent"],
+        ["money_received", "Received"],
+        ["call", "Calls"],
+        ["sms", "SMS"],
+        ["data", "Data Usage"],
+      ]
+        .map(([k, lbl]) => button(lbl, "simHistFilter:" + k, simHistFilter === k ? "active" : ""))
+        .join("")}
+    </div>
+    <div class="panelBox">
+      <small class="cyanText">SIM Telecom Ledger (${usageEntries.length})</small>
+      ${
+        usageEntries.length
+          ? usageEntries
+              .map((u) =>
+                row(
+                  `<strong>${esc(u.type)}</strong> · ${esc(u.detail)}`,
+                  u.cost
+                    ? `<span class="num">${money(u.cost)} ${esc(u.currency || "WC")}</span> · ${date(u.t)}`
+                    : date(u.t),
+                ),
+              )
+              .join("")
+          : blank("No matching SIM activity recorded yet.")
+      }
+    </div>`;
+
+  const upgradeSims = sims.filter(
+    (s) => Number(s.id.slice(1)) > Number(sim.type.slice(1)),
+  );
+  const hardwareView = `
+    <div class="simDesktopCols">
+      <div class="panelBox">
+        <small class="cyanText">Installed Hardware</small>
+        <h3>${esc(find(sim.type).name)}</h3>
+        ${row("9-Digit SIM Number", `<span class="num">${esc(sim.id)}</span>`)}
+        ${
+          sim.type !== "S0"
+            ? `<div class="feedDivider"></div><small>Custom 9-Digit SIM Number (${CUSTOM_SIM_FEE_WC} WC + 2.5% Tax)</small>` +
+              form(
+                "customSim",
+                `<input required name="simNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Enter 9-digit number (e.g. 399887766)" aria-label="Custom 9-digit SIM number">`,
+                `Set Custom Number · ${CUSTOM_SIM_FEE_WC} WC`,
+              )
+            : `<p>Basic SIM assigns a random 9-digit number. Upgrade to Premium or Executive SIM to customize your SIM number.</p>`
+        }
+      </div>
+      <div>${upgradeSims.length ? box("Upgrade SIM Tier", simCatalogList(upgradeSims)) : box("Maximum SIM Tier", "<p>Executive SIM is the highest SIM hardware tier.</p>")}</div>
+    </div>`;
+
+  const viewMap = {
+    home: homeView,
+    market: marketView,
+    transfer: transferView,
+    history: historyView,
+    hardware: hardwareView,
+  };
+  return navTabs + (viewMap[simTab] || homeView);
+}
+
+function mobileSection() {
+  const sim = p.sim;
+  const activeApp = app;
+  const now = liveNow();
+  const activePacks = getClientActivePackages(sim, now);
+  const minsLeft = sim ? Math.floor((sim.ms || 0) / 60000) : 0;
+  const secsLeft = sim ? Math.floor(((sim.ms || 0) % 60000) / 1000) : 0;
+  const simActive = activePacks.length > 0;
+  const taxInfo = taxStatusSummary(p.tax);
+
+  const noSimBanner =
+    box(
+      "SIM Tiers & Telecom Activation",
+      row("1 · Basic SIM", "500 BC (+2.5% tax) · Random 9-digit number") +
+        row("2 · Premium SIM", "5,000 WC (+2.5% tax) · Custom number option") +
+        row("3 · Executive SIM", "10,000 WC (+2.5% tax) · Custom number + Daily Free Pack"),
+    ) + simCatalogList(sims);
+
+  const appViews = [
+    pay, // 0: EMPIRE PAY
+    () => (sim ? simWorkspace(sim) : noSimBanner), // 1: SIM Market / Telecom Home
+    () => (sim ? simWorkspace(sim) : noSimBanner), // 2: SIM Packages
+    contacts,
+    messages,
+    () =>
+      box(
+        "Voice Calls & Active Package Mandate",
+        row("Billing Policy", "Connected calls consume active SIM package minutes only") +
+          row("Active Requirement", "Both participants need an active unexpired SIM package with call minutes") +
+          row("Zero-Charge Rule", "Missed, Rejected, Cancelled & Failed calls deduct 0 minutes") +
+          `<div class="homeActionRow">${button("Call a Contact", "app:3", "primaryBtn")}${sim ? button("SIM Packages", "openSimTab:market", "ghostBtn") : ""}</div>` +
+          (d.calls.length
+            ? d.calls
+                .map((c) =>
+                  row(
+                    playerName(p.uid === c.from ? c.to : c.from) + " · " + date(c.t),
+                    c.state +
+                      " · " +
+                      Math.floor(
+                        ((c.end || d.t) - (c.start || c.end || d.t)) / 1000,
+                      ) +
+                      "s",
+                  ),
+                )
+                .join("")
+            : blank("No call history yet.")),
+      ),
+    preferences,
+  ];
+
+  const homeLauncher = `<div class="panelBox">
+    <div class="panelTopRow" style="margin-bottom:0;">
+      <div>
+        <small class="cyanText">EMPIRE OS · UID ${esc(myId())}</small>
+        <h3>${esc(p.name)}</h3>
+      </div>
+      <span class="num">${sim ? `${esc(find(sim.type).name)} · ${esc(sim.id)}` : "No SIM"}</span>
+    </div>
+    ${row(
+      "SIM Network Status",
+      simActive
+        ? `${activePacks.length} Active · ${formatDataMb(sim.dataMb || 0)} · ${minsLeft}m ${secsLeft}s · ${sim.sms || 0} SMS`
+        : sim
+          ? `Package Required · SIM Vault ${money(sim.balance || 0)} WC`
+          : "Activate in SIM Market",
+    )}
+    ${row("Tax Compliance", `<span class="${taxInfo.tone}">${esc(taxInfo.label)}</span>`)}
+  </div>
+  <div class="dockGrid">
+    ${apps
+      .map((s, i) =>
+        button(
+          `<span class="appBadge ${i === 2 || i === 5 ? "violet" : ""}">${icon(ai[i])}</span>` +
+            `<span>${s}${i === 4 && d.unread ? ` <b>(${d.unread})</b>` : ""}${i === 0 && taxInfo.debtEquiv > 0 ? ` <b>(!)</b>` : ""}</span>`,
+          "app:" + i,
+          "appTile",
+        ),
+      )
+      .join("")}
+  </div>`;
+
+  const screenHtml =
+    activeApp >= 0 && appViews[activeApp]
+      ? `<div class="panelTopRow">
+          ${button(icon("ChevronLeft") + "Phone Home", "app:-1", "ghostBtn")}
+          <strong>${esc(apps[activeApp])}</strong>
+          ${activeApp !== 0 ? button(icon("Wallet") + "Empire Pay", "app:0", "ghostBtn") : `<span class="cyanText">Vault Active</span>`}
+        </div>
+        ${appViews[activeApp]()}`
+      : homeLauncher;
+
+  return `<div class="phoneDeskLayout ${activeApp >= 0 ? "wideApp" : ""}">
+    <section class="phoneChassis">
+      <div class="phoneStatusBezel">
+        <span class="num" style="font-size:0.75rem;color:var(--muted);">EMPIRE OS · 5G</span>
+        <span class="phoneNotch">${sim ? esc(sim.id) : "OFFLINE SIM"}</span>
+        ${button(icon(hideBalance ? "EyeOff" : "Eye"), "toggleMask", "linkBtn")}
+      </div>
+      <div class="phoneScreen">${screenHtml}</div>
+      <div class="phoneDockStrip">
+        ${apps
+          .map((lbl, i) =>
+            button(
+              icon(ai[i]),
+              "app:" + i,
+              activeApp === i ? "active" : "",
+            ),
+          )
+          .join("")}
+      </div>
+    </section>
+    ${
+      activeApp < 0
+        ? `<aside class="phoneCompanion">
+            <small class="cyanText">Handset Directory</small>
+            <h2>Integrated Mobile OS</h2>
+            <p>All currency balances (BC, WC, BE), P2P transfers, currency FX, and 24h tax settlements operate exclusively inside <strong>EMPIRE PAY</strong>. SIM Telecom manages rotating BC/WC packages, 1% rare drops, and SIM transfers.</p>
+            ${row("Installed Apps", "7 Core Applications")}
+            ${row("Active SIM Packages", sim ? `${activePacks.length} active` : "No SIM installed")}
+            ${row("Private Messages", `${d.unread} unread`)}
+            ${row("Tax Desk", `<span class="${taxInfo.tone}">${esc(taxInfo.label)}</span>`)}
+            <div class="homeActionRow">
+              ${button(icon("Wallet") + "Open EMPIRE PAY", "app:0", "primaryBtn")}
+              ${button(icon("CardSim") + "SIM Home", "openSimTab:home", "ghostBtn")}
+              ${button(icon("Package") + "SIM Marketplace", "openSimTab:market", "violetBtn")}
+            </div>
+          </aside>`
+        : ""
+    }
+  </div>`;
+}
+
+// =====================================================================
+// SECTION 6: MY RECORDS — Player Data Archive
+// =====================================================================
+function recordsImpl() {
+  const ach = Object.values(p.achievements || {});
+  const stats = p.stats || {};
+  const labels = [
+    "All Transactions",
+    "Deeds & Registrations",
+    "Tax & Purchase Receipts",
+    "Achievements & Stats",
+  ];
+  const views = [
+    () => ledger(),
+    () => history(d.documents || []),
+    () => history(d.taxReceipts?.length ? d.taxReceipts : d.purchases || []),
+    () =>
+      `<div class="split">
+        <div class="panelBox">
+          <small class="cyanText">Cumulative Telemetry</small>
+          ${row("Business Profit Collected", money(stats.collectedProfit || 0) + " BC")}
+          ${row("Property Rent Collected", money(stats.collectedRent || 0) + " BC")}
+          ${row("Total Taxes Paid (BC eq)", money(stats.taxPaidTotal || 0) + " BC")}
+          ${row("Market Trades Executed", String(stats.trades || 0))}
+          ${row("P2P Transfers Completed", String(stats.transfers || 0))}
+          ${row("Currency Conversions", String(stats.conversions || 0))}
+          ${row("Calls / SMS Sent", `${stats.callsMade || 0} / ${stats.smsSent || 0}`)}
+        </div>
+        <div class="panelBox">
+          <small class="violetText">Unlocked Milestones (${ach.length})</small>
+          <div class="achGrid">
+            ${
+              ach.length
+                ? ach
+                    .map(
+                      (x) =>
+                        `<div class="achTile">${icon("Award")}<div><strong>${esc(x.title)}</strong><small>${date(x.t)}</small></div></div>`,
+                    )
+                    .join("")
+                : blank("Complete milestones to unlock records.")
+            }
+          </div>
+        </div>
+      </div>`,
+  ];
+
+  if (isMobileView) {
+    return `${tabs(labels)}${box(labels[tab], views[tab]())}`;
+  }
+  return `<div class="recordsShell">
+    <nav class="recordsSpine" aria-label="Archive Categories">
+      ${labels.map((l, i) => button(l, "tab:" + i, tab === i ? "active" : "")).join("")}
+    </nav>
+    <div class="panelBox">
+      <small class="cyanText">Player Archive</small>
+      <h2 style="margin-bottom:8px;">${labels[tab]}</h2>
+      ${views[tab]()}
+    </div>
+  </div>`;
+}
+
+const recordsDesktop = recordsImpl;
+const recordsMobile = recordsImpl;
+
+// =====================================================================
+// SECTION 7: PROFILE & SUPPORT — Identity & Integrity Dossier
+// =====================================================================
+function profileImpl() {
+  let retry = null;
+  try {
+    retry = JSON.parse(localStorage.retry || "null");
+  } catch {}
+  const isGuestAccount = local
+    ? d.account?.isGuest !== false
+    : auth?.isAnonymous?.();
+  const auditItems = (p.audit || []).slice(0, 10);
+
+  return `<div class="dossierGrid">
+    <div class="panelBox">
+      <small class="cyanText">Founder Passport</small>
+      <h2>${esc(p.name)}</h2>
+      ${row(
+        "Session Authentication",
+        isGuestAccount
+          ? '<span class="warn">Guest Session (Link Google Recommended)</span>'
+          : `<span class="pos">${esc(d.account?.email || user?.email || "Google Connected")}</span>`,
+      )}
+      ${isGuestAccount ? button(icon("ShieldCheck") + "Link Google Account (Keep Progress)", "linkGoogle", "primaryBtn") : ""}
+      ${row("9-Digit UID", `<span class="num">${esc(myId())}</span> ` + button("Copy", "copyVal:" + myId(), "linkBtn"))}
+      ${row("SIM Number", p.sim ? `<span class="num">${esc(p.sim.id)}</span> ` + button("Copy", "copyVal:" + p.sim.id, "linkBtn") : "No SIM installed")}
+      ${row("Total Valuation", d.worth.toLocaleString() + " BC equivalent")}
+      ${row("Owned Assets", String(Object.keys(p.own).length))}
+      ${row("Tab Integrity Lock", `Tab ${TAB_ID.slice(0, 8)} · Verified`)}
+      ${row("Client Security Warnings", String(p.security?.warnings || 0))}
+      ${form("name", input("text", "New display name"), "Update Display Name")}
+      <div class="homeActionRow">
+        ${button(icon("RefreshCw") + "Check Updates (v" + esc(APP_VERSION) + ")", "checkUpdate", "ghostBtn")}
+        ${button(icon("AlertTriangle") + "Diagnostics (" + errorLog.length + ")", "errors", "ghostBtn")}
+        ${button("Sign out", "logout", "ghostBtn")}
+      </div>
+      ${retry?.uid === p.uid ? button("Retry Pending " + retry.x.op, "retry", "primaryBtn") : ""}
+    </div>
+
+    <div class="panelBox">
+      <small class="violetText">Integrity & Support Desk</small>
+      <h2>Help & Security Audit</h2>
+      <p>Wallet balances and tax authority live inside EMPIRE PAY. All economic operations validate strictly server-side.</p>
+      ${form(
+        "support",
+        '<select name="subject"><option>Bug report</option><option>Account assistance</option><option>Tax & Economy question</option></select>' +
+          input("text", "Describe the issue"),
+        "Submit Support Ticket",
+      )}
+      <div class="feedDivider"></div>
+      <h3>Recent Security Events</h3>
+      ${
+        auditItems.length
+          ? auditItems
+              .map((ev) => row(esc(ev.type), `${esc(ev.detail)} · ${date(ev.t)}`))
+              .join("")
+          : blank("No security events recorded.")
+      }
+      <div class="feedDivider"></div>
+      <h3>Support Ticket History</h3>
+      ${
+        Object.values(p.tickets || {})
+          .map((v) => row(esc(v.subject), esc(v.text)))
+          .join("") || blank("No tickets submitted.")
+      }
+    </div>
+  </div>`;
+}
+
+const profileDesktop = profileImpl;
+const profileMobile = profileImpl;
+
+// =====================================================================
+// ASSET DETAILS, CHECKOUT, LEDGER & RECEIPTS
+// =====================================================================
 function detail(id) {
   let a = find(id);
   if (!a) return toast("Asset not found");
@@ -1386,23 +2799,32 @@ function detail(id) {
           "<p>Variable demand applies. Profits accumulate every 10 minutes until manually collected in BC.</p>"
         : a.rent
           ? row(a.area, a.size) +
-            row("Rent / upkeep per 10 min", a.rent.toFixed(2) + " / " + a.cost.toFixed(2) + " " + ECONOMY_CONFIG.rentCurrency) +
+            row(
+              "Rent / upkeep per 10 min",
+              a.rent.toFixed(2) +
+                " / " +
+                a.cost.toFixed(2) +
+                " " +
+                ECONOMY_CONFIG.rentCurrency,
+            ) +
             "<p>Occupied properties accrue BC rent per 10-minute shift. Collect anytime manually.</p>"
           : "") +
       (a.desc ? "<p>" + a.desc + (a.status ? " · " + a.status : "") + "</p>" : "") +
       (a.minutes || a.sms || a.dataMb
-        ? row("Allowances", `${a.minutes || 0}m Call · ${a.sms || 0} SMS · ${a.dataMb || 0} MB (${a.days}d)`)
+        ? row("Package Allowances", `${formatDataMb(a.dataMb || 0)} Data · ${a.minutes || 0}m Call · ${a.sms || 0} SMS (${a.days}d)`) +
+          row("Transfer Limits", `${a.transfersPerDay || 0}/day · ${(a.maxPerTransfer || 0).toLocaleString()} WC max/tx · ${(a.dailyAmount || 0).toLocaleString()} WC daily`) +
+          "<p>Benefits grant strictly from base package cost; mandatory +2.5% purchase tax applies.</p>"
         : "") +
       (isSim && p.sim?.type === id
         ? row("Installed SIM Number", `<span class="num">${esc(p.sim.id)}</span>`) +
-          row("Prepaid SIM Balance", `<span class="num">${money(p.sim.balance || 0)} WC</span>`) +
-          button("Open SIM Market", "app:1", "gold")
+          row("SIM Monetary Balance", `<span class="num">${money(p.sim.balance || 0)} WC</span>`) +
+          button("Open SIM Home", "openSimTab:home", "primaryBtn")
         : isSim && ownedSimTier > thisSimTier
           ? row("Current SIM", esc(find(p.sim.type).name)) +
             "<p>You already own a higher SIM tier.</p>"
           : o
             ? row("Owned since", date(o.t)) +
-              (o.receipt ? button("Ownership document", "receipt:" + o.receipt) : "") +
+              (o.receipt ? button("Ownership Document", "receipt:" + o.receipt, "ghostBtn") : "") +
               (a.driver || a.rent
                 ? row("Lifetime net", money(o.profit || 0) + " BC") +
                   row("Arrears", money(o.arrears || 0) + " BC") +
@@ -1411,8 +2833,8 @@ function detail(id) {
               (a.driver
                 ? row("Level", `${o.level} / 10`) +
                   row("Profit Ready", `<span class="num pos">${money(readyProfit)} BC</span>`) +
-                  (readyProfit > 0 ? button(icon("Coins") + "Collect Profit", "collectProfit:" + id, "gold") : "") +
-                  button(o.paused ? "Resume Operations" : "Pause Operations", "pause:" + id) +
+                  (readyProfit > 0 ? button(icon("Coins") + "Collect Profit", "collectProfit:" + id, "primaryBtn") : "") +
+                  button(o.paused ? "Resume Operations" : "Pause Operations", "pause:" + id, "ghostBtn") +
                   (o.end
                     ? row(
                         "Upgrading",
@@ -1423,7 +2845,7 @@ function detail(id) {
                       ? button(
                           `Upgrade → L${o.level + 1} (${u.minutes}m · ${u.price} ${u.c} + 2.5% tax)`,
                           "upgrade:" + id,
-                          "gold",
+                          "primaryBtn",
                         )
                       : "<p>Max business level reached (10/10).</p>")
                 : a.rent
@@ -1435,18 +2857,18 @@ function detail(id) {
                       ? row(
                           "Accrued Rent Ready",
                           `<span data-rent="${id}" class="num pos">+${money(readyRent)} BC</span>`,
-                        ) + button(icon("Coins") + "Collect Rent", "collectRent:" + id, "gold")
-                      : button(icon("User") + "Find Tenant", "lease:" + id, "gold"))
+                        ) + button(icon("Coins") + "Collect Rent", "collectRent:" + id, "primaryBtn")
+                      : button(icon("User") + "Find Tenant", "lease:" + id, "primaryBtn"))
                   : row("Registration", "BE-" + (o.receipt || id).slice(-8)) +
                     row("Condition", Math.round(o.condition ?? 100) + "%") +
                     ((o.condition ?? 100) < 100
                       ? button(icon("Wrench") + "Service & Repair", "repairVehicle:" + id, "ghostBtn")
                       : "") +
-                    button("Sell / Trade-In to Dealership", "confirmSellVehicle:" + id, "ghostBtn")) +
+                    button("Sell / Trade-In to Dealership", "confirmSellVehicle:" + id, "violetBtn")) +
               history(d.byAsset[id] || [])
             : a.legacy
-              ? "<p>Legacy item — no longer sold in catalog.</p>"
-              : button("Review & Sign Agreement", "buy:" + id, "gold")),
+              ? "<p>Legacy item — preserved read-only.</p>"
+              : button("Review & Sign Agreement", "buy:" + id, "primaryBtn")),
   );
 }
 
@@ -1466,18 +2888,21 @@ function checkout(op, ref) {
     op === "buy" && a.kind === "SIM"
       ? ref === "S0"
         ? row("SIM Number", "Random 9-digit number (auto-assigned)")
-        : `<div class="simCustomBox"><small>9-DIGIT SIM NUMBER (OPTIONAL CUSTOMIZATION)</small><input id="checkoutSimNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Leave blank for random 9-digit number"><p>Blank = free random 9-digit number. Custom number adds +${CUSTOM_SIM_FEE_WC} WC + 2.5% tax.</p></div>`
+        : `<div class="panelBox"><small>9-Digit SIM Number (Optional)</small><input id="checkoutSimNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Leave blank for random 9-digit number"><p>Custom number adds +${CUSTOM_SIM_FEE_WC} WC + 2.5% tax.</p></div>`
       : "";
   dialog(
     a.kind === "Property" ? "Property Purchase Agreement" : "Purchase Agreement",
     row(a.name, ref) +
       row("Holder", esc(p.name) + " · " + esc(myId())) +
       row("Base Price", money(baseCents) + " " + u.c) +
-      row(`Purchase Tax (${(taxRate * 100).toFixed(1).replace(".0", "")}%)`, money(taxCents) + " " + u.c) +
+      row(
+        `Purchase Tax (${(taxRate * 100).toFixed(1).replace(".0", "")}%)`,
+        money(taxCents) + " " + u.c,
+      ) +
       row("Total Payable", `<strong class="num">${money(totalCents)} ${u.c}</strong>`) +
       simCustomInput +
-      "<p>Hold button for 1 second to authorize payment. If funds are insufficient, zero partial charges occur.</p>" +
-      button(icon("Fingerprint") + " Hold to Sign", "hold", "gold"),
+      "<p>Hold button for 1 second to authorize payment. Failed checks produce zero partial charges.</p>" +
+      button(icon("Fingerprint") + "Hold to Sign", "hold", "primaryBtn"),
   );
 }
 
@@ -1527,16 +2952,31 @@ function receipt(id) {
       row("Holder", myId()) +
       row("Item", esc(l.label)) +
       row("Reference", l.ref || l.id) +
-      (l.baseCents !== undefined ? row("Base Amount", money(l.baseCents) + " " + l.c) : "") +
-      (l.taxRate !== undefined ? row("Tax Rate", (l.taxRate * 100).toFixed(2).replace(/\.00$/, "") + "%") : "") +
+      (l.baseCents !== undefined
+        ? row("Base Amount", money(l.baseCents) + " " + l.c)
+        : "") +
+      (l.taxRate !== undefined
+        ? row(
+            "Tax Rate",
+            (l.taxRate * 100).toFixed(2).replace(/\.00$/, "") + "%",
+          )
+        : "") +
       row("Tax / Fee", money(l.taxCents ?? l.fee ?? 0) + " " + l.c) +
-      row("Wallet Net Change", `${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}`) +
+      row(
+        "Wallet Net Change",
+        `${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}`,
+      ) +
       (l.taxType ? row("Tax Classification", esc(l.taxType)) : "") +
       (a?.kind === "Vehicle" ? row("Plate", "BE-" + id.slice(-8)) : "") +
       (l.shifts
         ? row("Gross / Costs", l.gross + " / " + l.expense) +
           row("Occupied Shifts", l.occupied) +
-          (l.collectableDelta ? row("Added to Collectable Pool", "+" + money(l.collectableDelta) + " " + l.c) : "") +
+          (l.collectableDelta
+            ? row(
+                "Added to Collectable Pool",
+                "+" + money(l.collectableDelta) + " " + l.c,
+              )
+            : "") +
           (l.changes ? `<p>${esc(l.changes)}</p>` : "")
         : "") +
       (l.quantity ? row("Unit Price", money(l.unit) + " " + l.c) : ""),
@@ -1546,695 +2986,14 @@ function receipt(id) {
 function ledger() {
   return (
     history(d.logs) +
-    (page ? button("Newer", "newer") : "") +
-    ((page + 1) * 40 < d.total ? button("Older", "older") : "")
+    (page ? button("Newer", "newer", "ghostBtn") : "") +
+    ((page + 1) * 40 < d.total ? button("Older", "older", "ghostBtn") : "")
   );
 }
 
-function records() {
-  const ach = Object.values(p.achievements || {});
-  const stats = p.stats || {};
-  const listViews = [
-    () => ledger(),
-    () => history(d.documents || []),
-    () => history(d.taxReceipts?.length ? d.taxReceipts : d.purchases || []),
-    () =>
-      `<div class="statsSummaryGrid">
-        ${row("Business Profit Collected", money(stats.collectedProfit || 0) + " BC")}
-        ${row("Property Rent Collected", money(stats.collectedRent || 0) + " BC")}
-        ${row("Total Taxes Paid (BC eq)", money(stats.taxPaidTotal || 0) + " BC")}
-        ${row("Market Trades Executed", String(stats.trades || 0))}
-        ${row("P2P Transfers Completed", String(stats.transfers || 0))}
-        ${row("Currency Conversions", String(stats.conversions || 0))}
-        ${row("Calls / SMS Sent", `${stats.callsMade || 0} / ${stats.smsSent || 0}`)}
-      </div>
-      <div class="achGrid">
-        ${
-          ach.length
-            ? ach
-                .map(
-                  (x) =>
-                    `<div class="achTile">${icon("Award")}<div><strong>${esc(x.title)}</strong><small>${date(x.t)}</small></div></div>`,
-                )
-                .join("")
-            : blank("Accomplish business, property, SIM, and tax milestones to unlock achievements.")
-        }
-      </div>`,
-  ];
-  return (
-    tabs(["All Transactions", "Deeds & Registrations", "Tax & Purchase Receipts", "Achievements & Stats"]) +
-    box(
-      ["Transactions Ledger", "Signed Deeds & Registrations", "Tax & Purchase Receipts", "Empire Achievements & Statistics"][tab],
-      listViews[tab](),
-    )
-  );
-}
-
-function market() {
-  return (
-    tabs(["Stocks · WC", "Crypto · BC", "Portfolio"]) +
-    '<p>Shared minute quotes · Buy includes +2.5% Purchase Tax · Sell applies 1.25% brokerage fee</p><div class="grid">' +
-    (d.q
-      .filter((a) =>
-        tab === 2 ? p.hold[a.id]?.qty : a.c === ["WC", "BC"][tab],
-      )
-      .map((a) => {
-        let h = p.hold[a.id] || { qty: 0, basis: 0 };
-        const pnl = a.quote * h.qty - h.basis;
-        return box(
-          a.id + " · " + money(a.quote) + " " + a.c,
-          "<p>" +
-            a.name +
-            "</p>" +
-            chart(a.history) +
-            row("30 min", a.event) +
-            row(
-              "Shares / average",
-              h.qty + " / " + money(h.qty ? h.basis / h.qty : 0) + " " + a.c,
-            ) +
-            row(
-              "Value / P&L",
-              money(a.quote * h.qty) +
-                " " +
-                a.c +
-                ` / <span class="${pnl > 0 ? "pos" : pnl < 0 ? "neg" : ""}">${pnl > 0 ? "+" : ""}${money(pnl)} ${a.c}</span>`,
-            ) +
-            button("Buy (+2.5% Tax)", "Buy:" + a.id, "gold") +
-            (h.qty ? button("Sell (-1.25% Fee)", "Sell:" + a.id) : ""),
-        );
-      })
-      .join("") || blank("No positions yet.")) +
-    "</div>"
-  );
-}
-
-function profileAndSupport() {
-  let retry = null;
-  try {
-    retry = JSON.parse(localStorage.retry || "null");
-  } catch {}
-  const isGuestAccount = local ? d.account?.isGuest !== false : auth?.isAnonymous?.();
-  const auditItems = (p.audit || []).slice(0, 10);
-
-  return (
-    `<div class="split">` +
-    box(
-      esc(p.name) + " · Account & Security",
-      row(
-        "Session Status",
-        isGuestAccount
-          ? '<span class="neg">Guest Session (Link Google Recommended)</span>'
-          : `<span class="pos">${esc(d.account?.email || user?.email || "Google Connected")}</span>`,
-      ) +
-        (isGuestAccount
-          ? button(icon("ShieldCheck") + "Link Google Account (Keep All Progress)", "linkGoogle", "gold")
-          : "") +
-        row("UID (9-Digit)", `<span class="num">${esc(myId())}</span> ` + button("Copy", "copyVal:" + myId(), "linkBtn")) +
-        row(
-          "SIM Number",
-          p.sim
-            ? `<span class="num">${esc(p.sim.id)}</span> ` + button("Copy", "copyVal:" + p.sim.id, "linkBtn")
-            : "No SIM installed",
-        ) +
-        row("Empire Valuation", d.worth.toLocaleString() + " BC equivalent") +
-        row("Owned Assets", String(Object.keys(p.own).length)) +
-        row("Active Tab Lock", `Tab ${TAB_ID.slice(0, 8)} · Verified`) +
-        row("Security Warnings", String(p.security?.warnings || 0)) +
-        form("name", input("text", "New display name"), "Rename Founder") +
-        row("App Version", "v" + esc(APP_VERSION) + (BUILD_ID ? " · " + esc(BUILD_ID.slice(-6)) : "")) +
-        button(icon("RefreshCw") + "Check Updates", "checkUpdate") +
-        button(icon("AlertTriangle") + "Diagnostics (" + errorLog.length + ")", "errors") +
-        button("Sign out", "logout") +
-        (retry?.uid === p.uid ? button("Retry " + retry.x.op, "retry") : ""),
-    ) +
-    box(
-      "Support & Integrity Audit",
-      `<p>All currency balances live securely inside EMPIRE PAY. Client DevTools warnings act as deterrence; every wallet, tax, SIM, and asset mutation is validated server-side with atomic session locking.</p>` +
-        form(
-          "support",
-          '<select name="subject"><option>Bug report</option><option>Account assistance</option><option>Tax & Economy question</option></select>' +
-            input("text", "Describe the issue"),
-          "Submit Support Ticket",
-        ) +
-        `<div class="auditMini"><h4>Recent Security Audit Events</h4>${
-          auditItems.length
-            ? auditItems
-                .map((ev) => row(esc(ev.type), `${esc(ev.detail)} · ${date(ev.t)}`))
-                .join("")
-            : blank("No security events recorded.")
-        }</div>`,
-    ) +
-    `</div>` +
-    box(
-      "Support Ticket History",
-      Object.values(p.tickets || {})
-        .map((v) => row(esc(v.subject), esc(v.text)))
-        .join("") || blank("No tickets submitted."),
-    )
-  );
-}
-
-function preferences() {
-  const qualityModes = ["auto", "high", "balanced", "eco"];
-  const curQ = settings.quality || "auto";
-  return box(
-    "Device & 3D Graphics Settings",
-    `<div class="prefToggleGrid">` +
-      ["sound", "notifications", "motion", "compact"]
-        .map((k) =>
-          button(k + " · " + (settings[k] !== false ? "On" : "Off"), "pref:" + k),
-        )
-        .join("") +
-      `</div>` +
-      `<div class="qualityBlock">
-        <small>3D DISTRICT GRAPHICS QUALITY</small>
-        <div class="tabs">${qualityModes
-          .map((qMode) =>
-            button(
-              qMode[0].toUpperCase() + qMode.slice(1),
-              "quality:" + qMode,
-              curQ === qMode ? "active" : "",
-            ),
-          )
-          .join("")}</div>
-        <p>Auto adapts dynamically to GPU/WebGL support. Eco uses an ultra-lightweight 2D tactical skyline for weak devices.</p>
-      </div>`,
-  );
-}
-
-const myId = () => p?.publicId || p?.uid || "";
-const dirId = (u) => u?.publicId || u?.uid || "";
-const others = () => d.directory.filter((u) => u.uid !== p.uid);
-const playerName = (id) => {
-  const hit = d.directory.find(
-    (u) => u.uid === id || u.publicId === id || u.simId === id,
-  );
-  return esc(hit?.name || id);
-};
-
-// SINGLE AUTHORITATIVE CURRENCY DISPLAY: EMPIRE PAY (Wallet, Bank, FX, P2P Transfer, Tax & Freeze Authority)
-function pay() {
-  const mask = (v) => (hideBalance ? "••••••" : v);
-  const tax = p.tax || { principal: { BC: 0, WC: 0, BE: 0 }, penalty: { BC: 0, WC: 0, BE: 0 }, maintenance: 0, paid: 0 };
-  const taxInfo = taxStatusSummary(tax);
-  const dueBC = (tax.principal?.BC || 0) + (tax.penalty?.BC || 0);
-  const dueWC = (tax.principal?.WC || 0) + (tax.penalty?.WC || 0);
-  const dueBE = (tax.principal?.BE || 0) + (tax.penalty?.BE || 0);
-  const dueMaint = tax.maintenance || 0;
-
-  const subTabs = [
-    ["overview", "Wallet & Bank"],
-    ["send", "Send & FX"],
-    ["tax", `Tax & Freeze${taxInfo.debtEquiv > 0 ? " (!)" : ""}`],
-  ];
-
-  const overviewBody = `
-    <div class="jazzGrid">
-      ${[
-        ["Send Money (2–5%)", "Send", "wallet:transfer", "jcRed"],
-        ["Bank Deposit", "Landmark", "wallet:deposit", "jcGold"],
-        ["Bank Withdraw", "Wallet", "wallet:withdraw", "jcBlue"],
-        ["FX Convert (5% Tax)", "ArrowLeftRight", "wallet:exchange", "jcEmerald"],
-        ["SIM Top-Up & Packs", "CardSim", "app:1", "jcAmber"],
-        ["Empire Card", "CreditCard", "empireCard", "jcSlate"],
-        ["Receive QR", "QrCode", "receiveQR", "jcSlate"],
-        ["Daily Tax Authority", "Receipt", "payTab:tax", "jcSlate"],
-      ]
-        .map(([label, ic, act, tone]) =>
-          button(`<span class="jazzIcon ${tone}">${icon(ic)}</span><span>${label}</span>`, act, "jazzTile"),
-        )
-        .join("")}
-    </div>
-    <article class="bankPanel">
-      <div class="bankInfo">
-        <small>${icon("Landmark")} PERSONAL BANK VAULT (BC)</small>
-        <div class="bankStats">
-          <div><span>Deposited Balance</span><strong class="num">${mask(money(p.bank) + " BC")}</strong></div>
-          <div><span>Wallet Cash BC</span><strong class="num">${mask(money(p.BC) + " BC")}</strong></div>
-        </div>
-      </div>
-      <div class="bankActions">
-        ${button("Deposit BC", "wallet:deposit", "gold")}
-        ${button("Withdraw BC", "wallet:withdraw", "ghostBtn")}
-      </div>
-    </article>`;
-
-  const sendFxBody = `<div class="split">
-    ${box(
-      "P2P Transfer (2%–5% Slab Tax)",
-      `<p>Transfer BC or WC directly to any player by Directory, 9-digit UID, or SIM number. Daily limit equals earned operating income (${money(p.earned)} BC eq). Frozen accounts cannot send.</p>` +
-        button(icon("Send") + "Open Transfer Form", "wallet:transfer", "gold"),
-    )}
-    ${box(
-      "FX Conversion (BC · WC · BE)",
-      `<p>1 WC = 4 BC · 1 BE = 200 WC = 800 BC. Flat 5% conversion tax applies. Daily cap remaining: <strong class="num">${Math.max(0, ECONOMY_CONFIG.dailyConversionCapBC - (p.used || 0)).toLocaleString()} BC</strong>.</p>` +
-        button(icon("ArrowLeftRight") + "Convert Currency", "wallet:exchange", "gold"),
-    )}
-  </div>`;
-
-  const dailyHistory = (tax.history || []).slice(0, 8);
-  const taxBody = `<article class="rentBar ${tax.frozen ? "frozenAlert" : ""}">
-    <div class="rentBarInfo">
-      <small>${icon("Receipt")} EMPIRE DAILY 24H TAX & FREEZE AUTHORITY</small>
-      <div class="rentBarStats">
-        <div><span>BC Tax + Penalty</span><strong class="num ${dueBC ? "neg" : ""}">${money(dueBC)} BC</strong></div>
-        <div><span>WC Tax + Penalty</span><strong class="num ${dueWC ? "neg" : ""}">${money(dueWC)} WC</strong></div>
-        <div><span>BE Tax + Penalty</span><strong class="num ${dueBE ? "neg" : ""}">${money(dueBE)} BE</strong></div>
-        <div><span>Maintenance</span><strong class="num ${dueMaint ? "neg" : ""}">${money(dueMaint)} BC</strong></div>
-      </div>
-    </div>
-    <div class="rentBarActions">
-      ${taxInfo.debtEquiv > 0 ? button(icon("Coins") + "Pay All Outstanding Taxes", "payTax:all", "gold") : `<span class="packStatusTag">All Taxes Settled</span>`}
-    </div>
-  </article>
-  <div class="taxSummaryGrid">
-    ${box(
-      "BC & Maintenance",
-      row("BC Principal", money(tax.principal?.BC || 0) + " BC") +
-        row("BC Late Penalty (max 50%)", money(tax.penalty?.BC || 0) + " BC") +
-        row("Property Maintenance", money(dueMaint) + " BC") +
-        (dueBC ? button("Pay BC Tax", "payTax:BC", "gold") : "") +
-        (dueMaint ? button("Maintain Properties", "payTax:maintenance", "ghostBtn") : ""),
-    )}
-    ${box(
-      "WC & BE Liabilities",
-      row("WC Principal + Penalty", money(dueWC) + " WC") +
-        row("BE Principal + Penalty", money(dueBE) + " BE") +
-        row("7-Day Freeze Countdown", tax.frozen ? '<span class="neg">FROZEN</span>' : `${taxInfo.daysLeft} days remaining`) +
-        (dueWC ? button("Pay WC Tax", "payTax:WC", "gold") : "") +
-        (dueBE ? button("Pay BE Tax", "payTax:BE", "gold") : ""),
-    )}
-    ${box(
-      "Recent 24h Assessments",
-      dailyHistory.length
-        ? dailyHistory
-            .map((h) =>
-              row(
-                date(h.t) + ` (${h.days}d)`,
-                `${money(h.BC)} BC · ${money(h.WC)} WC · ${money(h.BE)} BE`,
-              ),
-            )
-            .join("")
-        : blank("No 24h tax assessments accrued yet."),
-    )}
-  </div>`;
-
-  return `<div class="jazzWallet">
-      <div class="jazzTop">
-        <div>
-          <span class="jazzBrand">EMPIRE PAY · AUTHORITATIVE WALLET</span>
-          <small>${esc(p.name)} · 9-Digit UID ${esc(myId())}${p.tax?.frozen ? " · FROZEN" : ""}</small>
-        </div>
-        ${button(icon(hideBalance ? "EyeOff" : "Eye") + (hideBalance ? "Show" : "Hide"), "toggleMask", "maskBtn")}
-      </div>
-      <div class="jazzCurrencyGrid">
-        <div class="curTile primary"><small>Black Cash (BC)</small><strong class="num">${mask(money(p.BC) + " BC")}</strong></div>
-        <div class="curTile"><small>White Cash (WC)</small><strong class="num">${mask(money(p.WC) + " WC")}</strong></div>
-        <div class="curTile"><small>Empire Bullion (BE)</small><strong class="num">${mask(money(p.BE) + " BE")}</strong></div>
-        <div class="curTile"><small>Bank Vault (BC)</small><strong class="num">${mask(money(p.bank) + " BC")}</strong></div>
-      </div>
-    </div>
-    <div class="tabs paySubTabs">
-      ${subTabs.map(([k, lbl]) => button(lbl, "payTab:" + k, payTab === k ? "active" : "")).join("")}
-    </div>
-    ${payTab === "tax" ? taxBody : payTab === "send" ? sendFxBody : overviewBody}
-    ${box("Wallet & Tax Receipts", ledger())}`;
-}
-
-function wallet(op) {
-  let transfer = op === "transfer";
-  if (transfer && !others().length)
-    return dialog("P2P Transfer", blank("No other players online in directory yet."));
-  const title =
-    op === "deposit"
-      ? "Bank Deposit (BC)"
-      : op === "withdraw"
-        ? "Bank Withdraw (BC)"
-        : op === "exchange"
-          ? "Currency Conversion (5% Tax)"
-          : "P2P Transfer (2%–5% Slab Tax)";
-
-  dialog(
-    title,
-    row("Wallet BC / WC / BE", `${money(p.BC)} BC · ${money(p.WC)} WC · ${money(p.BE)} BE`) +
-      row("Bank Vault BC", money(p.bank) + " BC") +
-      form(
-        op,
-        (transfer
-          ? '<select name="to">' +
-            others()
-              .map(
-                (u) =>
-                  `<option value="${dirId(u)}">${esc(u.name)} · UID ${dirId(u)}${u.simId ? " · SIM " + u.simId : ""}</option>`,
-              )
-              .join("") +
-            '</select><input name="toManual" type="text" inputmode="numeric" pattern="\\d{9}" maxlength="9" placeholder="Or enter 9-digit UID / SIM number (optional)" aria-label="9-digit UID or SIM number"><select name="c"><option value="BC">Black Cash (BC)</option><option value="WC">White Cash (WC)</option></select><p>Slab tax: 2% (≤10k BC eq), 3% (≤50k), 4% (≤250k), 5% (>250k). Earned limit: ' +
-            money(p.earned) +
-            " BC eq.</p>"
-          : op === "exchange"
-            ? `<div class="fxRow">
-                <label>From<select name="from"><option value="BC">BC</option><option value="WC">WC</option><option value="BE">BE</option></select></label>
-                <label>To<select name="c"><option value="WC">WC</option><option value="BC">BC</option><option value="BE">BE</option></select></label>
-              </div>
-              <p>Rates: 1 WC = 4 BC · 1 BE = 200 WC = 800 BC. 5% conversion tax applies. Daily cap: ${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq.</p>`
-            : op === "deposit"
-              ? "<p>Move Black Cash (BC) into your Personal Bank Vault.</p>"
-              : "<p>Withdraw Black Cash (BC) from your Personal Bank Vault.</p>") +
-          input("qty", op === "exchange" ? "Amount in From currency" : "Amount", "number"),
-        "Preview Transaction",
-      ),
-  );
-}
-
-function contacts() {
-  return (
-    input("search", "Search by name, 9-digit UID, or SIM number") +
-    others()
-      .map(
-        (u) =>
-          `<article data-person="${esc(u.name)} ${u.uid} ${dirId(u)} ${u.simId || ""}"><h3>${esc(u.name)}</h3><p>UID: ${esc(dirId(u))}${u.simId ? " · SIM: " + esc(u.simId) : ""}</p>${p.contacts[u.uid] ? "Saved " : button("Save", "contact:" + u.uid)}${button("Chat", "chat:" + u.uid)}${button("Call", "dial:" + u.uid)}${button(p.blocked[u.uid] ? "Unblock" : "Block", "block:" + u.uid)}${button("Report", "report:" + u.uid)}</article>`,
-      )
-      .join("") +
-    (others().length ? "" : blank("No other players in directory yet."))
-  );
-}
-
-function messages() {
-  if (!chat)
-    return (
-      others()
-        .map((u) =>
-          button(
-            esc(u.name) +
-              " · UID " +
-              esc(dirId(u)) +
-              " · " +
-              (d.counts[u.uid] || 0) +
-              " unread",
-            "chat:" + u.uid,
-          ),
-        )
-        .join("") || blank("No conversations yet.")
-    );
-  const simSmsNote = p.sim
-    ? p.sim.expiry > liveNow() && (p.sim.sms || 0) > 0
-      ? `Active Package: ${p.sim.sms} SMS left`
-      : `Pay-As-You-Go SIM (${ECONOMY_CONFIG.simTariffs.smsWcPerMsg} WC/SMS · Bal ${money(p.sim.balance || 0)} WC)`
-    : "Direct App Chat (Install SIM for metered SMS bundles)";
-  return (
-    button("All Chats", "app:4") +
-    box(
-      playerName(chat),
-      `<small>${simSmsNote}</small>` +
-        (d.more ? button("Earlier messages", "earlier") : "") +
-        (offset ? button("Later messages", "later") : "") +
-        '<div id="thread">' +
-        (d.thread.length
-          ? d.thread
-              .map((m) =>
-                row(m.from === chat ? playerName(chat) : "You", esc(m.text)),
-              )
-              .join("")
-          : blank("No messages yet. Say hello!")) +
-        "</div>" +
-        form("message", input("text", "Private message"), "Send"),
-    )
-  );
-}
-
-function freePackCard(sim) {
-  if (sim?.type !== "S2") return "";
-  const now = liveNow();
-  const today = Math.floor(now / 86400000);
-  const claimedToday = sim.freeDay === today;
-  const activePack = sim.expiry > now && (sim.ms > 0 || sim.sms > 0);
-  return `<article class="freePackCard">
-    <div class="freePackInfo">
-      <small>EXECUTIVE SIM BENEFIT · DAILY FREE PACK</small>
-      <h3>${FREE_EXEC_PACK.minutes}m Call · ${FREE_EXEC_PACK.sms} SMS · ${FREE_EXEC_PACK.hours}h Window</h3>
-      <p>${
-        claimedToday
-          ? "Claimed for today (UTC). Resets daily at 00:00 UTC."
-          : activePack
-            ? "Wait until your current active pack expires before claiming."
-            : "Claim your complimentary Executive SIM daily bundle."
-      }</p>
-    </div>
-    <div class="freePackActions">
-      ${
-        !claimedToday && !activePack
-          ? button(icon("Package") + "Claim Free Daily Pack", "claimFreePack", "gold")
-          : `<span class="packStatusTag">${claimedToday ? "Claimed Today" : "Pack Active"}</span>`
-      }
-    </div>
-  </article>`;
-}
-
-function mobile() {
-  let sim = p.sim;
-  const activeApp = app;
-  const now = liveNow();
-  const minsLeft = sim ? Math.floor((sim.ms || 0) / 60000) : 0;
-  const secsLeft = sim ? Math.floor(((sim.ms || 0) % 60000) / 1000) : 0;
-  const simActive = Boolean(sim && sim.expiry > now && ((sim.ms || 0) > 0 || (sim.sms || 0) > 0 || (sim.dataMb || 0) > 0));
-  const taxInfo = taxStatusSummary(p.tax);
-  const simStatus = sim
-    ? `<div class="simPill">
-        <div>
-          <strong>${esc(find(sim.type).name)} · <span class="num">${esc(sim.id)}</span></strong>
-          <span>${simActive ? `${minsLeft}m ${secsLeft}s · ${sim.sms || 0} SMS` : `Prepaid ${money(sim.balance || 0)} WC`}</span>
-        </div>
-        <span class="simSignal">${simActive ? "5G PACK" : "PREPAID"}</span>
-      </div>`
-    : `<div class="simPill"><div><strong>No SIM Installed</strong><span>Tap SIM Market to activate</span></div><span class="simSignal">NO SIM</span></div>`;
-
-  const upgradeSims = sim
-    ? sims.filter((s) => Number(s.id.slice(1)) > Number(sim.type.slice(1)))
-    : [];
-
-  const appViews = [
-    pay, // 0: Empire Pay (Authoritative Balances + Tax + FX + P2P)
-    () => // 1: SIM Market (Prepaid Load 1,000-100,000 WC + SIM Transfer 2.5% + Custom SIM)
-      sim
-        ? box(
-            find(sim.type).name + " · SIM Control",
-            row("9-Digit SIM Number", `<span class="num">${esc(sim.id)}</span> ` + button("Copy", "copyVal:" + sim.id, "linkBtn")) +
-              row("Prepaid SIM Balance", `<strong class="num pos">${money(sim.balance || 0)} WC</strong>`) +
-              row("Active Call / SMS / Data", `${Math.floor((sim.ms || 0) / 60000)}m · ${sim.sms || 0} SMS · ${sim.dataMb || 0} MB`) +
-              button("Browse SIM Packages", "app:2", "gold") +
-              `<div class="split simFormsSplit">
-                <div class="simCustomBox">
-                  <small>LOAD PREPAID BALANCE (${ECONOMY_CONFIG.simLoadMinWC.toLocaleString()}–${ECONOMY_CONFIG.simLoadMaxWC.toLocaleString()} WC + 2.5% TAX)</small>
-                  ${form("simLoad", input("qty", "WC Amount (1000–100000)", "number"), "Load SIM WC")}
-                </div>
-                <div class="simCustomBox">
-                  <small>SIM-TO-SIM BALANCE TRANSFER (2.5% FEE)</small>
-                  ${
-                    others().some((u) => u.simId)
-                      ? form(
-                          "simTransfer",
-                          '<select name="to">' +
-                            others()
-                              .filter((u) => u.simId)
-                              .map((u) => `<option value="${u.simId}">${esc(u.name)} · SIM ${u.simId}</option>`)
-                              .join("") +
-                            "</select>" +
-                            input("qty", "WC Amount", "number"),
-                          "Transfer SIM WC",
-                        )
-                      : blank("No other active SIM recipients in directory.")
-                  }
-                </div>
-              </div>` +
-              (sim.type !== "S0"
-                ? `<div class="simCustomBox"><small>CHOOSE CUSTOM 9-DIGIT SIM NUMBER (${CUSTOM_SIM_FEE_WC} WC + 2.5% TAX)</small>` +
-                  form(
-                    "customSim",
-                    `<input required name="simNumber" type="text" inputmode="numeric" pattern="\\d{9}" minlength="9" maxlength="9" placeholder="Enter 9-digit number (e.g. 399887766)" aria-label="Custom 9-digit SIM number">`,
-                    `Set Custom Number · ${CUSTOM_SIM_FEE_WC} WC`,
-                  ) +
-                  `</div>`
-                : `<p>Basic SIM uses a random number only. Upgrade to Premium or Executive SIM for custom numbers.</p>`),
-          ) +
-          freePackCard(sim) +
-          box(
-            "SIM Usage & Billing History",
-            (sim.usage || []).length
-              ? sim.usage
-                  .slice(0, 12)
-                  .map((u) =>
-                    row(
-                      `${esc(u.type)} · ${esc(u.detail)}`,
-                      u.cost ? `${money(u.cost)} WC · ${date(u.t)}` : date(u.t),
-                    ),
-                  )
-                  .join("")
-              : blank("No SIM charges or loads yet."),
-          ) +
-          (upgradeSims.length ? box("Upgrade SIM Tier", catalog(upgradeSims)) : "")
-        : box(
-            "SIM Tiers & Benefits",
-            row("1 · Basic SIM", "500 BC (+2.5% tax) · Random 9-digit number") +
-              row("2 · Premium SIM", `5,000 WC (+2.5% tax) · Custom number option`) +
-              row("3 · Executive SIM", "10,000 WC (+2.5% tax) · Custom number + Daily Free Pack"),
-          ) + catalog(sims),
-    () => // 2: SIM Packages (Daily 1000 BC, Weekly/Monthly WC)
-      !sim
-        ? box("SIM Required", button("Acquire SIM in SIM Market", "app:1", "gold"))
-        : freePackCard(sim) +
-          box(
-            find(sim.type).name + " · Active Allowances",
-            row("SIM Number", `<span class="num">${esc(sim.id)}</span>`) +
-              row("Prepaid Balance", `<span class="num pos">${money(sim.balance || 0)} WC</span>`) +
-              row("Status", simActive ? "Active Pack" : "Pay-As-You-Go") +
-              row("Call / SMS / Data", `${minsLeft}m ${secsLeft}s · ${sim.sms || 0} SMS · ${sim.dataMb || 0} MB`) +
-              row("Expires", sim.expiry ? date(sim.expiry) : "—"),
-          ) +
-          `<div class="tabs">${["ALL", "Daily", "Weekly", "Monthly"]
-            .map((pk) =>
-              button(
-                pk === "ALL" ? "All Packages" : pk === "Daily" ? "Daily (1,000 BC)" : pk + " (WC)",
-                "packFilter:" + pk,
-                packFilter === pk ? "active" : "",
-              ),
-            )
-            .join("")}</div>` +
-          catalog(
-            packs.filter(
-              (v) =>
-                (v.sim === sim.type || v.sim === "ALL") &&
-                (packFilter === "ALL" || v.period === packFilter),
-            ),
-          ),
-    contacts, // 3: Contacts
-    messages, // 4: Messages
-    () => // 5: Calls
-      box(
-        "Voice Calls & Tariffs",
-        row("Call Priority", "Active SIM Minutes → Prepaid SIM Balance (2 WC/min)") +
-          row("Zero-Charge Rule", "Missed, Rejected, Cancelled & Failed calls are never billed") +
-          button("Call a Contact", "app:3", "gold") +
-          (d.calls.length
-            ? d.calls
-                .map((c) =>
-                  row(
-                    playerName(p.uid === c.from ? c.to : c.from) +
-                      " · " +
-                      date(c.t),
-                    c.state +
-                      " · " +
-                      Math.floor(
-                        ((c.end || d.t) - (c.start || c.end || d.t)) / 1000,
-                      ) +
-                      "s",
-                  ),
-                )
-                .join("")
-            : blank("No call history yet.")),
-      ),
-    preferences, // 6: Settings
-  ];
-
-  const appTones = [
-    "toneGold",
-    "toneSky",
-    "toneMint",
-    "toneIndigo",
-    "toneCoral",
-    "toneEmerald",
-    "toneSlate",
-  ];
-  const quickDockApps = [0, 1, 2, 4, 5, 6];
-
-  const homeScreen = `<div class="phoneProfileHero">
-    <div class="phoneHeroTop">
-      <div class="phoneUserRow">
-        <div class="phoneAvatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
-        <div class="phoneUserMeta">
-          <small>EMPIRE OS · UID ${esc(myId())}</small>
-          <h3>${esc(p.name)}</h3>
-        </div>
-      </div>
-      ${simStatus}
-    </div>
-    <div class="phoneQuickStatusRow">
-      <button type="button" class="phoneStatusCard" data-act="app:0">
-        <span>Authoritative Wallet</span>
-        <strong>Open EMPIRE PAY</strong>
-      </button>
-      <button type="button" class="phoneStatusCard" data-act="openPayTax">
-        <span>Tax Compliance</span>
-        <strong class="${taxInfo.tone}">${esc(taxInfo.label)}</strong>
-      </button>
-      <button type="button" class="phoneStatusCard" data-act="app:4">
-        <span>Private Inbox</span>
-        <strong class="num">${d.unread} Unread</strong>
-      </button>
-    </div>
-  </div>
-  <div class="phoneLauncherCard">
-    <div class="phoneLauncherHead">
-      <small>EMPIRE MOBILE · 7 CORE APPS</small>
-      <span>${apps.length} apps installed</span>
-    </div>
-    <div class="dockGrid">
-      ${apps
-        .map((s, i) =>
-          button(
-            `<span class="appIconBubble ${appTones[i] || ""}">${icon(ai[i])}</span>` +
-              `<span class="appName">${s}${i === 4 && d.unread ? ` <b>${d.unread}</b>` : ""}${i === 0 && taxInfo.debtEquiv > 0 ? ` <b>!</b>` : ""}</span>`,
-            "app:" + i,
-            "appTile",
-          ),
-        )
-        .join("")}
-    </div>
-  </div>`;
-
-  const openAppScreen =
-    activeApp >= 0 && appViews[activeApp]
-      ? `<div class="inPhoneAppBar">
-          ${button(icon("ChevronLeft") + "Mobile Home", "app:-1", "ghostBtn")}
-          <div class="stageTitleWrap">
-            <span class="stageBadge ${appTones[activeApp] || ""}">${icon(ai[activeApp])}</span>
-            <div>
-              <small>EMPIRE OS</small>
-              <h2>${apps[activeApp]}</h2>
-            </div>
-          </div>
-          ${activeApp !== 0 ? button(icon("Wallet") + "Empire Pay", "app:0", "ghostBtn") : `<span class="inPhoneTag">Verified Vault</span>`}
-        </div>
-        <div class="inPhoneAppBody">${appViews[activeApp]()}</div>`
-      : homeScreen;
-
-  return `<div class="mobileConsoleWrap">
-    <section class="mobilePhoneShell mobileConsole">
-      <div class="phoneBezelTop">
-        <div class="phoneBezelLeft">
-          ${activeApp >= 0 ? button(icon("ChevronLeft") + "Apps", "app:-1", "phoneBackMini") : `<span class="phoneTime num">EMPIRE OS · 5G</span>`}
-        </div>
-        <span class="phoneIsland"><span>${sim ? esc(find(sim.type).name) : "NO SIM"}</span></span>
-        <div class="phoneEye">
-          ${button(icon(hideBalance ? "EyeOff" : "Eye"), "toggleMask", "phoneIconTiny")}
-        </div>
-      </div>
-      <div class="phoneViewport">${openAppScreen}</div>
-      <div class="phoneBottomPill">
-        ${button(icon("House"), "app:-1", "pillDockBtn " + (activeApp < 0 ? "active" : ""))}
-        ${quickDockApps
-          .map((i) =>
-            button(
-              icon(ai[i]) + (i === 4 && d.unread ? `<em>${d.unread}</em>` : ""),
-              "app:" + i,
-              "pillDockBtn " + (activeApp === i ? "active" : ""),
-            ),
-          )
-          .join("")}
-      </div>
-    </section>
-  </div>`;
-}
-
+// =====================================================================
+// NAVIGATION, ACTIONS & EVENT LISTENERS
+// =====================================================================
 function applyPrefs() {
   document.body.className =
     (settings.motion === false ? "still " : "") +
@@ -2265,13 +3024,17 @@ async function act(action) {
     hideBalance = !hideBalance;
     return render();
   }
-  if (op === "cam") {
-    cameraPreset = id || "iso";
-    sceneHandle?.setCameraPreset?.(cameraPreset);
-    document.querySelectorAll(".camBtn").forEach((el) => {
-      el.classList.toggle("active", el.dataset.act === "cam:" + cameraPreset);
-    });
-    return;
+  if (op === "selectBiz") {
+    selectedBiz = id;
+    return render();
+  }
+  if (op === "selectProp") {
+    selectedProp = id;
+    return render();
+  }
+  if (op === "selectMarket") {
+    selectedMarket = id;
+    return render();
   }
   if (op === "claimTabForce") {
     if (await sync({ op: "claimTab", force: true })) {
@@ -2296,6 +3059,20 @@ async function act(action) {
     packFilter = id;
     return render();
   }
+  if (op === "simTab") {
+    simTab = id;
+    return render();
+  }
+  if (op === "simHistFilter") {
+    simHistFilter = id;
+    return render();
+  }
+  if (op === "openSimTab") {
+    go(5);
+    app = 1;
+    simTab = id || "home";
+    return render();
+  }
   if (op === "copyVal") {
     try {
       await navigator.clipboard.writeText(id);
@@ -2313,7 +3090,10 @@ async function act(action) {
         row("Available BC", money(p.BC) + " BC") +
         row("Available WC", money(p.WC) + " WC") +
         row("Available BE", money(p.BE) + " BE") +
-        row("Daily FX Cap", `${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq`),
+        row(
+          "Daily FX Cap",
+          `${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq`,
+        ),
     );
   if (op === "receiveQR")
     return dialog(
@@ -2321,14 +3101,16 @@ async function act(action) {
       `<div class="qrBox"><svg viewBox="0 0 21 21" width="132" height="132"><rect width="21" height="21" fill="#fff"/><path fill="#0b1526" d="M1 1h7v7H1zm1 1v5h5V2zm1 1h3v3H3zm10-2h7v7h-7zm1 1v5h5V2zm1 1h3v3h-3zM1 13h7v7H1zm1 1v5h5v-5zm1 1h3v3H3zm7-12h2v2h-2zm0 4h2v2h-2zm3 4h2v2h-2zm-3 2h2v3h-2zm4 2h3v2h-3zm2 3h3v2h-3zm-5 1h2v3h-2zm4-5h2v2h-2z"/></svg></div>` +
         row("Account Holder", esc(p.name)) +
         row("Player ID (9-Digit)", `<span class="num">${esc(myId())}</span>`) +
-        (p.sim ? row("SIM Number", `<span class="num">${esc(p.sim.id)}</span>`) : "") +
-        "<p>Share your 9-digit Account ID or SIM number with other founders to receive transfers (works even while frozen).</p>",
+        (p.sim
+          ? row("SIM Number", `<span class="num">${esc(p.sim.id)}</span>`)
+          : "") +
+        "<p>Share your 9-digit Account ID or SIM number to receive transfers (works even while frozen).</p>",
     );
   if (op === "reportSheet") return dialog("Empire Shift Report", reportSheet());
   if (op === "showcase") {
     featured = id;
     render();
-    document.querySelector(".showcase")?.scrollIntoView({ block: "nearest" });
+    document.querySelector(".showroomStage")?.scrollIntoView({ block: "nearest" });
     return;
   }
   if (op === "cycle") {
@@ -2367,8 +3149,8 @@ async function act(action) {
         dialog(
           "Google Account Already Used",
           "<p>That Google account already has a saved empire. Switch to that existing Google empire instead?</p>" +
-            button("Switch to Existing Google Empire", "switchGoogleAccount", "gold") +
-            button("Keep Current Guest Empire", "close"),
+            button("Switch to Existing Google Empire", "switchGoogleAccount", "primaryBtn") +
+            button("Keep Current Guest Empire", "close", "ghostBtn"),
         );
       } else {
         reportError(err, "Auth");
@@ -2414,7 +3196,7 @@ async function act(action) {
     const note = $("#authNote");
     if (note) note.textContent = "Opening your empire…";
     document
-      .querySelectorAll(".choices button")
+      .querySelectorAll(".authButtons button")
       .forEach((b) => (b.disabled = true));
     try {
       await (op === "guest" ? auth.guest() : auth.google());
@@ -2435,8 +3217,8 @@ async function act(action) {
     return dialog(
       "Sign out",
       "<p>Sign out of this session? Your empire saves remain preserved.</p>" +
-        button("Sign out", "confirmLogout", "gold") +
-        button("Cancel", "close"),
+        button("Sign out", "confirmLogout", "primaryBtn") +
+        button("Cancel", "close", "ghostBtn"),
     );
   }
   if (op === "confirmLogout") {
@@ -2447,15 +3229,19 @@ async function act(action) {
   }
   if (op === "more")
     return dialog(
-      "More Game Sections",
-      [3, 4, 6, 7]
-        .map((j) => button(icon(ni[j]) + nav[j], "nav:" + j))
-        .join(""),
+      "Game Sectors",
+      `<div style="display:flex;flex-direction:column;gap:8px;">` +
+        [3, 4, 6, 7]
+          .map((j) =>
+            button(icon(ni[j]) + nav[j], "nav:" + j, "ghostBtn"),
+          )
+          .join("") +
+        `</div>`,
     );
   if (op === "alerts")
     return dialog(
       "Inbox & Activity",
-      button(d.unread + " unread messages", "app:4") +
+      button(d.unread + " unread messages", "app:4", "primaryBtn") +
         history(d.logs.slice(0, 4)),
     );
   if (op === "nav") go(i);
@@ -2478,6 +3264,8 @@ async function act(action) {
   if (op === "app") {
     go(5);
     app = i;
+    if (i === 1) simTab = "home";
+    if (i === 2) simTab = "market";
   }
   if (op === "tab") {
     tab = i;
@@ -2496,12 +3284,6 @@ async function act(action) {
         .savePrefs(user.uid, settings)
         .catch(() => toast("Preferences saved locally"));
   }
-  if (op === "quality") {
-    settings.quality = id;
-    applyPrefs();
-    if (user) auth.savePrefs(user.uid, settings).catch(() => {});
-    toast("3D Graphics Quality: " + id.toUpperCase());
-  }
   if (op === "detail") return detail(id);
   if (op === "receipt") return receipt(id);
   if (op === "wallet") return wallet(id);
@@ -2513,7 +3295,7 @@ async function act(action) {
     if (!pending || !modal.open) return;
     let cmd = pending;
     pending = null;
-    modal.innerHTML = '<div class="processing">Validating transaction…</div>';
+    modal.innerHTML = "<p>Validating transaction…</p>";
     page = 0;
     if (await sync(cmd)) {
       notify("Transaction settled");
@@ -2559,7 +3341,9 @@ async function act(action) {
         ? ECONOMY_CONFIG.propertyRepairCostRatio * (wear / 50)
         : ECONOMY_CONFIG.vehicleRepairCostRatio * (wear / 10);
     const baseCents = Math.max(100, Math.round((a?.price || 0) * 100 * ratio));
-    const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+    const taxCents = Math.round(
+      baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate,
+    );
     pending = { op, ref: id };
     return dialog(
       op === "repairProperty" ? "Confirm Property Repair" : "Confirm Garage Service",
@@ -2568,7 +3352,7 @@ async function act(action) {
         row("Service Base Cost", money(baseCents) + " BC") +
         row("Purchase Tax (2.5%)", money(taxCents) + " BC") +
         row("Total Payable", `<strong class="num">${money(baseCents + taxCents)} BC</strong>`) +
-        button("Confirm Repair", "commit", "gold"),
+        button("Confirm Repair", "commit", "primaryBtn"),
     );
   }
   if (op === "confirmSellVehicle") {
@@ -2576,8 +3360,12 @@ async function act(action) {
     const o = p.own[id];
     if (!a || !o) return;
     const condFactor = Math.max(0.5, (o.condition ?? 100) / 100);
-    const grossCents = Math.round(a.price * 100 * ECONOMY_CONFIG.vehicleResaleRatio * condFactor);
-    const taxCents = Math.round(grossCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+    const grossCents = Math.round(
+      a.price * 100 * ECONOMY_CONFIG.vehicleResaleRatio * condFactor,
+    );
+    const taxCents = Math.round(
+      grossCents * ECONOMY_CONFIG.normalPurchaseTaxRate,
+    );
     const netCents = grossCents - taxCents;
     pending = { op: "sellVehicle", ref: id };
     return dialog(
@@ -2586,13 +3374,13 @@ async function act(action) {
         row("Dealership Gross Valuation", money(grossCents) + " BC") +
         row("Transaction Tax (2.5%)", "-" + money(taxCents) + " BC") +
         row("Net Payout to Wallet", `<strong class="num pos">+${money(netCents)} BC</strong>`) +
-        button("Confirm Trade-In", "commit", "gold"),
+        button("Confirm Trade-In", "commit", "primaryBtn"),
     );
   }
   if (op === "claimFreePack") {
     if (await sync({ op: "claimFreePack" })) {
       toast(
-        `Claimed ${FREE_EXEC_PACK.minutes}m Call + ${FREE_EXEC_PACK.sms} SMS (${FREE_EXEC_PACK.hours}h)!`,
+        `Claimed ${FREE_EXEC_PACK.dataMb} MB + ${FREE_EXEC_PACK.minutes}m Call + ${FREE_EXEC_PACK.sms} SMS (${FREE_EXEC_PACK.hours}h)!`,
       );
     }
     return;
@@ -2646,7 +3434,7 @@ async function act(action) {
         "trade",
         `<input type="hidden" name="ref" value="${id}"><input type="hidden" name="quote" value="${a.quote}"><input type="hidden" name="side" value="${op}">${money(a.quote)} ${a.c} each (${feeLabel})` +
           input("qty", "Quantity", "number"),
-        "Review",
+        "Review Order",
       ),
     );
   }
@@ -2656,11 +3444,8 @@ async function act(action) {
       "Report player",
       form(
         "report",
-        '<input type="hidden" name="to" value="' +
-          id +
-          '">' +
-          input("text", "Reason"),
-        "Submit",
+        '<input type="hidden" name="to" value="' + id + '">' + input("text", "Reason"),
+        "Submit Report",
       ),
     );
   if (op === "earlier" || op === "later") {
@@ -2712,15 +3497,15 @@ async function act(action) {
   if (op === "errors") {
     return dialog(
       "Diagnostics & Error Log",
-      `<p>Recent client, network, auth, and server diagnostics appear here.</p>` +
+      `<p>Recent client, network, auth, and server diagnostics.</p>` +
         (errorLog.length
-          ? `<div class="errActions">${button(icon("Copy") + "Copy Report", "copyErrors", "ghostBtn")}${button(icon("Trash2") + "Clear Log", "clearErrors")}</div>` +
-            `<div class="errList">${errorLog
+          ? `<div class="homeActionRow">${button(icon("Copy") + "Copy Report", "copyErrors", "ghostBtn")}${button(icon("Trash2") + "Clear Log", "clearErrors", "ghostBtn")}</div>` +
+            errorLog
               .map(
                 (e) =>
-                  `<div class="errItem"><div class="errMeta"><span class="errCode">${esc(e.code)}</span><span>${esc(e.source)} · ${date(e.time)}</span></div><strong>${esc(e.message)}</strong>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}</div>`,
+                  `<div class="panelBox" style="margin-top:8px;"><div><span class="errCode">${esc(e.code)}</span><small>${esc(e.source)} · ${date(e.time)}</small></div><strong>${esc(e.message)}</strong>${e.detail ? `<small>${esc(e.detail)}</small>` : ""}</div>`,
               )
-              .join("")}</div>`
+              .join("")
           : blank("No errors recorded in this session.")),
     );
   }
@@ -2776,8 +3561,8 @@ document.onsubmit = async (e) => {
         dialog(
           "Google Account Conflict",
           "<p>This Google email already belongs to another empire. Switch accounts instead, or cancel to keep your Guest progress.</p>" +
-            button("Switch to Existing Google Empire", "confirmGoogleSwitch", "gold") +
-            button("Cancel", "close"),
+            button("Switch to Existing Google Empire", "confirmGoogleSwitch", "primaryBtn") +
+            button("Cancel", "close", "ghostBtn"),
         );
         pending = { ...x, forceSwitch: true };
       }
@@ -2789,6 +3574,15 @@ document.onsubmit = async (e) => {
     if (await sync({ op: "bgVerify", code: x.code })) {
       modal.close();
       toast("Verification accepted. Session resumed.");
+    }
+    return;
+  }
+
+  if (x.op === "useData") {
+    x.qty = Number(x.qty);
+    if (await sync(x)) {
+      toast(`Data session active: -${x.qty} MB (${x.text || "Empire Data"})`);
+      f.reset();
     }
     return;
   }
@@ -2816,7 +3610,7 @@ document.onsubmit = async (e) => {
           row("Gross Target Amount", `${money(baseTo)} ${toCur}`) +
           row("Conversion Tax (5%)", `-${money(taxTo)} ${toCur}`) +
           row("Net Credited", `<strong class="num pos">+${money(netTo)} ${toCur}</strong>`) +
-          button("Confirm Conversion", "commit", "gold"),
+          button("Confirm Conversion", "commit", "primaryBtn"),
       );
     }
 
@@ -2832,33 +3626,37 @@ document.onsubmit = async (e) => {
           row("Amount Deducted", `${money(grossCents)} ${cur}`) +
           row(`Transfer Tax (${Math.round(rate * 100)}%)`, `${money(taxCents)} ${cur}`) +
           row("Recipient Receives", `<strong class="num pos">${money(netCents)} ${cur}</strong>`) +
-          button("Send Transfer", "commit", "gold"),
+          button("Send Transfer", "commit", "primaryBtn"),
       );
     }
 
     if (x.op === "simLoad") {
       const baseCents = x.qty * 100;
-      const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+      const taxCents = Math.round(
+        baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate,
+      );
       return dialog(
         "Confirm SIM Prepaid Load",
         row("SIM Number", p.sim?.id || "—") +
           row("Prepaid Load", `${money(baseCents)} WC`) +
           row("Purchase Tax (2.5%)", `${money(taxCents)} WC`) +
           row("Total Payable", `<strong class="num">${money(baseCents + taxCents)} WC</strong>`) +
-          button("Confirm SIM Load", "commit", "gold"),
+          button("Confirm SIM Load", "commit", "primaryBtn"),
       );
     }
 
     if (x.op === "simTransfer") {
       const baseCents = x.qty * 100;
-      const feeCents = Math.round(baseCents * ECONOMY_CONFIG.simTransferTaxRate);
+      const feeCents = Math.round(
+        baseCents * ECONOMY_CONFIG.simTransferTaxRate,
+      );
       return dialog(
         "Confirm SIM Balance Transfer",
         row("Recipient SIM", esc(x.to)) +
           row("Transfer Amount", `${money(baseCents)} WC`) +
           row("SIM Transfer Fee (2.5%)", `${money(feeCents)} WC`) +
           row("Total Deducted from SIM", `<strong class="num">${money(baseCents + feeCents)} WC</strong>`) +
-          button("Confirm SIM Transfer", "commit", "gold"),
+          button("Confirm SIM Transfer", "commit", "primaryBtn"),
       );
     }
 
@@ -2892,13 +3690,16 @@ document.onsubmit = async (e) => {
               money(Math.max(0, totalCents)) + " " + tradeMeta.c,
             )
           : "") +
-        button("Confirm", "commit", "gold"),
+        button("Confirm", "commit", "primaryBtn"),
     );
   }
 
   if (x.op === "customSim") {
     if (!p.sim || p.sim.type === "S0") {
-      reportError("Basic SIM uses a random number only. Upgrade to Premium or Executive SIM first.", "Validation");
+      reportError(
+        "Basic SIM uses a random number only. Upgrade to Premium or Executive SIM first.",
+        "Validation",
+      );
       return;
     }
     const simNumber = String(x.simNumber || "").trim();
@@ -2907,14 +3708,16 @@ document.onsubmit = async (e) => {
       return;
     }
     const baseCents = CUSTOM_SIM_FEE_WC * 100;
-    const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
+    const taxCents = Math.round(
+      baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate,
+    );
     pending = { op: "customSim", simNumber };
     return dialog(
       "Confirm Custom SIM Number",
       row("Current Number", `<span class="num">${esc(p.sim?.id || "—")}</span>`) +
         row("New 9-Digit Number", `<span class="num">${esc(simNumber)}</span>`) +
         row("Fee + Tax (2.5%)", `${money(baseCents)} + ${money(taxCents)} WC`) +
-        button("Confirm Custom Number", "commit", "gold"),
+        button("Confirm Custom Number", "commit", "primaryBtn"),
     );
   }
 
@@ -2949,7 +3752,10 @@ function startHold(e) {
         pending?.op === "upgrade"
           ? ECONOMY_CONFIG.normalPurchaseTaxRate
           : getPurchaseTaxRate(a).rate;
-      const u = pending?.op === "upgrade" && a ? upgrade(a, pending.level) : { price: a?.price || 0, c: a?.c || "BC" };
+      const u =
+        pending?.op === "upgrade" && a
+          ? upgrade(a, pending.level)
+          : { price: a?.price || 0, c: a?.c || "BC" };
       const totalCents = u.price * 100 + Math.round(u.price * 100 * taxRate);
       dialog(
         "Tap Terminal to Settle",
@@ -2960,10 +3766,10 @@ function startHold(e) {
             ? row("Custom 9-Digit SIM", esc(pending.simNumber)) +
               row("Custom Number Fee", "+" + CUSTOM_SIM_FEE_WC + " WC + 2.5% tax")
             : "") +
-          button(icon("Nfc") + " Tap Terminal & Pay", "commit", "gold"),
+          button(icon("Nfc") + "Tap Terminal & Pay", "commit", "primaryBtn"),
       );
     }
-  }, 1000);
+  }, 950);
 }
 
 function release() {
@@ -2979,9 +3785,47 @@ document.onpointerup =
   modal.onclose =
     release;
 
+// Mobile touch swipe navigation in Showroom stage
+document.addEventListener(
+  "touchstart",
+  (e) => {
+    if (!e.target.closest(".showroomMedia") || !e.touches.length) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  },
+  { passive: true },
+);
+
+document.addEventListener(
+  "touchend",
+  (e) => {
+    if (!touchStartX || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    touchStartX = touchStartY = 0;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3 && section === 4) {
+      act(dx < 0 ? "cycle:1" : "cycle:-1").catch(() => {});
+    }
+  },
+  { passive: true },
+);
+
+// Desktop keyboard navigation (1–8 sections, Arrow keys in Showroom & Markets, Space hold)
 document.onkeydown = (e) => {
   if (e.code === "Space" && !e.repeat) startHold(e);
-  // Anti-cheat deterrence for DevTools inspection shortcuts
+  const tag = e.target?.tagName;
+  const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(tag);
+  if (p && !typing && !modal.open && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (/^[1-8]$/.test(e.key)) {
+      go(Number(e.key) - 1);
+      render();
+      return;
+    }
+    if (section === 4 && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      act(e.key === "ArrowRight" ? "cycle:1" : "cycle:-1").catch(() => {});
+      return;
+    }
+  }
   const k = String(e.key || "").toUpperCase();
   const isDevShortcut =
     e.key === "F12" ||
@@ -2989,7 +3833,10 @@ document.onkeydown = (e) => {
     ((e.ctrlKey || e.metaKey) && k === "U");
   if (isDevShortcut) {
     e.preventDefault();
-    toast("Security Notice: Developer inspection shortcuts are disabled during gameplay.", true);
+    toast(
+      "Security Notice: Developer inspection shortcuts are disabled during gameplay.",
+      true,
+    );
     const now = Date.now();
     if (p && now - securityFlagSentAt > 15000) {
       securityFlagSentAt = now;
@@ -3009,7 +3856,6 @@ document.addEventListener("contextmenu", (e) => {
   }
 });
 
-// Background inactivity & return tracking (Phase 12)
 document.addEventListener("visibilitychange", () => {
   if (!p) return;
   if (document.hidden) {
@@ -3034,8 +3880,12 @@ else
         user = u;
         if (u) {
           if (updateState) return renderUpdateGate();
-          root.innerHTML =
-            '<div class="start"><div class="splash"><h2>Loading your empire…</h2></div></div>';
+          root.innerHTML = `<section class="gateCenter"><div class="gatePanel">
+            ${logo}
+            <h2>Initializing Empire Workspace</h2>
+            <p>Verifying session credentials and financial ledger…</p>
+            <div class="loaderTrack"><div class="loaderBar"></div></div>
+          </div></section>`;
           m.readPrefs(u.uid)
             .then((values) => {
               if (values && u.uid === user?.uid) {

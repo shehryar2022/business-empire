@@ -14,7 +14,6 @@
     "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
     "lucide": "^1.96.0",
-    "prettier": "^3.10.3",
-    "three": "^0.188.0"
+    "prettier": "^3.10.3"
   }
 }

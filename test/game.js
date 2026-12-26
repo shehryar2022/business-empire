@@ -1,8 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { execute } from "../engine.js";
-import { assets, businesses, houses, vehicles, upgrade } from "../catalog.js";
+import { execute, rollRareChance, getOfferSchedule, effectiveTransferPolicy } from "../engine.js";
+import {
+  assets,
+  businesses,
+  houses,
+  vehicles,
+  packs,
+  ROTATING_PACK_TEMPLATES,
+  RARE_BC_OFFERS,
+  FREE_EXEC_PACK,
+  upgrade,
+} from "../catalog.js";
 import { ECONOMY_CONFIG } from "../economy.config.js";
 
 const A = "player001",
@@ -303,7 +313,7 @@ test("9. Shared market: +2.5% buy purchase tax, -1.25% sell fee, no round-trip p
   }
 });
 
-test("10. SIM tiers, custom 9-digit number, prepaid load (1k-100k WC + 2.5%), SIM transfer (2.5%), Daily 1,000 BC pack, Executive free pack", () => {
+test("10. SIM tiers, custom 9-digit number, prepaid load, active-package SIM transfer (2.5%), D00 (3,000 BC + 2.5%), & Executive free pack", () => {
   let { act, p, advance } = fixture();
   assert.throws(() => act("customSim", { simNumber: "311223344" }));
 
@@ -326,22 +336,39 @@ test("10. SIM tiers, custom 9-digit number, prepaid load (1k-100k WC + 2.5%), SI
   assert.equal(a.sim.balance, 200000);
   assert.equal(a.WC, wcStart - 205000);
 
-  // SIM-to-SIM transfer (2.5% fee): send 1,000 WC to B's SIM -> deducts 1,025 WC from A's SIM, credits 1,000 WC to B's SIM
+  // SIM-to-SIM transfer REJECTS before an active package is purchased
   act("buy", { ref: "S0" }, B);
   const bSimId = act("view", {}, B).me.sim.id;
-  a = act("simTransfer", { to: bSimId, qty: 1000 }).me;
-  assert.equal(a.sim.balance, 200000 - 102500);
-  assert.equal(act("view", {}, B).me.sim.balance, 100000);
+  assert.throws(() => act("simTransfer", { to: bSimId, qty: 1000 }), /active sim package/i);
 
-  // Daily 1,000 BC bundle (+2.5% tax = 1,025 BC = 102,500 cents)
+  // Daily Basic D00: 3,000 BC + 2.5% tax = 3,075 BC (307,500 cents) -> 500 MB, 20 min, 15 SMS
   const bcBeforePack = p().BC;
-  a = act("buy", { ref: "D00" }).me;
-  assert.equal(a.BC, bcBeforePack - 102500);
-  assert.equal(a.sim.ms, 60 * m);
-  assert.equal(a.sim.sms, 60);
+  const packRes = act("buy", { ref: "D00" });
+  a = packRes.me;
+  assert.equal(a.BC, bcBeforePack - 307500);
+  assert.equal(a.sim.dataMb, 500);
+  assert.equal(a.sim.ms, 20 * m);
+  assert.equal(a.sim.sms, 15);
+  assert.equal(packRes.simPolicy.transfersPerDay, 3);
+  assert.equal(packRes.simPolicy.maxPerTransfer, 10000);
+  assert.equal(packRes.simPolicy.dailyAmount, 20000);
 
-  // Expire D00 and upgrade S0 -> S1 -> S2 and customize number
+  // SIM-to-SIM transfer (2.5% fee): send 1,000 WC to B's SIM -> deducts 1,025 WC from A's SIM, credits 1,000 WC to B's SIM
+  const xferRes = act("simTransfer", { to: bSimId, qty: 1000 });
+  assert.equal(xferRes.me.sim.balance, 200000 - 102500);
+  assert.equal(act("view", {}, B).me.sim.balance, 100000);
+  assert.equal(xferRes.simPolicy.usedTodayCount, 1);
+  assert.equal(xferRes.simPolicy.usedTodayAmount, 1000);
+
+  // Expire D00 after 24h -> unused balances zeroed with zero rollover & "Package Expired" logged
   advance(1440);
+  a = act().me;
+  assert.equal(a.sim.ms, 0);
+  assert.equal(a.sim.sms, 0);
+  assert.equal(a.sim.dataMb, 0);
+  assert.ok(a.sim.usage.some((u) => u.type === "Package Expired"));
+
+  // Upgrade S0 -> S1 -> S2 and customize number
   const wcMid = p().WC;
   a = act("buy", { ref: "S1" }).me; // 5,000 WC + 2.5% = 5,125 WC
   assert.equal(a.WC, wcMid - 512500);
@@ -355,67 +382,88 @@ test("10. SIM tiers, custom 9-digit number, prepaid load (1k-100k WC + 2.5%), SI
   assert.equal(a.WC, wcBeforeExec - 1025000);
 
   const freeRes = act("claimFreePack");
-  assert.equal(freeRes.me.sim.ms, 15 * m);
+  assert.equal(freeRes.me.sim.ms, FREE_EXEC_PACK.minutes * m);
+  assert.equal(freeRes.me.sim.sms, FREE_EXEC_PACK.sms);
+  assert.equal(freeRes.me.sim.dataMb, FREE_EXEC_PACK.dataMb);
+  assert.equal(freeRes.simPolicy.transfersPerDay, 1);
   assert.throws(() => act("claimFreePack"));
 });
 
-test("11. Call & SMS metering: ZERO charge on missed/rejected/cancelled; pay-as-you-go WC deduction when connected", () => {
+test("11. Call, SMS & Data metering: active package strictly required; ZERO charge on missed/rejected/cancelled; WC balance untouched", () => {
   let { act, p, advance } = fixture();
   p(A).WC = 500000;
   p(B).WC = 500000;
   for (let uid of [A, B]) {
     act("buy", { ref: "S0" }, uid);
-    act("simLoad", { qty: 1000 }, uid); // 1,000 WC prepaid SIM each, NO bundle
+    act("simLoad", { qty: 1000 }, uid); // 1,000 WC prepaid SIM each, NO package
   }
 
-  // Missed call: must NOT charge either player's SIM balance
-  const missedId = act("dial", { to: B, sdp: "offer" }).calls[0].id;
+  // Even with 1,000 WC loaded, calls, SMS, and Data MUST be rejected without an active package
+  assert.throws(() => act("dial", { to: B, sdp: "offer" }), /active sim package/i);
+  assert.throws(() => act("message", { to: B, text: "No package" }), /active sim package/i);
+  assert.throws(() => act("useData", { qty: 50, text: "Market Feed" }), /active sim package/i);
+  assert.equal(p(A).sim.balance, 100000);
+
+  // Activate D00 (500 MB, 20 min, 15 SMS) on both players
+  act("buy", { ref: "D00" }, A);
+  act("buy", { ref: "D00" }, B);
+
+  // Missed call: must NOT deduct package minutes or SIM monetary balance
+  act("dial", { to: B, sdp: "offer" });
   advance(1);
   assert.equal(act().calls[0].state, "Missed");
+  assert.equal(p(A).sim.ms, 20 * m);
+  assert.equal(p(B).sim.ms, 20 * m);
   assert.equal(p(A).sim.balance, 100000);
   assert.equal(p(B).sim.balance, 100000);
 
-  // Rejected call: must NOT charge
+  // Rejected call: must NOT deduct
   const rejId = act("dial", { to: B, sdp: "offer2" }).calls[0].id;
   act("end", { ref: rejId }, B);
   assert.equal(act().calls[0].state, "Rejected");
-  assert.equal(p(A).sim.balance, 100000);
+  assert.equal(p(A).sim.ms, 20 * m);
 
-  // Cancelled call: must NOT charge either player's SIM balance
+  // Cancelled call: must NOT deduct
   advance(0.1);
   const canId = act("dial", { to: B, sdp: "offer2b" }).calls[0].id;
   act("end", { ref: canId }, A);
   assert.equal(act().calls[0].state, "Cancelled");
-  assert.equal(p(A).sim.balance, 100000);
+  assert.equal(p(A).sim.ms, 20 * m);
 
-  // Connected call via prepaid WC (2 WC/min)
+  // Connected call deducts strictly from active package call minutes (WC monetary balance untouched)
   advance(0.1);
   const connId = act("dial", { to: B, sdp: "offer3" }).calls[0].id;
   act("answer", { ref: connId, sdp: "ans3" }, B);
   act("connected", { ref: connId }, A);
   advance(0.1);
   act("connected", { ref: connId }, B);
-  // Advance ~30s connected within 15s ping heartbeat window
   for (let k = 0; k < 5; k++) {
     advance(0.1);
     act("ping", { ref: connId }, A);
     act("ping", { ref: connId }, B);
   }
   act("end", { ref: connId }, A);
-  // Both deducted pay-as-you-go call tariff (>0)
-  assert.ok(p(A).sim.balance < 100000);
-  assert.ok(p(B).sim.balance < 100000);
+  assert.ok(p(A).sim.ms < 20 * m && p(A).sim.ms > 0);
+  assert.ok(p(B).sim.ms < 20 * m && p(B).sim.ms > 0);
+  assert.equal(p(A).sim.balance, 100000);
+  assert.equal(p(B).sim.balance, 100000);
 
-  // SMS deducts 0.5 WC (50 WC cents) per SMS when no SMS package active
-  const balBeforeSms = p(A).sim.balance;
-  act("message", { to: B, text: "Hello pay-per-use SMS" });
-  assert.equal(p(A).sim.balance, balBeforeSms - 50);
+  // SMS deducts strictly 1 package SMS; WC balance stays untouched
+  act("message", { to: B, text: "Hello Package SMS" });
+  assert.equal(p(A).sim.sms, 14);
+  assert.equal(p(A).sim.balance, 100000);
 
-  // Blocked user cannot send SMS and is NOT charged
+  // Blocked user cannot send SMS and loses 0 SMS
   act("block", { to: A }, B);
   advance(1);
   assert.throws(() => act("message", { to: B, text: "Blocked" }));
-  assert.equal(p(A).sim.balance, balBeforeSms - 50);
+  assert.equal(p(A).sim.sms, 14);
+
+  // Data usage consumes package MB cleanly and keeps WC balance untouched
+  const dataRes = act("useData", { qty: 120, text: "Terminal Sync" });
+  assert.equal(dataRes.me.sim.dataMb, 380);
+  assert.equal(dataRes.me.sim.balance, 100000);
+  assert.ok(dataRes.me.sim.usage.some((u) => u.category === "data" && u.mb === 120));
 });
 
 test("12. Security: Background inactivity verification, One-Active-Tab lock, Rate limiting & Audit logging", () => {
@@ -462,4 +510,178 @@ test("12. Security: Background inactivity verification, One-Active-Tab lock, Rat
     () => act("name", { text: "Founder Burst", tabId: "tab-beta" }),
     /rate limit/i,
   );
+});
+
+test("14. SIM catalog (+2.5% tax), authoritative BC/WC cycle rotation, independent lifecycle & zero rollover", () => {
+  // 1. Verify catalog structure: Daily BC only, Weekly & Monthly plans
+  const dailyPacks = packs.filter((pk) => pk.period === "Daily");
+  assert.equal(dailyPacks.length, 3);
+  assert.ok(dailyPacks.every((pk) => pk.c === "BC"));
+
+  // 2. Verify deterministic schedule alternation (Daily BC, Weekly BC <-> WC, Monthly BC <-> WC)
+  const t0 = 1700000000000;
+  const s0 = getOfferSchedule(t0);
+  const s1Day = getOfferSchedule(t0 + 24 * 60 * m);
+  assert.notEqual(s0.dailyRotating.id, s1Day.dailyRotating.id);
+  assert.equal(s0.dailyRotating.c, "BC");
+  assert.equal(s1Day.dailyRotating.c, "BC");
+
+  const s1Week = getOfferSchedule(t0 + 7 * 24 * 60 * m);
+  assert.notEqual(s0.weeklyRotating.c, s1Week.weeklyRotating.c, "Weekly rotating offer must alternate BC <-> WC");
+  const s1Month = getOfferSchedule(t0 + 30 * 24 * 60 * m);
+  assert.notEqual(s0.monthlyRotating.c, s1Month.monthlyRotating.c, "Monthly rotating offer must alternate BC <-> WC");
+
+  // 3. Test 2.5% tax across standard + rotating packages and independent lifecycles
+  let { act, p, advance, now } = fixture(t0);
+  p().BC = 50000000; // 500,000 BC
+  p().WC = 1000000;  // 10,000 WC
+  act("buy", { ref: "S0" });
+
+  // Off-cycle rotating offer cannot be bought directly
+  const inactiveRotWeek =
+    s0.weeklyRotating.id === "WR_BC" ? "WR_WC" : "WR_BC";
+  assert.throws(() => act("buy", { ref: inactiveRotWeek }), /not active/i);
+
+  // Active rotating weekly offer succeeds with exact 2.5% tax
+  const rotCur = s0.weeklyRotating.c;
+  const rotBefore = p()[rotCur];
+  act("buy", { ref: s0.weeklyRotating.id });
+  const rotExpectedTotal = Math.round(s0.weeklyRotating.price * 100 * 1.025);
+  assert.equal(p()[rotCur], rotBefore - rotExpectedTotal);
+
+  // Also buy D00 (1 day) -> must coexist independently alongside weekly package
+  const bcBeforeD00 = p().BC;
+  const coRes = act("buy", { ref: "D00" });
+  assert.equal(p().BC, bcBeforeD00 - 307500); // 3,000 BC + 2.5% = 3,075 BC
+  assert.equal(coRes.me.sim.packages.filter((pk) => pk.expiresAt > now()).length, 2);
+  assert.equal(coRes.me.sim.dataMb, s0.weeklyRotating.dataMb + 500);
+
+  // Advance 24h (1 day) -> D00 expires with ZERO rollover, weekly rotating package remains completely intact!
+  advance(1440);
+  const afterDay1 = act();
+  const activeAfterDay1 = afterDay1.me.sim.packages.filter((pk) => pk.expiresAt > now());
+  assert.equal(activeAfterDay1.length, 1);
+  assert.equal(activeAfterDay1[0].id, s0.weeklyRotating.id);
+  assert.equal(afterDay1.me.sim.dataMb, s0.weeklyRotating.dataMb, "Expired D00 allowance must NOT roll over");
+  assert.ok(afterDay1.me.sim.usage.some((u) => u.type === "Package Expired"));
+
+  // Weekly offer cycle rotates at day 7 -> expires the 7d package; balances drop to 0 and actions lock
+  advance(1440 * 6);
+  const afterWeek1 = act();
+  assert.equal(afterWeek1.me.sim.packages.filter((pk) => pk.expiresAt > now()).length, 0);
+  assert.equal(afterWeek1.me.sim.ms, 0);
+  assert.equal(afterWeek1.me.sim.sms, 0);
+  assert.equal(afterWeek1.me.sim.dataMb, 0);
+  assert.throws(() => act("useData", { qty: 10 }), /active sim package/i);
+});
+
+test("15. Multi-package MAX_ACTIVE_TIER transfer policy, rollback-safe rejection & UTC midnight reset", () => {
+  // Align seed to exact UTC midnight boundary (dayEpoch * 86,400,000) so +24h cleanly crosses 1 UTC day
+  const utcDayStart = Math.floor(1700000000000 / (24 * 60 * m)) * 24 * 60 * m;
+  let { act, p, advance } = fixture(utcDayStart);
+  p(A).BC = 50000000;
+  p(A).WC = 500000000;
+  act("buy", { ref: "S0" }, A);
+  act("buy", { ref: "S0" }, B);
+  const bSimId = act("view", {}, B).me.sim.id;
+  // Load 2,500,000 WC across 25 x 100k loads into A's SIM, then advance past 10s rate-limit window
+  for (let i = 0; i < 25; i++) act("simLoad", { qty: 100000 }, A);
+  advance(1);
+
+  // Activate D00 (3/d, 10k max, 20k daily) AND W02 (20/d, 250k max, 2,000,000 daily)
+  act("buy", { ref: "D00" }, A);
+  const res = act("buy", { ref: "W02" }, A);
+
+  // Policy must be MAX_ACTIVE_TIER (20/d, 250k max, 2M daily), NOT stacked/summed (23/d, 260k max, 2.02M)
+  assert.equal(res.simPolicy.policy, "MAX_ACTIVE_TIER");
+  assert.equal(res.simPolicy.transfersPerDay, 20);
+  assert.equal(res.simPolicy.maxPerTransfer, 250000);
+  assert.equal(res.simPolicy.dailyAmount, 2000000);
+
+  // Per-transfer ceiling check: 250,001 WC rejected without altering balance or counters
+  const balSnap = p(A).sim.balance;
+  assert.throws(() => act("simTransfer", { to: bSimId, qty: 250001 }, A), /max per-transfer/i);
+  assert.equal(p(A).sim.balance, balSnap);
+  assert.equal(p(A).sim.dailyTransfer.count, 0);
+
+  // Perform 8 transfers of 250,000 WC (= 2,000,000 WC daily cap)
+  for (let i = 0; i < 8; i++) act("simTransfer", { to: bSimId, qty: 250000 }, A);
+  const afterCap = act("view", {}, A);
+  assert.equal(afterCap.simPolicy.usedTodayCount, 8);
+  assert.equal(afterCap.simPolicy.usedTodayAmount, 2000000);
+  assert.equal(afterCap.simPolicy.remainingAmount, 0);
+
+  // 9th transfer (even 1 WC) blocked and must leave balance & daily counters unchanged
+  const balAtCap = p(A).sim.balance;
+  assert.throws(() => act("simTransfer", { to: bSimId, qty: 1 }, A), /daily sim transfer volume/i);
+  assert.equal(p(A).sim.balance, balAtCap);
+  assert.equal(p(A).sim.dailyTransfer.count, 8);
+  assert.equal(p(A).sim.dailyTransfer.amount, 2000000);
+
+  // Advance to next UTC day while W02 still has 6 days remaining -> daily limits reset cleanly!
+  advance(1440);
+  const nextDayRes = act("simTransfer", { to: bSimId, qty: 1000 }, A);
+  assert.equal(nextDayRes.simPolicy.usedTodayCount, 1);
+  assert.equal(nextDayRes.simPolicy.usedTodayAmount, 1000);
+
+  // Also test daily transfer count ceiling with standalone D00 (3/d) on player B
+  p(B).BC = 5000000;
+  act("buy", { ref: "D00" }, B);
+  const aSimId = p(A).sim.id;
+  for (let i = 0; i < 3; i++) act("simTransfer", { to: aSimId, qty: 100 }, B);
+  const bSnap = p(B).sim.balance;
+  assert.throws(() => act("simTransfer", { to: aSimId, qty: 100 }, B), /count limit/i);
+  assert.equal(p(B).sim.balance, bSnap);
+});
+
+test("16. Rare 1% BC offer security: mid-cycle stability, server-private rolls, single-player lock & statistical 1% rate", () => {
+  let { act, p, advance } = fixture();
+  p(A).BC = 50000000;
+  p(B).BC = 50000000;
+  act("buy", { ref: "S0" }, A);
+  act("buy", { ref: "S0" }, B);
+
+  // Server-private offerRolls must NEVER be returned on public client payload
+  const vA = act("view", {}, A);
+  assert.equal(vA.me.sim.offerRolls, undefined);
+
+  // Force clean non-won state on both A and B to test unauthorized purchase prevention & mid-cycle lock
+  p(A).sim.offerRolls.weeklyWon = false;
+  p(A).sim.offerRolls.monthlyWon = false;
+  p(B).sim.offerRolls.weeklyWon = false;
+  p(B).sim.offerRolls.monthlyWon = false;
+  assert.throws(() => act("buy", { ref: RARE_BC_OFFERS.Weekly.id }, A), /not unlocked/i);
+  assert.throws(() => act("buy", { ref: RARE_BC_OFFERS.Monthly.id }, A), /not unlocked/i);
+
+  // Mid-cycle stability: repeated views across hours inside the same cycle never reroll or unlock
+  advance(180);
+  const midView = act("view", {}, A);
+  assert.equal(midView.simOffers.rare.length, 0);
+
+  // Unlock Rare Weekly BC strictly for player A -> player B still cannot see or claim it
+  p(A).sim.offerRolls.weeklyWon = true;
+  p(A).sim.offerRolls.weeklyClaimed = false;
+  const viewWinA = act("view", {}, A);
+  const viewLoseB = act("view", {}, B);
+  assert.equal(viewWinA.simOffers.rare.length, 1);
+  assert.equal(viewWinA.simOffers.rare[0].id, "RW_BC");
+  assert.equal(viewLoseB.simOffers.rare.length, 0);
+  assert.throws(() => act("buy", { ref: "RW_BC" }, B), /not unlocked/i);
+
+  // Player A claims Rare Weekly BC once (18,000 BC + 2.5% = 18,450 BC) -> locked afterwards for remainder of cycle
+  const bcBefore = p(A).BC;
+  const claimed = act("buy", { ref: "RW_BC" }, A);
+  assert.equal(claimed.me.BC, bcBefore - Math.round(18000 * 100 * 1.025));
+  assert.equal(claimed.me.sim.dataMb, 6000);
+  assert.equal(claimed.me.sim.ms, 260 * m);
+  assert.equal(claimed.simOffers.rare.length, 0);
+  assert.throws(() => act("buy", { ref: "RW_BC" }, A), /not unlocked/i);
+
+  // Statistical 1% frequency check across 10,000 cryptographic rolls (~100 hits expected)
+  let hits = 0;
+  const trials = 10000;
+  for (let i = 0; i < trials; i++) {
+    if (rollRareChance()) hits++;
+  }
+  assert.ok(hits > 40 && hits < 180, `Expected ~1% rare drops across ${trials} rolls, got ${hits}`);
 });
