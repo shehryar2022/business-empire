@@ -200,7 +200,6 @@ let featured = "V6",
   pending,
   timer,
   hold,
-  showDistrict = false,
   hideBalance = false,
   updateState = null,
   dismissedErrorId = "",
@@ -666,16 +665,6 @@ function chart(values) {
   return `<svg class="plot" viewBox="0 0 460 115" preserveAspectRatio="none"><path stroke="#263750" d="M0 10H460 M0 58H460 M0 106H460"/><polyline points="${points}" fill="none" stroke="#deb76c" stroke-width="3"/>${values.length === 1 ? '<circle cx="4" cy="12" r="4" fill="gold"/>' : ""}</svg>`;
 }
 const owned = (arr) => arr.filter((a) => p.own[a.id]);
-function districtMapBlock() {
-  const lineup = businesses.slice(0, 6);
-  const pins = lineup
-    .map((a, i) => {
-      const o = p.own[a.id];
-      return `<button class="pin ${o ? "owned" : ""}" style="left:${i % 2 ? 75 : 25}%;top:${[24, 24, 54, 54, 87, 87][i]}%" data-act="detail:${a.id}"><span>${o ? "◆" : "＋"} ${a.name}</span><b>${o ? "Lv " + o.level + " · " + (o.paused ? "Paused" : o.end ? "Upgrading" : "Open") : a.price.toLocaleString() + " BC"}</b></button>`;
-    })
-    .join("");
-  return `<div class="district" aria-label="Tap a business to manage or buy it"><div class="streetcar"></div><div class="streetcar second"></div>${pins}</div>`;
-}
 function home() {
   const ownBiz = owned(businesses);
   const ownProp = owned(houses);
@@ -730,7 +719,7 @@ function home() {
         <p>Build your empire across ${businesses.length} businesses, ${houses.length} properties, and ${vehicles.length} vehicles.</p>
         <div class="heroActions">
           ${button((!ownBiz.length ? "Let's Grow" : next ? "Expand: " + next.name : "Manage Empire") + icon("ChevronRight"), primaryAction, "gold")}
-          ${button(icon("MapPin") + (showDistrict ? "Hide Map" : "District Map"), "toggleDistrict", "ghostBtn")}
+          ${button(icon("Smartphone") + "Open Mobile", "nav:5", "ghostBtn")}
         </div>
       </div>
       <div class="netWorthCard">
@@ -740,7 +729,6 @@ function home() {
       </div>
     </div>
   </div>
-  ${showDistrict ? `<section class="districtWrap"><div class="sectionHead"><h3>Karachi District · Interactive Map</h3>${button("Close map", "toggleDistrict", "linkBtn")}</div>${districtMapBlock()}</section>` : ""}
   <div class="kpiGrid">
     <button class="kpiCard" data-act="app:0">
       <div class="kpiIcon amber">${icon("Wallet")}</div>
@@ -795,12 +783,15 @@ function home() {
     </article>
   </div>
   <div class="dashGrid2">
-    <article class="glassPanel districtBanner">
+    <article class="glassPanel opsBanner">
       <div class="bannerCopy">
-        <small>KARACHI DISTRICT · LIVE</small>
-        <h3>Business Empire Operations</h3>
-        <p>Inspect city storefronts, settle 10-minute shifts, and expand across ${businesses.length} ventures.</p>
-        ${button("Open District Map" + icon("ChevronRight"), "toggleDistrict", "gold")}
+        <small>EMPIRE COMMAND · LIVE</small>
+        <h3>Portfolio & Operations Hub</h3>
+        <p>Settle 10-minute business shifts, collect property rent in BC & WC, and manage taxes inside Mobile.</p>
+        <div class="heroActions">
+          ${button("Explore Businesses" + icon("ChevronRight"), "nav:1", "gold")}
+          ${button(icon("Receipt") + "Empire Tax", "app:8", "ghostBtn")}
+        </div>
       </div>
     </article>
     <article class="glassPanel">
@@ -831,20 +822,73 @@ const tabs = (labels) =>
     .map((l, i) => button(l, "tab:" + i, i === tab ? "active" : ""))
     .join("") +
   "</div>";
+function studioArtwork(a) {
+  const id = a.id || "";
+  const palettes = {
+    V19: ["#0d1b36", "#1d4ed8", "#ef4444", "Civic RS"],
+    V20: ["#0e1e36", "#334155", "#f5c35e", "Sonata 2.5"],
+    V21: ["#0c1d2e", "#0f766e", "#e2e8f0", "Fortuner 4x4"],
+    V22: ["#081c15", "#15803d", "#4ade80", "Ninja ZX-6R"],
+    V23: ["#220a10", "#b91c1c", "#fca5a5", "Panigale V4"],
+    P10: ["#0c1e34", "#0284c7", "#f5c35e", "Logistics Hub"],
+    P11: ["#0d1b38", "#4338ca", "#7dd3fc", "Tech Park"],
+    P12: ["#0b221a", "#15803d", "#fcd34d", "Orchard Estate"],
+    P14: ["#1b1536", "#7c3aed", "#fbbf24", "Retail Arcade"],
+    P15: ["#0f172a", "#d97706", "#fef08a", "Crown Sky"],
+    B10: ["#092229", "#0ea5e9", "#6ee7b7", "Clinic & Rx"],
+    B11: ["#131c36", "#2563eb", "#f5c35e", "Showroom"],
+    B12: ["#1f152e", "#9333ea", "#fde68a", "Boutique Hotel"],
+    B13: ["#1e1b2e", "#475569", "#fb923c", "Textile Works"],
+    B14: ["#0a1e2e", "#0284c7", "#facc15", "Solar Grid"],
+    B15: ["#0b1a38", "#1d4ed8", "#5eead4", "FinTech Hub"],
+    B17: ["#070b1e", "#312e81", "#f5c35e", "Aerospace"],
+  };
+  const [bg, mid, accent, badge] = palettes[id] || [
+    "#0f203f",
+    "#1e3a6d",
+    "#f5c35e",
+    a.category || a.kind,
+  ];
+  const isBike = id === "V22" || id === "V23";
+  const isSuv = id === "V21";
+  const isSim = a.kind === "SIM" || a.kind === "Package";
+  let shape = "";
+  if (a.kind === "Vehicle") {
+    shape = isBike
+      ? `<ellipse cx="200" cy="212" rx="125" ry="12" fill="rgba(0,0,0,0.55)"/><circle cx="122" cy="184" r="30" fill="none" stroke="${accent}" stroke-width="7"/><circle cx="122" cy="184" r="10" fill="#cbd5e1"/><circle cx="278" cy="184" r="30" fill="none" stroke="${accent}" stroke-width="7"/><circle cx="278" cy="184" r="10" fill="#cbd5e1"/><path d="M120 182 L162 135 L220 128 L268 152 L286 180 L236 180 L204 152 L162 178 Z" fill="url(#vehBody)" stroke="rgba(255,255,255,0.4)" stroke-width="2"/><path d="M215 128 L242 110 L264 134" fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round"/>`
+      : isSuv
+        ? `<ellipse cx="200" cy="214" rx="145" ry="13" fill="rgba(0,0,0,0.55)"/><path d="M68 176 L76 140 L122 106 L256 104 L308 134 L334 148 L334 182 L68 182 Z" fill="url(#vehBody)" stroke="rgba(255,255,255,0.38)" stroke-width="2"/><path d="M128 112 L248 112 L286 136 L114 136 Z" fill="rgba(186,230,253,0.28)"/><circle cx="122" cy="184" r="24" fill="#090f1d" stroke="${accent}" stroke-width="5"/><circle cx="122" cy="184" r="10" fill="#94a3b8"/><circle cx="282" cy="184" r="24" fill="#090f1d" stroke="${accent}" stroke-width="5"/><circle cx="282" cy="184" r="10" fill="#94a3b8"/><rect x="314" y="150" width="18" height="8" rx="3" fill="${accent}"/>`
+        : `<ellipse cx="200" cy="214" rx="145" ry="12" fill="rgba(0,0,0,0.55)"/><path d="M58 178 L72 152 L124 118 L248 118 L314 148 L342 158 L342 182 L58 182 Z" fill="url(#vehBody)" stroke="rgba(255,255,255,0.38)" stroke-width="2"/><path d="M128 124 L240 124 L286 148 L106 148 Z" fill="rgba(186,230,253,0.28)"/><circle cx="118" cy="184" r="22" fill="#090f1d" stroke="${accent}" stroke-width="5"/><circle cx="118" cy="184" r="9" fill="#94a3b8"/><circle cx="286" cy="184" r="22" fill="#090f1d" stroke="${accent}" stroke-width="5"/><circle cx="286" cy="184" r="9" fill="#94a3b8"/><rect x="320" y="156" width="20" height="6" rx="3" fill="${accent}"/>`;
+  } else if (a.kind === "Property") {
+    shape = `<rect x="40" y="210" width="320" height="6" rx="3" fill="rgba(255,255,255,0.12)"/><rect x="86" y="72" width="110" height="140" rx="8" fill="url(#vehBody)" stroke="rgba(255,255,255,0.28)" stroke-width="2"/><rect x="206" y="102" width="108" height="110" rx="8" fill="rgba(15,28,54,0.85)" stroke="${accent}" stroke-width="2"/><g fill="${accent}" opacity="0.82"><rect x="104" y="92" width="22" height="18" rx="3"/><rect x="148" y="92" width="22" height="18" rx="3"/><rect x="104" y="124" width="22" height="18" rx="3"/><rect x="148" y="124" width="22" height="18" rx="3"/><rect x="104" y="156" width="22" height="18" rx="3"/><rect x="148" y="156" width="22" height="18" rx="3"/><rect x="224" y="122" width="72" height="14" rx="3"/><rect x="224" y="148" width="72" height="14" rx="3"/></g><path d="M126 212 V186 H154 V212" fill="rgba(255,255,255,0.22)"/>`;
+  } else if (isSim) {
+    shape = `<rect x="132" y="54" width="136" height="154" rx="18" fill="url(#vehBody)" stroke="${accent}" stroke-width="3"/><polygon points="222,54 268,96 268,54" fill="${bg}"/><rect x="160" y="108" width="80" height="62" rx="10" fill="${accent}" opacity="0.9"/><path d="M160 128 H240 M160 148 H240 M188 108 V170 M212 108 V170" stroke="${bg}" stroke-width="2.5"/>`;
+  } else {
+    shape = `<rect x="44" y="210" width="312" height="6" rx="3" fill="rgba(255,255,255,0.12)"/><rect x="78" y="84" width="244" height="126" rx="12" fill="url(#vehBody)" stroke="rgba(255,255,255,0.3)" stroke-width="2"/><rect x="102" y="108" width="56" height="44" rx="6" fill="rgba(255,255,255,0.16)" stroke="${accent}" stroke-width="1.5"/><rect x="172" y="108" width="56" height="44" rx="6" fill="rgba(255,255,255,0.16)" stroke="${accent}" stroke-width="1.5"/><rect x="242" y="108" width="56" height="44" rx="6" fill="rgba(255,255,255,0.16)" stroke="${accent}" stroke-width="1.5"/><rect x="165" y="168" width="70" height="42" rx="4" fill="${accent}" opacity="0.88"/>`;
+  }
+  return `<div class="studioArt">
+    <svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="glow-${esc(id)}" cx="50%" cy="38%" r="65%">
+          <stop offset="0%" stop-color="${mid}" stop-opacity="0.72"/>
+          <stop offset="100%" stop-color="${bg}" stop-opacity="1"/>
+        </radialGradient>
+        <linearGradient id="vehBody" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="rgba(255,255,255,0.28)"/>
+          <stop offset="100%" stop-color="rgba(15,28,54,0.92)"/>
+        </linearGradient>
+      </defs>
+      <rect width="400" height="260" fill="url(#glow-${esc(id)})"/>
+      <circle cx="315" cy="48" r="78" fill="${accent}" opacity="0.09"/>
+      ${shape}
+    </svg>
+    <span class="studioLabel">${esc(badge)}</span>
+  </div>`;
+}
 function art(a) {
-  const glyph =
-    a.kind === "Vehicle"
-      ? "Car"
-      : a.kind === "Property"
-        ? "Building2"
-        : a.kind === "Business"
-          ? "Store"
-          : a.kind === "Package"
-            ? "Package"
-            : "CardSim";
-  const fallback = `<div class="placeholder cat-${a.kind.toLowerCase()}">${icon(glyph)}<strong>${esc(a.category || a.kind)}</strong><span>${esc(a.id)}</span></div>`;
+  const fallback = studioArtwork(a);
   return a.image
-    ? `<div class="mediaBox"><img loading="lazy" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.querySelector('.placeholder').style.display='flex'">${fallback.replace('class="placeholder', 'style="display:none" class="placeholder')}</div>`
+    ? `<div class="mediaBox"><img loading="lazy" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.querySelector('.studioArt').style.display='flex'">${fallback.replace('class="studioArt"', 'style="display:none" class="studioArt"')}</div>`
     : fallback;
 }
 function catalog(arr, propertyActions = false) {
@@ -931,7 +975,7 @@ function businessesView() {
       </article>`
       : "";
   return (
-    `<div class="sectionBar">${tabs(["Business Market · " + businesses.length, "My Businesses · " + ownBiz.length])}${button(icon("MapPin") + "District Map", "districtModal", "ghostBtn")}</div>` +
+    `<div class="sectionBar">${tabs(["Business Market · " + businesses.length, "My Businesses · " + ownBiz.length])}</div>` +
     summary +
     catalog([businesses, ownBiz][tab])
   );
@@ -1200,16 +1244,52 @@ function market() {
   );
 }
 function leaderboard() {
-  return box(
-    "Public Leaderboard · Founders",
-    `<p>Rankings update live by total owned businesses, properties, and vehicles.</p>` +
-      d.directory
-        .map(
-          (u, idx) =>
-            `<div class="leaderRow"><span class="rankNum num">#${idx + 1}</span><div><strong>${esc(u.name)}${u.uid === p.uid ? " (You)" : ""}</strong><small>ID ${esc(dirId(u))}${u.simId ? " · SIM " + esc(u.simId) : ""}</small></div><span class="num">${u.count} assets</span>${u.uid !== p.uid ? button("Chat", "chat:" + u.uid) : ""}</div>`,
-        )
-        .join(""),
-  );
+  const top3 = d.directory.slice(0, 3);
+  const rest = d.directory.slice(3);
+  const podiumOrder = [
+    top3[1] ? { u: top3[1], rank: 2, cls: "silver" } : null,
+    top3[0] ? { u: top3[0], rank: 1, cls: "gold" } : null,
+    top3[2] ? { u: top3[2], rank: 3, cls: "bronze" } : null,
+  ].filter(Boolean);
+  return `<div class="leaderStage">
+    <div class="leaderHero">
+      <div class="leaderHeroTop">
+        <div>
+          <small>LIVE GLOBAL RANKINGS</small>
+          <h3>Founders Leaderboard</h3>
+        </div>
+        <span class="leaderCount num">${d.directory.length} Founders</span>
+      </div>
+      ${
+        podiumOrder.length
+          ? `<div class="podiumGrid">${podiumOrder
+              .map(
+                ({ u, rank, cls }) => `<div class="podiumCol ${cls}">
+                  <div class="podiumAvatar">${rank === 1 ? `<span class="podiumCrown">${icon("Crown")}</span>` : ""}${esc(u.name.slice(0, 2).toUpperCase())}</div>
+                  <strong class="podiumName">${esc(u.name)}${u.uid === p.uid ? " (You)" : ""}</strong>
+                  <span class="podiumScore num">${u.count} assets</span>
+                  <div class="podiumBlock"><span>${rank}</span></div>
+                </div>`,
+              )
+              .join("")}</div>`
+          : ""
+      }
+    </div>
+    <div class="leaderCardList">
+      ${
+        rest.length
+          ? rest
+              .map(
+                (u, idx) =>
+                  `<div class="leaderRow ${u.uid === p.uid ? "meRow" : ""}"><span class="rankNum num">${idx + 4}</span><div class="leaderAvatarSmall">${esc(u.name.slice(0, 2).toUpperCase())}</div><div class="leaderMeta"><strong>${esc(u.name)}${u.uid === p.uid ? " (You)" : ""}</strong><small>ID ${esc(dirId(u))}${u.simId ? " · SIM " + esc(u.simId) : ""}</small></div><span class="leaderAssets num">${u.count} assets</span>${u.uid !== p.uid ? button("Chat", "chat:" + u.uid, "ghostBtn") : ""}</div>`,
+              )
+              .join("")
+          : d.directory.length <= 3
+            ? blank("Top podium rankings shown above.")
+            : blank("No founders ranked yet.")
+      }
+    </div>
+  </div>`;
 }
 function profileAndSupport() {
   let retry = JSON.parse(localStorage.retry || "null");
@@ -1534,9 +1614,18 @@ function empireTax() {
 function mobile() {
   let sim = p.sim;
   const activeApp = app < 0 ? 0 : app;
+  const minsLeft = sim ? Math.floor(sim.ms / 60000) : 0;
+  const secsLeft = sim ? Math.floor((sim.ms % 60000) / 1000) : 0;
+  const simActive = Boolean(sim && sim.expiry > d.t);
   const simStatus = sim
-    ? `<div class="simPill"><strong>${esc(find(sim.type).name)} · ${esc(sim.id)}</strong><span>${sim.expiry > d.t ? "Active · " + Math.floor(sim.ms / 60000) + "m " + Math.floor((sim.ms % 60000) / 1000) + "s left" : "No active package"}</span></div>`
-    : `<div class="simPill"><strong>No SIM Installed</strong><span>Select SIM Market to activate</span></div>`;
+    ? `<div class="simPill">
+        <div>
+          <strong>${esc(find(sim.type).name)} · <span class="num">${esc(sim.id)}</span></strong>
+          <span>${simActive ? `${minsLeft}m ${secsLeft}s remaining` : "No active voice pack"}</span>
+        </div>
+        <span class="simSignal">${simActive ? "5G LIVE" : "READY"}</span>
+      </div>`
+    : `<div class="simPill"><div><strong>No SIM Installed</strong><span>Tap SIM Market to activate</span></div><span class="simSignal">OFF</span></div>`;
   const upgradeSims = sim
     ? sims.filter((s) => Number(s.id.slice(1)) > Number(sim.type.slice(1)))
     : [];
@@ -1624,37 +1713,96 @@ function mobile() {
   ][activeApp]();
 
   const mask = (v) => (hideBalance ? "••••" : v);
+  const appTones = [
+    "toneGold",
+    "toneSky",
+    "toneMint",
+    "toneIndigo",
+    "toneCoral",
+    "toneEmerald",
+    "toneAmber",
+    "toneSlate",
+    "toneRose",
+  ];
+  const quickDockApps = [0, 1, 4, 6, 8];
+  const myRank = d.directory.findIndex((u) => u.uid === p.uid) + 1;
   return `<div class="mobileSplit">
-    <section class="mobileDock">
-      <div class="dockHeader">
-        <small>DOWNFALL MOBILE</small>
-        <h3>${esc(p.name)}</h3>
-        <div class="dockBalances">
-          <div><span>BC</span><b class="num">${mask(money(p.BC))}</b></div>
-          <div><span>WC</span><b class="num">${mask(money(p.WC))}</b></div>
-          <div><span>BE</span><b class="num">${mask(money(p.BE))}</b></div>
-          <div><span>Bank</span><b class="num">${mask(money(p.bank))}</b></div>
+    <section class="mobilePhoneShell">
+      <div class="phoneBezelTop">
+        <span class="phoneTime num">EMPIRE OS</span>
+        <span class="phoneIsland"></span>
+        <span class="phoneEye">${button(icon(hideBalance ? "EyeOff" : "Eye"), "toggleMask", "phoneIconTiny")}</span>
+      </div>
+      <div class="phoneProfileHero">
+        <div class="phoneUserRow">
+          <div class="phoneAvatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
+          <div class="phoneUserMeta">
+            <small>FOUNDER · UID ${esc(myId())}</small>
+            <h3>${esc(p.name)}</h3>
+          </div>
+          ${myRank ? `<span class="phoneRankTag num">#${myRank}</span>` : ""}
+        </div>
+        <div class="phoneHeroStats">
+          <div class="phoneStatCard primary">
+            <span>Black Cash</span>
+            <strong class="num">${mask(money(p.BC))}</strong>
+          </div>
+          <div class="phoneStatCard">
+            <span>White Cash</span>
+            <strong class="num">${mask(money(p.WC))}</strong>
+          </div>
+          <div class="phoneStatCard">
+            <span>BE Currency</span>
+            <strong class="num">${mask(money(p.BE))}</strong>
+          </div>
+          <div class="phoneStatCard mint">
+            <span>Bank Vault</span>
+            <strong class="num">${mask(money(p.bank))}</strong>
+          </div>
         </div>
         ${simStatus}
       </div>
-      <div class="dockGrid">
-        ${apps
-          .map((s, i) =>
+      <div class="phoneLauncherCard">
+        <div class="phoneLauncherHead">
+          <small>DOWNFALL MOBILE APPS</small>
+          <span>${apps.length} installed</span>
+        </div>
+        <div class="dockGrid">
+          ${apps
+            .map((s, i) =>
+              button(
+                `<span class="appIconBubble ${appTones[i] || ""}">${icon(ai[i])}</span>` +
+                  `<span class="appName">${s}${i === 4 && d.unread ? ` <b>${d.unread}</b>` : ""}</span>`,
+                "app:" + i,
+                "appTile " + (activeApp === i ? "active" : ""),
+              ),
+            )
+            .join("")}
+        </div>
+      </div>
+      <div class="phoneBottomPill">
+        ${quickDockApps
+          .map((i) =>
             button(
-              icon(ai[i]) +
-                "<span>" +
-                s +
-                (i === 4 && d.unread ? " (" + d.unread + ")" : "") +
-                "</span>",
+              icon(ai[i]) + (i === 4 && d.unread ? `<em>${d.unread}</em>` : ""),
               "app:" + i,
-              activeApp === i ? "active" : "",
+              "pillDockBtn " + (activeApp === i ? "active" : ""),
             ),
           )
           .join("")}
       </div>
     </section>
     <section class="mobileStage">
-      <div class="stageHead"><h2>${apps[activeApp]}</h2></div>
+      <div class="stageHead">
+        <div class="stageTitleWrap">
+          <span class="stageBadge ${appTones[activeApp] || ""}">${icon(ai[activeApp])}</span>
+          <div>
+            <small>MOBILE APP</small>
+            <h2>${apps[activeApp]}</h2>
+          </div>
+        </div>
+        ${button(icon("Wallet") + "Empire Pay", "app:0", "ghostBtn")}
+      </div>
       ${appContent}
     </section>
   </div>`;
@@ -1681,12 +1829,6 @@ async function act(action) {
     pending = null;
     return modal.close();
   }
-  if (op === "toggleDistrict") {
-    showDistrict = !showDistrict;
-    return render();
-  }
-  if (op === "districtModal")
-    return dialog("Karachi District Map", districtMapBlock());
   if (op === "toggleMask") {
     hideBalance = !hideBalance;
     return render();
@@ -2172,7 +2314,7 @@ else
         if (u) {
           if (updateState) return renderUpdateGate();
           root.innerHTML =
-            '<div class="start"><div class="splash"><h2>Loading your district…</h2></div></div>';
+            '<div class="start"><div class="splash"><h2>Loading your empire…</h2></div></div>';
           m.readPrefs(u.uid)
             .then((values) => {
               if (values && u.uid === user?.uid) {

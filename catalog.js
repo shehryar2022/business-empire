@@ -1,8 +1,18 @@
 // Provisional sandbox values in whole game units.
 const existingArt = new Set([
   ...Array.from({ length: 10 }, (_, i) => "B" + i),
-  ...Array.from({ length: 9 }, (_, i) => "P" + i),
-  ...Array.from({ length: 18 }, (_, i) => "V" + i),
+  "B16",
+  ...Array.from({ length: 10 }, (_, i) => "P" + i),
+  "P13",
+  "P16",
+  ...Array.from({ length: 19 }, (_, i) => "V" + i),
+  "V24",
+  "V25",
+  "V26",
+  "V27",
+  "V28",
+  "V29",
+  "V30",
 ]);
 
 export const businesses = [

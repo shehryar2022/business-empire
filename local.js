@@ -43,13 +43,24 @@ http
         if (req.method === "GET") {
           return res.end(JSON.stringify({ mode: "standalone", meta }));
         }
-        const originHost = req.headers.origin
-          ? new URL(req.headers.origin).host
-          : "";
+        let originHost = "";
+        try {
+          originHost = req.headers.origin
+            ? new URL(req.headers.origin).host
+            : "";
+        } catch {}
+        const expectedHost = String(
+          req.headers["x-forwarded-host"] || req.headers.host || "",
+        )
+          .split(",")[0]
+          .trim();
         if (
           req.method !== "POST" ||
           !req.headers["content-type"]?.startsWith("application/json") ||
-          (originHost && originHost !== req.headers.host)
+          (originHost &&
+            expectedHost &&
+            originHost !== expectedHost &&
+            originHost !== req.headers.host)
         ) {
           res.statusCode = 400;
           return res.end(
