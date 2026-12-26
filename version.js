@@ -1,5 +1,5 @@
-export const APP_VERSION = "4.2.0";
-export const UPDATE_NOTES = "5-second cloud sync, transaction recovery and consistent shift accounting.";
+export const APP_VERSION = "4.3.0";
+export const UPDATE_NOTES = "Empire OS · New wallet, SIM store, chat, dialer, contacts and settings.";
 export function getMinVersion() {
   return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
 }

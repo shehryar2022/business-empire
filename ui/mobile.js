@@ -47,35 +47,43 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
   const dueMaint = tax.maintenance || 0;
 
   const subTabs = [
-    ["overview", "Vault & Actions"],
-    ["send", "Transfers & FX"],
-    ["tax", `Tax Authority${taxInfo.debtEquiv > 0 ? " (!)" : ""}`],
+    ["overview", "Services"],
+    ["send", "Transfers"],
+    ["tax", `Taxes${taxInfo.debtEquiv > 0 ? " (!)" : ""}`],
   ];
 
-  const overviewBody = `
-    <div class="payActionsGrid">
-      ${[
-        ["Send Money", "Send", "wallet:transfer"],
-        ["Bank Deposit", "Landmark", "wallet:deposit"],
-        ["Bank Withdraw", "Wallet", "wallet:withdraw"],
-        ["FX Convert (5%)", "ArrowLeftRight", "wallet:exchange"],
-        ["SIM → Bank", "CardSim", "openSimTab:transfer"],
-        ["Empire Card", "CreditCard", "empireCard"],
-        ["Receive ID", "QrCode", "receiveQR"],
-        ["Pay Daily Tax", "Receipt", "payTab:tax"],
-      ]
-        .map(([label, ic, act]) => button(`${icon(ic)}<span>${label}</span>`, act, "payActionTile"))
-        .join("")}
-    </div>
-    <div class="glassSubCard">
-      <small class="kicker">Personal BC Bank Vault</small>
-      ${row("Bank Vault BC", `<strong class="num goldText">${mask(money(p.bank) + " BC")}</strong>`)}
-      ${row("Liquid Cash BC", `<strong class="num">${mask(money(p.BC) + " BC")}</strong>`)}
-      <div class="actionCluster" style="margin-top:8px;">
-        ${button("Deposit BC", "wallet:deposit", "btnPrimary")}
-        ${button("Withdraw BC", "wallet:withdraw", "btnGhost")}
-      </div>
-    </div>`;
+  const actions = [
+    ["Send money", "Send", "wallet:transfer"],
+    ["Receive", "ArrowLeftRight", "receiveQR"],
+    ["Deposit", "Landmark", "wallet:deposit"],
+    ["Withdraw", "Wallet", "wallet:withdraw"],
+    ["Exchange", "Coins", "wallet:exchange"],
+    ["SIM to bank", "CardSim", "openSimTab:transfer"],
+    ["My card", "CreditCard", "empireCard"],
+    ["Pay tax", "Receipt", "payTab:tax"],
+  ];
+  const shortcuts = (start) =>
+    actions
+      .slice(start, start + 4)
+      .map(([label, glyph, act]) =>
+        button(`<i>${icon(glyph)}</i>${label}`, act, "cashAction"),
+      )
+      .join("");
+  const overviewBody = `<div class="cashMenu">${shortcuts(4)}</div>`;
+  const recent = d.logs.filter((entry) => !entry.shifts).slice(0, 6);
+  const activity = `<section class="cashActivity"><div class="panelHead"><strong>Recent activity</strong>${button("See all", "nav:6", "cashLink")}</div>
+    ${
+      recent
+        .map((l) => {
+          const value = l.bankDelta ?? l.simDelta ?? l.delta;
+          return button(
+            `<i>${icon(value > 0 ? "TrendingUp" : value < 0 ? "ArrowUpRight" : "Receipt")}</i><span>${esc(l.label)}<small>${date(l.t)}</small></span><b class="${value > 0 ? "inflow" : ""}">${mask((value > 0 ? "+" : "") + money(value) + " " + (l.bankDelta ? "BC" : l.simDelta ? "WC" : l.c))}</b>`,
+            "receipt:" + l.id,
+            "cashRow",
+          );
+        })
+        .join("") || blank("Your transactions will appear here.")
+    }</section>`;
 
   const sendFxBody = `<div class="splitPair">
     ${box(
@@ -86,7 +94,11 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
     ${box(
       "FX Desk (BC · WC · BE · 5% Tax)",
       `<p class="mutedProse">1 WC = 4 BC · 1 BE = 200 WC = 800 BC. Daily FX cap left: <strong class="num">${Math.max(0, ECONOMY_CONFIG.dailyConversionCapBC - (p.used || 0)).toLocaleString()} BC</strong>.</p>` +
-        button(icon("ArrowLeftRight") + "Convert Currency", "wallet:exchange", "btnAccent"),
+        button(
+          icon("ArrowLeftRight") + "Convert Currency",
+          "wallet:exchange",
+          "btnAccent",
+        ),
     )}
   </div>`;
 
@@ -133,24 +145,30 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
     }
   </div>`;
 
-  return `<div class="payVaultHero">
-      <div class="panelHead">
-        <div>
-          <small class="kicker">Empire Pay · Game wallet</small>
-          <h3>${esc(p.name)} · UID ${esc(myId(p))}${p.tax?.frozen ? " · FROZEN" : ""}</h3>
-        </div>
-        ${button(icon(hideBalance ? "EyeOff" : "Eye") + (hideBalance ? "Show" : "Hide"), "toggleMask", "btnGhost")}
+  return `<div class="walletPage">
+    <div class="cashCover">
+      <div class="cashBrand"><i>EP</i><span>Empire<b>Pay</b><small>${esc(p.name)} · ${esc(myId(p))}</small></span>${button(icon("CreditCard") + " Game card", "empireCard", "cashCard")}</div>
+      <div class="cashBalance">
+        <div><small>Available balance ${p.tax.frozen ? "· Frozen" : ""}</small>
+        <strong>${mask(money(p.BC))} <em>BC</em></strong></div>
+        ${button(icon(hideBalance ? "EyeOff" : "Eye") + (hideBalance ? " Show" : " Hide"), "toggleMask", "cashCard")}
       </div>
-      <div class="payCurrencyStrip">
-        <div class="payCurrencyCell gold"><small>Black Cash (BC)</small><strong class="num">${mask(money(p.BC) + " BC")}</strong></div>
-        <div class="payCurrencyCell"><small>White Cash (WC)</small><strong class="num">${mask(money(p.WC) + " WC")}</strong></div>
-        <div class="payCurrencyCell"><small>Bullion (BE)</small><strong class="num">${mask(money(p.BE) + " BE")}</strong></div>
-        <div class="payCurrencyCell teal"><small>BC Bank Vault</small><strong class="num">${mask(money(p.bank) + " BC")}</strong></div>
-      </div>
+      <div class="cashPockets">${[
+        ["Bank", "BC", p.bank],
+        ["White cash", "WC", p.WC],
+        ["Bullion", "BE", p.BE],
+      ]
+        .map(
+          ([label, c, val]) =>
+            `<span><small>${label}</small><b>${mask(money(val))} ${c}</b></span>`,
+        )
+        .join("")}</div>
     </div>
-    <div class="segTabs">${subTabs.map(([k, lbl]) => button(lbl, "payTab:" + k, `segTab ${payTab === k ? "active" : ""}`)).join("")}</div>
-    ${payTab === "tax" ? taxBody : payTab === "send" ? sendFxBody : overviewBody}
-    ${box("Wallet & Tax Receipts", history(d.logs.slice(0, 12)))}`;
+    <div class="cashMenu featuredCash">${shortcuts(0)}</div>
+    <div class="cashTabs">${subTabs.map(([k, lbl]) => button(lbl, "payTab:" + k, payTab === k ? "chosen" : "")).join("")}</div>
+    <div class="cashBody">${payTab === "tax" ? taxBody : payTab === "send" ? sendFxBody : overviewBody}</div>
+    ${activity}
+  </div>`;
 }
 
 function freePackCard(sim, now) {
@@ -169,15 +187,15 @@ function freePackCard(sim, now) {
 }
 
 function simCatalogList(arr, p) {
-  return `<div class="splitPair">${arr
+  return `<div class="simShelf">${arr
     .map((a) => {
       const pTax = getPurchaseTaxRate(a);
       const ownedTier = a.kind === "SIM" && p.sim?.type === a.id;
       return `<div class="glassSubCard simPkgCard">
-        <small class="kicker">${esc(a.period || a.kind)} · ${esc(a.id)}</small>
+        <div class="simChip">${icon("CardSim")}<b>${esc(a.name)}</b><small>EMPIRE · 5G</small></div>
         <h3>${esc(a.name)}</h3>
         <p class="mutedProse">${esc(a.desc || "")}</p>
-        ${row("Base + 2.5% Tax", `<span class="num">${a.price.toLocaleString()} ${a.c || "BC"} (+${Math.round(pTax.rate * 100)}%)</span>`)}
+        ${row("SIM price", `<span class="num">${a.price.toLocaleString()} ${a.c || "BC"} (+${Number((pTax.rate * 100).toFixed(2))}%)</span>`)}
         ${ownedTier ? `<span class="pos statusLabel">Active · ${esc(p.sim.id)}</span>` : button("Inspect & Acquire", "detail:" + a.id, "btnPrimary")}
       </div>`;
     })
@@ -207,12 +225,14 @@ function simPackageCard(a) {
     </div>
     <h3>${esc(a.name)}</h3>
     <p class="mutedProse">${esc(a.desc || "")}</p>
+    <div class="bundleStats"><b>${formatDataMb(a.dataMb)}</b><span>${a.minutes} min · ${a.sms} SMS</span></div><details><summary>Rates and limits</summary>
     ${row("Base Price", `<span class="num">${a.price.toLocaleString()} ${cur}</span>`)}
     ${row("Purchase Tax (2.5%)", `<span class="num">${money(taxCents)} ${cur}</span>`)}
     ${row("Total Checkout", `<strong class="num goldText">${money(totalCents)} ${cur}</strong>`)}
     ${row("Validity", `${a.days} Day${a.days > 1 ? "s" : ""}`)}
     ${row("Data / Call / SMS", `${formatDataMb(a.dataMb)} · ${a.minutes}m · ${a.sms} SMS`)}
     ${row("Transfer Limits", `${a.transfersPerDay}/d · ${a.maxPerTransfer.toLocaleString()} max · ${a.dailyAmount.toLocaleString()}/d`)}
+    </details>
     ${button(icon("Package") + `Buy · ${money(totalCents)} ${cur}`, "detail:" + a.id, a.isRare ? "btnAccent" : "btnPrimary")}
   </article>`;
 }
@@ -258,7 +278,9 @@ function renderSimWorkspace({
       ["history", "SIM History"],
       ["hardware", "SIM Hardware"],
     ]
-      .map(([k, lbl]) => button(lbl, "simTab:" + k, `segTab ${simTab === k ? "active" : ""}`))
+      .map(([k, lbl]) =>
+        button(lbl, "simTab:" + k, `segTab ${simTab === k ? "active" : ""}`),
+      )
       .join("")}
   </div>`;
 
@@ -349,7 +371,9 @@ function renderSimWorkspace({
                   </div>`,
                 )
                 .join("")}</div>`
-            : blank("No active SIM packages. New cycles never disrupt purchased active plans.")
+            : blank(
+                "No active SIM packages. New cycles never disrupt purchased active plans.",
+              )
         }
       </div>
       <div class="glassSubCard">
@@ -357,7 +381,8 @@ function renderSimWorkspace({
         <h3>${icon("Wifi")} Launch Data Session</h3>
         <p class="mutedProse">Run encrypted Empire telemetry or market feeds using your active SIM data pool (${formatDataMb(sim.dataMb || 0)} left).</p>
         ${
-          policy.hasActivePackage && (sim.dataMb || 0) >= ECONOMY_CONFIG.simTariffs.dataSessionMbMin
+          policy.hasActivePackage &&
+          (sim.dataMb || 0) >= ECONOMY_CONFIG.simTariffs.dataSessionMbMin
             ? form(
                 "useData",
                 `<select name="text">
@@ -393,33 +418,9 @@ function renderSimWorkspace({
   );
 
   const marketView = `
+    <div class="planHero"><div><small>MY ALLOWANCE</small><h2>${formatDataMb(sim.dataMb)}</h2><b>${minsLeft} min · ${sim.sms} SMS</b></div>${icon("Wifi")}</div>
     ${freePackCard(sim, now)}
-    <div class="glassSubCard">
-      <div class="panelHead">
-        <div>
-          <small class="tealText">Server Offer Rotation</small>
-          <h3>SIM Package Marketplace</h3>
-        </div>
-        <small class="mutedProse">+2.5% purchase tax · Active packages remain independent</small>
-      </div>
-      <div class="simHeroGrid">
-        <div class="glassSubCard">
-          <small>Daily Rotation (BC Only)</small>
-          <strong>${esc(simOffers.dailyRotating?.name || "Daily Flash")}</strong>
-          <small class="mutedProse">Refreshes in ${formatCountdown((sched.dailyNextAt || now + 3600000) - now)}</small>
-        </div>
-        <div class="glassSubCard">
-          <small>Weekly Rotation (${esc(simOffers.weeklyRotating?.c || "BC/WC")})</small>
-          <strong>${esc(simOffers.weeklyRotating?.name || "Weekly Offer")}</strong>
-          <small class="mutedProse">Alternates BC ↔ WC · ${formatCountdown((sched.weeklyNextAt || now + 3600000) - now)}</small>
-        </div>
-        <div class="glassSubCard">
-          <small>Monthly Rotation (${esc(simOffers.monthlyRotating?.c || "BC/WC")})</small>
-          <strong>${esc(simOffers.monthlyRotating?.name || "Monthly Offer")}</strong>
-          <small class="mutedProse">Alternates BC ↔ WC · ${formatCountdown((sched.monthlyNextAt || now + 3600000) - now)}</small>
-        </div>
-      </div>
-    </div>
+    <details class="rollTimes"><summary>Next bundle refresh</summary>${["daily", "weekly", "monthly"].map((period) => row(period, formatCountdown((sched[period + "NextAt"] || now) - now))).join("")}</details>
     <div class="segTabs">
       ${[
         ["ALL", "All Offers"],
@@ -428,7 +429,13 @@ function renderSimWorkspace({
         ["Monthly", "Monthly (30d)"],
         ["Rare", `Rare BC (${rareList.length})`],
       ]
-        .map(([k, lbl]) => button(lbl, "packFilter:" + k, `segTab ${packFilter === k ? "active" : ""}`))
+        .map(([k, lbl]) =>
+          button(
+            lbl,
+            "packFilter:" + k,
+            `segTab ${packFilter === k ? "active" : ""}`,
+          ),
+        )
         .join("")}
     </div>
     ${
@@ -453,7 +460,11 @@ function renderSimWorkspace({
         ${
           !policy.hasActivePackage
             ? `<p class="warn">Activate any SIM package before initiating transfers.</p>` +
-              button(icon("Package") + "Choose SIM Package", "simTab:market", "btnPrimary")
+              button(
+                icon("Package") + "Choose SIM Package",
+                "simTab:market",
+                "btnPrimary",
+              )
             : form(
                 "simTransfer",
                 (recipients.length
@@ -495,7 +506,12 @@ function renderSimWorkspace({
     const cat = u.category || "";
     if (cat === simHistFilter) return true;
     const lt = String(u.type || "").toLowerCase();
-    if (simHistFilter === "pack_buy") return lt.includes("purchased") || lt.includes("activated") || lt.includes("free pack");
+    if (simHistFilter === "pack_buy")
+      return (
+        lt.includes("purchased") ||
+        lt.includes("activated") ||
+        lt.includes("free pack")
+      );
     if (simHistFilter === "pack_expire") return lt.includes("expired");
     if (simHistFilter === "money_sent") return lt.includes("sent");
     if (simHistFilter === "money_received") return lt.includes("received");
@@ -517,7 +533,13 @@ function renderSimWorkspace({
         ["sms", "SMS"],
         ["data", "Data"],
       ]
-        .map(([k, lbl]) => button(lbl, "simHistFilter:" + k, `segTab ${simHistFilter === k ? "active" : ""}`))
+        .map(([k, lbl]) =>
+          button(
+            lbl,
+            "simHistFilter:" + k,
+            `segTab ${simHistFilter === k ? "active" : ""}`,
+          ),
+        )
         .join("")}
     </div>
     <div class="glassSubCard">
@@ -568,7 +590,9 @@ function renderSimWorkspace({
     history: historyView,
     hardware: hardwareView,
   };
-  return navTabs + (viewMap[simTab] || homeView);
+  return simTab === "market"
+    ? marketView
+    : navTabs + (viewMap[simTab] || homeView);
 }
 
 export function renderMobileSection({
@@ -594,128 +618,114 @@ export function renderMobileSection({
   const taxInfo = taxStatusSummary(p.tax, now);
 
   const noSimBanner =
-    box(
-      "SIM Tiers & Telecom Activation",
-      row("1 · Basic SIM", "500 BC (+2.5% tax) · Random 9-digit number") +
-        row("2 · Premium SIM", "5,000 WC (+2.5% tax) · Custom number option") +
-        row("3 · Executive SIM", "10,000 WC (+2.5% tax) · Custom number + Daily Free Pack"),
-    ) + simCatalogList(sims, p);
+    activeApp === 1
+      ? `<div class="simIntro">${icon("CardSim")}<h2>Pick your SIM</h2><p>Get a number for calls, chats and transfers.</p></div>` +
+        simCatalogList(sims, p)
+      : `<div class="simIntro">${icon("Package")}<h2>Bundle shop</h2><p>Activate a SIM to buy data, voice and SMS bundles.</p>${button("Choose a SIM", "app:1", "btnPrimary")}</div><div class="planPreview">${packs
+          .slice(0, 3)
+          .map(
+            (a) =>
+              `<div class="glassSubCard"><b>${esc(a.name)}</b><strong>${formatDataMb(a.dataMb)}</strong><small>${a.minutes} min · ${a.sms} SMS</small><small>${a.price.toLocaleString()} ${a.c} + tax</small></div>`,
+          )
+          .join("")}</div>`;
 
-  const renderContacts = () =>
-    input("search", "Search by name, 9-digit UID, or SIM number") +
-    (others(d, p)
-      .map(
-        (u) =>
-          `<div class="glassSubCard" data-person="${esc(u.name)} ${u.uid} ${dirId(u)} ${u.simId || ""}">
-            <div class="panelHead">
-              <div><strong>${esc(u.name)}</strong><small>UID ${esc(dirId(u))}${u.simId ? " · SIM " + esc(u.simId) : ""}</small></div>
-              ${p.contacts[u.uid] ? '<span class="pos statusLabel">Saved</span>' : ""}
-            </div>
-            <div class="actionCluster">
-              ${!p.contacts[u.uid] ? button("Save", "contact:" + u.uid, "btnGhost") : ""}
-              ${button("Chat", "chat:" + u.uid, "btnPrimary")}
-              ${button("Call", "dial:" + u.uid, "btnAccent")}
-              ${button(p.blocked[u.uid] ? "Unblock" : "Block", "block:" + u.uid, "btnGhost")}
-              ${button("Report", "report:" + u.uid, "btnGhost")}
-            </div>
-          </div>`,
-      )
-      .join("") || blank("No other players in directory yet."));
-
+  const people = others(d, p).sort(
+    (a, b) =>
+      Number(!!p.contacts[b.uid]) - Number(!!p.contacts[a.uid]) ||
+      a.name.localeCompare(b.name),
+  );
+  const avatar = (u) =>
+    `<i class="personPic" style="--hue:${Number(dirId(u).slice(-3)) % 360 || 210}">${esc(
+      u.name
+        .trim()
+        .split(/\s+/)
+        .map((w) => w[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase(),
+    )}</i>`;
+  const search = `<input type="search" name="search" placeholder="Search name, UID or SIM" aria-label="Search players">`;
+  const personData = (u) => esc([u.name, dirId(u), u.simId || ""].join(" "));
+  const renderContacts =
+    () => `<div class="addressBook"><div class="myContact">${avatar(p)}<div><strong>${esc(p.name)}</strong><small>My card · ${esc(myId(p))}</small></div>${button("Copy ID", "copyVal:" + myId(p), "softBtn")}</div>
+    ${search}<h3>Players · ${people.length}</h3>
+    ${
+      people
+        .map(
+          (u) => `<section class="personLine" data-person="${personData(u)}">
+    <div class="personTop">${avatar(u)}<span><strong>${esc(u.name)}</strong><small>${esc(dirId(u))}${u.simId ? " · SIM " + esc(u.simId) : ""}</small></span>
+    ${p.contacts[u.uid] ? icon("CheckCircle2") : button(icon("Plus") + " Save", "contact:" + u.uid, "softBtn")}</div>
+    <div class="personButtons">${p.blocked[u.uid] ? "" : button(icon("MessageCircle") + "Chat", "chat:" + u.uid) + button(icon("Phone") + "Call", "dial:" + u.uid)}
+    ${button(p.blocked[u.uid] ? "Unblock" : "Block", "block:" + u.uid)}${button("Report", "report:" + u.uid)}</div></section>`,
+        )
+        .join("") || blank("No other players yet.")
+    }</div>`;
   const renderMessages = () => {
     if (!chat) {
-      return (
-        others(d, p)
-          .map((u) =>
-            button(
-              `<span><strong>${esc(u.name)}</strong><small>UID ${esc(dirId(u))} · ${d.counts[u.uid] || 0} unread</small></span>${icon("ChevronRight")}`,
-              "chat:" + u.uid,
-              "ledgerEntry",
-            ),
+      const latest = new Map();
+      for (const msg of d.messages || [])
+        latest.set(msg.from === p.uid ? msg.to : msg.from, msg);
+      return `<div class="inbox"><div class="panelHead"><h3>Chats</h3>${button(icon("Plus") + " New chat", "app:3", "softBtn")}</div>${search}
+      ${
+        [...people]
+          .sort(
+            (a, b) => (latest.get(b.uid)?.t || 0) - (latest.get(a.uid)?.t || 0),
           )
+          .map((u) => {
+            const last = latest.get(u.uid),
+              unread = d.counts[u.uid] || 0;
+            return `<button type="button" data-person="${personData(u)}" class="chatLine" data-act="chat:${u.uid}">${avatar(u)}
+          <span><strong>${esc(u.name)}</strong><small>${last ? esc((last.from === p.uid ? "You · " : "") + last.text) : "Start a chat · " + esc(dirId(u))}</small></span>
+          ${unread ? `<b>${unread} unread</b>` : icon("ChevronRight")}</button>`;
+          })
           .join("") || blank("No conversations yet.")
-      );
+      }</div>`;
     }
-    const hasSms = sim && activePacks.length > 0 && (sim.sms || 0) > 0;
-    const simSmsNote = !sim
-      ? "SIM required: Acquire a SIM in SIM Market to send SMS"
-      : hasSms
-        ? `Active Package SMS: ${sim.sms} remaining across ${activePacks.length} active package(s)`
-        : "Active SIM package with SMS required before messaging";
-    return (
-      button(icon("ChevronLeft") + "All Chats", "app:4", "btnGhost") +
-      box(
-        playerName(d, chat),
-        `<small class="${hasSms ? "pos" : "warn"}">${simSmsNote}</small>` +
-          (!hasSms
-            ? `<div style="margin:8px 0;">${button(icon("Package") + "Open SIM Marketplace", "openSimTab:market", "btnGhost")}</div>`
-            : "") +
-          (d.more ? button("Earlier messages", "earlier", "btnGhost") : "") +
-          (offset ? button("Later messages", "later", "btnGhost") : "") +
-          '<div id="thread" class="msgThread">' +
-          (d.thread.length
-            ? d.thread
-                .map((m) =>
-                  row(
-                    m.from === chat ? playerName(d, chat) : "You",
-                    esc(m.text),
-                  ),
-                )
-                .join("")
-            : blank("No messages yet. Say hello!")) +
-          "</div>" +
-          (hasSms ? form("message", input("text", "Private message"), "Send SMS") : ""),
-      )
-    );
+    const hasSms = sim && simActive && sim.sms > 0;
+    return `<div class="smsRoom">
+      <div class="chatBar">${button(icon("ChevronLeft") + " Chats", "app:4", "softBtn")}<strong>${playerName(d, chat)}</strong>${button(icon("Phone") + " Call", "dial:" + chat, "softBtn")}</div>
+      <div id="thread" class="chatWall">
+      ${d.more ? button("Earlier messages", "earlier", "softBtn") : ""}
+      ${d.thread.map((m) => `<div class="bubble ${m.from === p.uid ? "mine" : ""}"><span>${esc(m.text)}</span><time>${new Date(m.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div>`).join("") || blank("Say hello to start the conversation.")}
+      ${offset ? button("Later messages", "later", "softBtn") : ""}</div>
+      ${hasSms ? form("message", input("text", "Private message"), icon("Send") + " Send") + `<small>${sim.sms} SMS left</small>` : button(sim ? "Get an SMS package" : "Activate a SIM", sim ? "app:2" : "app:1", "softBtn")}
+    </div>`;
   };
-
-  const renderCalls = () =>
-    box(
-      "Voice Calls & Active Package Mandate",
-      row("Billing Policy", "Connected calls consume active SIM package minutes only") +
-        row("Active Requirement", "Both participants need an active unexpired SIM package with call minutes") +
-        row("Zero-Charge Rule", "Missed, Rejected, Cancelled & Failed calls deduct 0 minutes") +
-        `<div class="actionCluster" style="margin:10px 0;">${button("Call a Contact", "app:3", "btnPrimary")}${sim ? button("SIM Packages", "openSimTab:market", "btnGhost") : ""}</div>` +
-        (d.calls.length
-          ? d.calls
-              .map((c) =>
-                row(
-                  playerName(d, p.uid === c.from ? c.to : c.from) + " · " + date(c.t),
-                  `${c.state} · ${Math.floor(((c.end || d.t) - (c.start || c.end || d.t)) / 1000)}s`,
-                ),
-              )
-              .join("")
-          : blank("No call history yet.")),
-    );
-
-  const renderSettings = () => {
-    const q = settings.quality || "auto";
-    return box(
-      "Device & Glass Touch Preferences",
-      `<div class="splitPair">${["sound", "notifications", "motion", "compact"]
-        .map((k) =>
-          button(
-            `${k[0].toUpperCase() + k.slice(1)}: ${settings[k] !== false ? "On" : "Off"}`,
-            "pref:" + k,
-            settings[k] !== false ? "btnPrimary" : "btnGhost",
-          ),
-        )
-        .join("")}</div>
-      <div class="divider"></div>
-      <small class="kicker">Glass Touch Surface Quality</small>
-      <div class="segTabs" style="margin-top:8px;">
-        ${["auto", "high", "balanced", "eco"]
-          .map((mode) =>
-            button(
-              mode[0].toUpperCase() + mode.slice(1),
-              "quality:" + mode,
-              `segTab ${q === mode ? "active" : ""}`,
-            ),
-          )
-          .join("")}
-      </div>`,
-    );
-  };
+  const renderCalls = () => `<div class="dialer">
+    <section><small>${sim ? minsLeft + "m " + secsLeft + "s available" : "SIM required"}</small>
+      <form class="dialForm" data-op="phoneDial">
+        <input name="number" aria-label="UID or SIM number" placeholder="UID or SIM number" maxlength="9" pattern="[0-9]{9}" required inputmode="numeric">
+        <div class="dialPad">${["1", "2 ABC", "3 DEF", "4 GHI", "5 JKL", "6 MNO", "7 PQRS", "8 TUV", "9 WXYZ", "Clear", "0", "⌫"].map((key, i) => button(key.split(" ")[0] + "<small>" + (key.split(" ")[1] || "") + "</small>", "digit:" + i)).join("")}</div>
+        <button class="callNow" type="submit">${icon("Phone")} Call</button>
+      </form>
+      <div class="callLinks">${button("Contacts", "app:3", "softBtn")}${button(sim ? "Get minutes" : "Get SIM", sim ? "app:2" : "app:1", "softBtn")}</div>
+    </section>
+    <section><h3>Recents</h3>${
+      d.calls
+        .map((c) => {
+          const peer = p.uid === c.from ? c.to : c.from;
+          return button(
+            `${icon("Phone")}<span>${playerName(d, peer)}<small>${date(c.t)}</small></span><b>${esc(c.state)} · ${Math.max(0, Math.floor(((c.end || d.t) - (c.start || c.end || d.t)) / 1000))}s</b>`,
+            "dial:" + peer,
+            "callLine",
+          );
+        })
+        .join("") || blank("No calls yet.")
+    }
+    <small>Both players need call minutes. Only connected time uses your package.</small></section></div>`;
+  const renderSettings = () => `<div class="osPrefs"><h3>Preferences</h3>
+    ${[
+      ["sound", "Sound", "Activity"],
+      ["notifications", "Notifications", "Bell"],
+      ["motion", "Motion", "Sparkles"],
+      ["compact", "Compact layout", "Layers"],
+    ]
+      .map(([k, l, g]) => {
+        const on = settings[k] !== false;
+        return `<button type="button" class="switchLine" role="switch" aria-checked="${on}" data-act="pref:${k}">${icon(g)}${l}<i></i></button>`;
+      })
+      .join("")}
+    <h3>Graphics quality</h3><div class="qualityModes">${["auto", "high", "balanced", "eco"].map((mode) => button(mode, "quality:" + mode, (settings.quality || "auto") === mode ? "selected" : "")).join("")}</div></div>`;
 
   const appViews = [
     () => renderEmpirePay({ d, p, payTab, hideBalance }),
@@ -749,85 +759,14 @@ export function renderMobileSection({
     renderSettings,
   ];
 
-  const homeLauncher = `<div class="glassSubCard">
-    <div class="panelHead">
-      <div>
-        <small class="kicker">EMPIRE OS · UID ${esc(myId(p))}</small>
-        <h3>${esc(p.name)}</h3>
-      </div>
-      <span class="num mutedProse">${sim ? `${esc(find(sim.type).name)} · ${esc(sim.id)}` : "No SIM"}</span>
-    </div>
-    ${row(
-      "SIM Network Status",
-      simActive
-        ? `${activePacks.length} Active · ${formatDataMb(sim.dataMb || 0)} · ${minsLeft}m ${secsLeft}s · ${sim.sms || 0} SMS`
-        : sim
-          ? `Package Required · SIM Balance ${money(sim.balance || 0)} WC`
-          : "Activate in SIM Market",
-    )}
-    ${row("Tax Compliance", `<span class="${taxInfo.tone}">${esc(taxInfo.label)}</span>`)}
-  </div>
-  <div class="dockGrid">
-    ${apps
-      .map((s, i) =>
-        button(
-          `<span class="appBadge ${i === 1 || i === 2 ? "teal" : i === 0 ? "gold" : ""}">${icon(ai[i])}</span>` +
-            `<span class="appLabel">${s}${i === 4 && d.unread ? ` <b>(${d.unread})</b>` : ""}${i === 0 && taxInfo.debtEquiv > 0 ? ` <b>(!)</b>` : ""}</span>`,
-          "app:" + i,
-          "appTile",
-        ),
-      )
-      .join("")}
-  </div>`;
-
-  const screenHtml =
-    activeApp >= 0 && appViews[activeApp]
-      ? `<div class="panelHead appScreenHead">
-          ${button(icon("ChevronLeft") + "Phone Home", "app:-1", "btnGhost")}
-          <strong>${esc(apps[activeApp])}</strong>
-          ${activeApp !== 0 ? button(icon("Wallet") + "Empire Pay", "app:0", "btnGhost") : '<span class="goldText">Vault Active</span>'}
-        </div>
-        ${appViews[activeApp]()}`
-      : homeLauncher;
-
-  return `<div class="phoneDeskLayout ${activeApp >= 0 ? "wideApp" : ""}">
-    <section class="glassPanel phoneChassis">
-      <div class="phoneStatusBezel">
-        <span class="num mutedProse">EMPIRE OS · 5G</span>
-        <span class="phoneNotch num">${sim ? esc(sim.id) : "OFFLINE SIM"}</span>
-        ${button(icon(hideBalance ? "EyeOff" : "Eye"), "toggleMask", "btnText")}
-      </div>
-      <div class="phoneScreen">${screenHtml}</div>
-      <div class="phoneDockStrip">
-        ${apps
-          .map((lbl, i) =>
-            button(
-              icon(ai[i]),
-              "app:" + i,
-              `dockIconBtn ${activeApp === i ? "active" : ""}`,
-            ),
-          )
-          .join("")}
-      </div>
-    </section>
-    ${
-      activeApp < 0
-        ? `<aside class="glassPanel phoneCompanion">
-            <small class="kicker">Handset Directory</small>
-            <h2>Integrated Mobile OS</h2>
-            <p class="mutedProse">Multi-currency vaults (BC, WC, BE), FX, and 24h taxes operate exclusively inside <strong>Empire Pay</strong>. SIM Telecom manages rotating BC/WC packages, 1% rare drops, and SIM-to-BC-Bank transfers.</p>
-            ${row("Installed Apps", "7 Core Applications")}
-            ${row("Active SIM Packages", sim ? `${activePacks.length} active` : "No SIM installed")}
-            ${row("Private Messages", `${d.unread} unread`)}
-            ${row("Tax Desk", `<span class="${taxInfo.tone}">${esc(taxInfo.label)}</span>`)}
-            <div class="actionCluster" style="margin-top:12px;">
-              ${button(icon("Wallet") + "Open Empire Pay", "app:0", "btnPrimary")}
-              ${button(icon("CardSim") + "SIM Home", "openSimTab:home", "btnGhost")}
-              ${button(icon("Package") + "SIM Marketplace", "openSimTab:market", "btnAccent")}
-            </div>
-          </aside>`
-        : ""
-    }
-  </div>`;
+  const launcher = `<div class="osHome"><div class="osWidget"><small>EMPIRE OS · ${esc(myId(p))}</small>
+    <h2>${esc(p.name)}</h2><span>${icon("Wifi")} ${simActive ? formatDataMb(sim.dataMb) + " · " + minsLeft + " min · " + sim.sms + " SMS" : sim ? "Choose a package" : "SIM not installed"}</span></div>
+    <div class="osTiles">${apps.map((label, i) => button(`<i class="appGlyph glyph${i}">${i === 0 ? "EP" : icon(ai[i])}${i === 4 && d.unread ? "<b>" + d.unread + "</b>" : i === 0 && taxInfo.debtEquiv ? "<b>!</b>" : ""}</i>${esc(label)}`, "app:" + i)).join("")}</div>
+    <div class="osShortcuts">${button(icon("Phone") + " Call", "app:5")}${button(icon("MessageCircle") + " Chats", "app:4")}${button(icon("Wallet") + " Wallet", "app:0")}</div></div>`;
+  if (activeApp < 0) return launcher;
+  return `<section class="deviceApp phone${activeApp}">
+    <div class="osHead">${button(icon("ChevronLeft") + " Apps", "app:-1")}<strong>${esc(apps[activeApp])}</strong>${activeApp === 0 ? button(icon("History") + " Log", "nav:6") : button(icon("Wallet") + " Pay", "app:0")}</div>
+    <div class="appWindow">${appViews[activeApp]()}</div>
+    <nav class="osDock" aria-label="Phone apps">${apps.map((label, i) => `<button type="button" data-act="app:${i}" title="${esc(label)}" aria-label="${esc(label)}" aria-current="${activeApp === i}">${icon(ai[i])}</button>`).join("")}</nav>
+  </section>`;
 }
-

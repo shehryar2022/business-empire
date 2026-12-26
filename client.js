@@ -328,6 +328,7 @@ async function checkVersionUpdate(manual = false) {
 }
 
 function dialog(title, s) {
+  modal.classList.toggle("cashDialog",section===5 && app===0);
   modal.innerHTML =
     `<div class="modalHeader"><h2>${title}</h2>${button("×", "close", "closeBtn")}</div>` +
     `<div class="modalBody">${s}</div>`;
@@ -1126,7 +1127,7 @@ function detail(id) {
     esc(a.name),
     row(esc(a.category || a.kind), `${id}${a.tierLabel ? " · " + esc(a.tierLabel) : ""}`) +
       row("Base price", `<span class="num">${a.price.toLocaleString()} ${cur}</span>`) +
-      row(`Purchase tax (${Math.round(pTax.rate * 100)}%)`, `<span class="num">${money(taxPriceCents)} ${cur}</span>`) +
+      row(`Purchase tax (${Number((pTax.rate * 100).toFixed(2))}%)`, `<span class="num">${money(taxPriceCents)} ${cur}</span>`) +
       row("Total checkout price", `<strong class="num goldText">${money(a.price * 100 + taxPriceCents)} ${cur}</strong>`) +
       (dailyStr ? row("24h Daily Ownership Tax", `<span class="num">${dailyStr}</span>`) : "") +
       (a.driver
@@ -1366,6 +1367,7 @@ async function act(action) {
     return render(true);
   }
   if (op === "simTab") {
+    app=id==="market"?2:1;
     simTab = id;
     return render(true);
   }
@@ -1375,7 +1377,7 @@ async function act(action) {
   }
   if (op === "openSimTab") {
     go(5);
-    app = 1;
+    app=id==="market"?2:1;
     simTab = id || "home";
     return render(true);
   }
@@ -1393,17 +1395,17 @@ async function act(action) {
       "Empire Pay Debit Card",
       `<div class="card">EMPIRE PAY · DOWNFALL<br><br>5241 &nbsp; •••• &nbsp; •••• &nbsp; ${esc(myId(p).slice(-4))}<p>${esc(p.name)} · Virtual NFC Card</p></div>` +
         row("Account ID", myId(p)) +
-        row("Available BC", money(p.BC) + " BC") +
-        row("Available WC", money(p.WC) + " WC") +
-        row("Available BE", money(p.BE) + " BE") +
+        row("Available BC", (hideBalance?"••••":money(p.BC)) + " BC") +
+        row("Available WC", (hideBalance?"••••":money(p.WC)) + " WC") +
+        row("Available BE", (hideBalance?"••••":money(p.BE)) + " BE") +
         row("Daily FX Cap", `${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq`),
     );
   if (op === "receiveQR")
     return dialog(
       "Receive Money · Empire Pay",
-      `<div class="qrBox"><svg viewBox="0 0 21 21" width="132" height="132"><rect width="21" height="21" fill="#fff"/><path fill="#0b1526" d="M1 1h7v7H1zm1 1v5h5V2zm1 1h3v3H3zm10-2h7v7h-7zm1 1v5h5V2zm1 1h3v3h-3zM1 13h7v7H1zm1 1v5h5v-5zm1 1h3v3H3zm7-12h2v2h-2zm0 4h2v2h-2zm3 4h2v2h-2zm-3 2h2v3h-2zm4 2h3v2h-3zm2 3h3v2h-3zm-5 1h2v3h-2zm4-5h2v2h-2z"/></svg></div>` +
+      `<div class="payId"><b>${esc(myId(p))}</b>${button(icon("Copy")+" Copy ID","copyVal:"+myId(p),"btnPrimary")}</div>` +
         row("Account Holder", esc(p.name)) +
-        row("Player ID (9-Digit)", `<span class="num">${esc(myId(p))}</span>`) +
+
         (p.sim ? row("SIM Number", `<span class="num">${esc(p.sim.id)}</span>`) : "") +
         '<p class="mutedProse">Share your 9-digit Account ID or SIM number to receive P2P or SIM-to-BC-Bank transfers (works even while frozen).</p>',
     );
@@ -1514,6 +1516,7 @@ async function act(action) {
   if (op === "app") {
     go(5);
     app = i;
+    if(i===0)payTab="overview";
     if (i === 1) simTab = "home";
     if (i === 2) simTab = "market";
   }
@@ -1767,6 +1770,11 @@ async function act(action) {
           : blank("No errors recorded in this session.")),
     );
   }
+  if(op==="digit"){
+    const field=$(".dialForm input");
+    if(field)field.value=i===9?"":i===11?field.value.slice(0,-1):(field.value+(i===10?"0":String(i+1))).slice(0,9);
+    return;
+  }
   if (op === "dial") {
     toast("Requesting microphone and connecting…");
     return voice.dial(id, signal).catch((err) => {
@@ -1814,6 +1822,11 @@ document.onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target,
     x = { op: f.dataset.op, ...Object.fromEntries(new FormData(f)) };
+  if(x.op==="phoneDial"){
+    const hits=others(d,p).filter(u=>dirId(u)===x.number||u.simId===x.number);
+    if(hits.length!==1)return toast("Check the 9-digit UID or SIM number");
+    return act("dial:"+hits[0].uid).catch(()=>{});
+  }
   if (x.toManual?.trim()) x.to = x.toManual.trim();
   delete x.toManual;
 

@@ -1,0 +1,1079 @@
+/* Empire OS */
+.osHome,
+.deviceApp {
+  max-width: 870px;
+  margin: auto;
+  border-radius: 28px;
+  overflow: hidden;
+  border: 1px solid #ffffff35;
+  box-shadow: 0 18px 48px #0004;
+}
+.osHome {
+  background:
+    linear-gradient(#0a0e27a6, #11103e99),
+    url("/art/night.webp") 65% center/cover;
+  padding: clamp(16px, 4vw, 42px);
+  display: grid;
+  gap: 26px;
+  min-height: min(680px, 75dvh);
+}
+.osWidget {
+  align-self: start;
+  background: linear-gradient(125deg, #716edd78, #1c304b44);
+  border: 1px solid #ffffff42;
+  border-radius: 24px;
+  padding: 22px;
+  backdrop-filter: blur(12px);
+}
+.osWidget h2 {
+  font-size: clamp(24px, 4vw, 44px);
+  margin: 7px 0 12px;
+  overflow-wrap: anywhere;
+}
+.osWidget small {
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: #dcdfff;
+}
+.osWidget span,
+.osShortcuts,
+.osHead,
+.osDock,
+.cashBrand,
+.cashBalance,
+.personTop,
+.chatBar,
+.myContact,
+.personButtons,
+.callLinks,
+.planHero,
+.switchLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.osTiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px 8px;
+  align-content: center;
+}
+.osTiles button {
+  flex-direction: column;
+  justify-content: start;
+  gap: 9px;
+  color: white;
+  font-weight: 550;
+  font-size: 14px;
+  text-shadow: 0 1px 4px #000;
+  padding: 0;
+}
+.appGlyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(48px, 11vw, 70px);
+  aspect-ratio: 1;
+  border-radius: 25%;
+  box-shadow:
+    inset 0 2px 3px #ffffff5c,
+    0 6px 15px #0005;
+  transition: transform 0.16s;
+}
+.osTiles button:hover i {
+  transform: translateY(-3px);
+}
+.appGlyph svg,
+.simChip svg {
+  width: 52%;
+  height: 52%;
+}
+.appGlyph b {
+  position: absolute;
+  right: -5px;
+  top: -4px;
+  border-radius: 22px;
+  background: #ef1947;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.glyph0,
+.cashDialog .card {
+  background: linear-gradient(140deg, #ff4540, #b00229);
+  color: #ffe370;
+  font: bold italic 24px Rubik;
+}
+.glyph1 {
+  background: linear-gradient(160deg, #0ddedc, #066697);
+}
+.glyph2 {
+  background: linear-gradient(160deg, #ec6dff, #532cd6);
+}
+.glyph3 {
+  background: linear-gradient(160deg, #57aaff, #1646d3);
+}
+.glyph4 {
+  background: linear-gradient(160deg, #42e8ae, #008264);
+}
+.glyph5 {
+  background: linear-gradient(160deg, #80e952, #049747);
+}
+.glyph6 {
+  background: linear-gradient(160deg, #b3c1d9, #4e5b72);
+}
+.osShortcuts {
+  align-self: end;
+  border-radius: 22px;
+  background: #dae8ff26;
+  backdrop-filter: blur(16px);
+  padding: 8px;
+  justify-content: space-around;
+}
+.osShortcuts button,
+.osHead button {
+  padding: 8px;
+  gap: 6px;
+  color: inherit;
+}
+.deviceApp {
+  --ink: #182332;
+  --tone: #4854c2;
+  --wash: #edf0ff;
+  --line: #192c451c;
+  color: var(--ink);
+  background: #fff;
+  font-size: 15px;
+}
+.deviceApp * {
+  min-width: 0;
+}
+.deviceApp h3 {
+  font-size: 19px;
+  margin: 10px 0;
+  letter-spacing: -0.03em;
+}
+.osHead,
+.osDock {
+  justify-content: space-between;
+  background: var(--tone);
+  color: white;
+  padding: 6px 14px;
+}
+.osHead strong {
+  font-size: 17px;
+}
+.osHead button {
+  min-height: 38px;
+  font-size: 13px;
+}
+.osDock {
+  background: #f4f6fc;
+  color: #637389;
+  border-top: 1px solid #18255517;
+  padding: 8px 10px;
+  gap: 4px;
+}
+.osDock button {
+  border-radius: 13px;
+  flex: 1;
+  min-height: 43px;
+  color: inherit;
+}
+.osDock button:hover,
+.osDock button[aria-current="true"] {
+  background: var(--tone);
+  color: white;
+}
+.deviceApp .softBtn,
+.personButtons button {
+  color: var(--tone);
+  border-radius: 20px;
+  padding: 9px 12px;
+  gap: 5px;
+  background: var(--wash);
+  font-size: 13px;
+  font-weight: 600;
+}
+.deviceApp input[type="search"] {
+  background: #eff3f7;
+  color: #182332;
+  border: 1px solid #a9b6ca42;
+  border-radius: 24px;
+  margin: 14px 0;
+  padding: 12px 18px;
+}
+.deviceApp input::placeholder {
+  color: #687386;
+}
+.deviceApp .emptyState {
+  padding: 26px 12px;
+  color: #616e85;
+}
+.deviceApp small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.38;
+}
+.deviceApp button:active {
+  transform: scale(0.97);
+}
+.deviceApp button:focus-visible {
+  outline: 3px solid #faad16;
+  outline-offset: -3px;
+}
+/* Wallet */
+.phone0 {
+  --tone: #bc0929;
+  --wash: #fff2f2;
+  background: #f6f5f4;
+}
+.cashCover {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(133deg, #bc0929 14%, #e91737 70%, #ab082b);
+  color: white;
+  padding: 14px 5% 52px;
+  overflow: hidden;
+  border-radius: 0 0 30px 30px;
+}
+.cashCover:after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: -120px;
+  top: -150px;
+  border-radius: 50%;
+  width: 390px;
+  height: 390px;
+  border: 34px solid #ffdc6c22;
+  box-shadow:
+    0 0 0 45px #ffcc6120,
+    0 0 0 92px #ffe1aa0c;
+  pointer-events: none;
+}
+.cashBrand {
+  font: bold 21px Rubik;
+  letter-spacing: -0.04em;
+}
+.cashBrand b {
+  color: #ffda51;
+}
+.cashBrand span {
+  overflow-wrap: anywhere;
+}
+.cashBrand small {
+  font-weight: 450;
+  letter-spacing: 0;
+  margin-top: 2px;
+}
+.cashBrand i {
+  font: bold italic 19px Rubik;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  background: #ffdb52;
+  color: #930d29;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.cashCard {
+  margin-left: auto;
+  color: white;
+  gap: 6px;
+  background: #8a062653;
+  border: 1px solid #ffffff47;
+  min-height: 38px;
+  border-radius: 24px;
+  padding: 6px 13px;
+  font: 550 13px Rubik;
+  flex: none;
+}
+.cashBalance {
+  padding: 22px 0 15px;
+}
+.cashBalance strong {
+  font-size: clamp(26px, 5vw, 40px);
+  display: block;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.cashBalance em {
+  font-size: 16px;
+  color: #ffefad;
+  font-style: normal;
+}
+.cashPockets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #92032145;
+  border: 1px solid #fff3;
+  border-radius: 16px;
+  padding: 12px 0;
+}
+.cashPockets span {
+  padding: 0 12px;
+  overflow-wrap: anywhere;
+}
+.cashPockets span + span {
+  border-left: 1px solid #fff4;
+}
+.cashPockets b {
+  font-size: 15px;
+}
+.cashMenu {
+  border-radius: 20px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  background: white;
+  padding: 15px 5px;
+  box-shadow: 0 5px 18px #4320170d;
+}
+.featuredCash {
+  position: relative;
+  margin: -35px 4% 0;
+}
+.cashAction {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 7px;
+  font-size: 14px;
+  color: #292635;
+  font-weight: 600;
+  padding: 0;
+}
+.cashAction i,
+.cashRow i {
+  width: 48px;
+  height: 48px;
+  border-radius: 17px;
+  display: grid;
+  place-items: center;
+  color: #be1938;
+  background: #ffebee;
+  flex: none;
+}
+.cashAction:nth-child(2) i {
+  color: #084fdb;
+  background: #e4efff;
+}
+.cashAction:nth-child(3) i {
+  color: #047959;
+  background: #d9faf0;
+}
+.cashAction:nth-child(4) i {
+  color: #6b32be;
+  background: #efe5ff;
+}
+.featuredCash i {
+  background: #ffdc52;
+  color: #762100;
+}
+.cashAction svg {
+  height: 24px;
+  width: 24px;
+}
+.cashAction:hover i {
+  box-shadow: 0 0 0 2px currentColor;
+}
+.cashTabs {
+  display: flex;
+  margin: 12px 4%;
+  border-bottom: 1px solid #ddd;
+}
+.cashTabs button {
+  border: 0;
+  color: #655e6a;
+  flex: 1;
+  padding: 11px 0;
+  font-size: 14px;
+  border-bottom: 3px solid transparent;
+}
+.cashTabs .chosen {
+  color: var(--tone);
+  font-weight: 700;
+  border-color: var(--tone);
+}
+.cashBody,
+.cashActivity {
+  margin: 0 4% 16px;
+}
+.cashActivity {
+  background: white;
+  border-radius: 20px;
+  padding: 12px 18px;
+}
+.cashLink {
+  color: var(--tone);
+  font-weight: 600;
+  font-size: 13px;
+}
+.cashRow,
+.chatLine,
+.callLine {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  justify-content: flex-start;
+  width: 100%;
+  gap: 12px;
+  padding: 13px 0;
+  color: inherit;
+  border-bottom: 1px solid #dde2ed;
+}
+.cashRow:last-child,
+.chatLine:last-child,
+.callLine:last-child {
+  border-bottom: none;
+}
+.cashRow i {
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+}
+.cashRow b,
+.chatLine b,
+.callLine b {
+  margin-left: auto;
+  text-align: right;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cashRow span,
+.chatLine span,
+.callLine span,
+.personTop span,
+.myContact div {
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.cashRow small,
+.chatLine small,
+.callLine small,
+.personLine small,
+.myContact small {
+  color: #637087;
+  margin-top: 3px;
+}
+.cashRow .inflow {
+  color: #007d52;
+}
+.cashBody .glassPanel,
+.cashBody .glassSubCard {
+  background: white;
+  color: #302637;
+  box-shadow: none;
+  border-color: #e9dbe0;
+}
+.cashBody :is(.panelTitle, .mutedProse, .kvKey, .kvVal, .kicker, .goldText) {
+  color: #413548 !important;
+}
+.cashBody .pos {
+  color: #02724d;
+}
+.cashBody .neg,
+.cashBody .warn {
+  color: #bd173d;
+}
+.cashBody :is(.btnPrimary, .btnAccent),
+.cashDialog .btnPrimary {
+  background: #bd0829;
+  color: white;
+  border: 0;
+  box-shadow: none;
+}
+.cashBody .btnGhost {
+  border: 1px solid #bf0c34;
+  color: #bf0c34;
+}
+.cashDialog {
+  background: linear-gradient(150deg, #50152b, #161729 60%);
+  border-color: #ee6071;
+}
+.cashDialog .modalHeader {
+  background: #b8072b;
+}
+.cashDialog .card {
+  padding: 20px;
+  font-size: 18px;
+}
+.payId {
+  text-align: center;
+  display: grid;
+  gap: 14px;
+}
+.payId b {
+  font-size: 28px;
+  letter-spacing: 0.12em;
+}
+/* SIM and bundle store */
+.phone1,
+.phone2 {
+  --tone: #006b83;
+  --accent: #66fdec;
+  --line: #ffffff21;
+  color: white;
+  background: linear-gradient(140deg, #064655, #04192d 380px);
+}
+.phone2 {
+  --tone: #692abb;
+  --accent: #eeafff;
+  background: linear-gradient(140deg, #522396, #150f36 420px);
+}
+.phone1 .appWindow,
+.phone2 .appWindow {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 13px;
+  padding: 16px;
+}
+.deviceApp.phone1 .glassSubCard,
+.deviceApp.phone2 .glassSubCard {
+  background: #121f3b99;
+  border-color: #ffffff27;
+}
+.simIntro {
+  text-align: center;
+  padding: 18px 3px;
+}
+.simIntro svg {
+  width: 38px;
+  height: 38px;
+  color: var(--accent);
+}
+.simIntro h2,
+.planHero h2 {
+  font-size: 30px;
+  margin: 8px 0;
+}
+.simIntro p {
+  color: #d2d9f7;
+  margin-bottom: 14px;
+}
+.simShelf,
+.planPreview,
+.deviceApp .simMarketGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+}
+.simChip {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  align-items: center;
+  gap: 7px;
+  color: #003845;
+  border-radius: 18px;
+  background: linear-gradient(125deg, #00decc, #befef8);
+  padding: 16px;
+  aspect-ratio: 1.86;
+  font-size: 16px;
+}
+.simChip svg {
+  grid-row: span 2;
+  height: 38px;
+  width: 38px;
+}
+.simShelf > div:nth-child(2) .simChip {
+  background: linear-gradient(120deg, #7988ff, #ede4ff);
+  color: #201864;
+}
+.simShelf > div:nth-child(3) .simChip {
+  background: linear-gradient(120deg, #ff9d2b, #fff4b7);
+  color: #592000;
+}
+.planHero {
+  border-radius: 20px;
+  padding: 18px 24px;
+  justify-content: space-between;
+  background: linear-gradient(120deg, #7932db, #ce4795);
+  color: white;
+}
+.planHero svg {
+  width: 70px;
+  height: 70px;
+  transform: rotate(14deg);
+}
+.planPreview strong,
+.bundleStats b {
+  display: block;
+  font-size: 26px;
+  color: #ffcaef;
+}
+.rollTimes,
+.simPkgCard details {
+  font-size: 13px;
+  color: #ded7fb;
+  cursor: pointer;
+}
+#stage .deviceApp:is(.phone1, .phone2) .segTabs {
+  display: flex;
+  flex-wrap: wrap;
+  border: none;
+  gap: 4px;
+}
+.deviceApp:is(.phone1, .phone2) .segTab {
+  font-size: 13px;
+  padding: 9px;
+}
+.deviceApp:is(.phone1, .phone2) :is(.btnPrimary, .segTab.active) {
+  background: #50f9d7;
+  color: #002d39;
+  border: 0;
+  box-shadow: none;
+}
+.deviceApp.phone2 :is(.btnPrimary, .segTab.active) {
+  background: #ffd3f7;
+  color: #4d1268;
+}
+.deviceApp .simPkgCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.deviceApp .simPkgCard button {
+  margin-top: auto;
+}
+.deviceApp.phone1 .emptyState,
+.deviceApp.phone2 .emptyState {
+  color: #b0cde6;
+}
+.deviceApp .simGlassHero {
+  background: linear-gradient(130deg, #057688, #073353);
+}
+/* People and messages */
+.phone3 {
+  --tone: #195ec8;
+  --wash: #e8f1ff;
+}
+.addressBook,
+.inbox,
+.osPrefs,
+.dialer {
+  padding: clamp(14px, 4vw, 27px);
+}
+.myContact {
+  background: var(--wash);
+  padding: 16px;
+  border-radius: 18px;
+}
+.personPic {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: hsl(var(--hue) 78% 91%);
+  color: hsl(var(--hue) 69% 29%);
+  font: bold 16px Rubik;
+}
+.personLine {
+  border-bottom: 1px solid #e3e8f4;
+  padding: 16px 0;
+}
+.personTop > svg {
+  color: #1563cb;
+}
+.personButtons {
+  margin: 10px 0 0 54px;
+  flex-wrap: wrap;
+}
+.personButtons button:nth-last-child(-n + 2) {
+  background: transparent;
+  color: #6d7486;
+}
+.phone4 {
+  --tone: #006c59;
+  --wash: #def6ee;
+}
+.chatLine small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chatLine b {
+  border-radius: 18px;
+  background: #097e59;
+  color: white;
+  padding: 6px 9px;
+  font-size: 11px;
+}
+.chatBar {
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+.chatBar strong {
+  overflow-wrap: anywhere;
+}
+.chatBar button {
+  flex: none;
+}
+.chatWall {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background:
+    radial-gradient(#347e571a 1.3px, transparent 1.5px) 0 0/16px 16px,
+    #e8f2ed;
+  padding: 20px;
+  overflow: auto;
+  height: clamp(200px, 46dvh, 500px);
+}
+.bubble {
+  padding: 10px 13px;
+  background: white;
+  border-radius: 4px 16px 16px;
+  align-self: flex-start;
+  max-width: 82%;
+  box-shadow: 0 1px 2px #40584422;
+  overflow-wrap: anywhere;
+}
+.bubble.mine {
+  background: #c4f8d2;
+  align-self: flex-end;
+  border-radius: 16px 4px 16px 16px;
+}
+.bubble time {
+  display: block;
+  text-align: right;
+  margin-top: 3px;
+  font-size: 10px;
+  color: #426353;
+}
+.smsRoom .gameForm {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px;
+  gap: 7px;
+}
+.smsRoom input,
+.dialForm input {
+  background: #f0f4f5;
+  border-radius: 24px;
+  color: #172737;
+  border: 1px solid #d6dde1;
+}
+.smsRoom .gameForm .btnPrimary,
+.callNow {
+  border: none;
+  background: #008664;
+  color: white;
+  box-shadow: none;
+  border-radius: 25px;
+  flex: none;
+  padding: 12px 17px;
+}
+.smsRoom > small,
+.smsRoom > .softBtn {
+  margin: 3px 14px 12px;
+}
+/* Dialer and settings */
+.phone5 {
+  --tone: #12663b;
+  --wash: #e9f8ec;
+}
+.dialer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.dialer > section:first-child {
+  text-align: center;
+}
+.dialer small {
+  color: #54647c;
+}
+.dialForm {
+  max-width: 330px;
+  margin: 10px auto;
+}
+.dialForm input {
+  text-align: center;
+  width: 100%;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+}
+.dialPad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin: 14px auto;
+  justify-items: center;
+}
+.dialPad button {
+  width: 58px;
+  height: 58px;
+  flex-direction: column;
+  gap: 0;
+  border-radius: 50%;
+  font-size: 23px;
+  background: #eff2f6;
+  color: #182536;
+  font-weight: 500;
+}
+.dialPad button:nth-child(10) {
+  font-size: 14px;
+}
+.dialPad small {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+.callNow {
+  width: 80%;
+  background: #009853;
+}
+.callLinks {
+  justify-content: center;
+}
+.callLine svg {
+  color: #0d9852;
+}
+.phone6 {
+  --tone: #4b52a5;
+  background: #f0f2f8;
+}
+.switchLine {
+  width: 100%;
+  background: white;
+  color: #1a233b;
+  border-bottom: 1px solid #e1e3ec;
+  padding: 16px;
+  justify-content: flex-start;
+}
+.switchLine svg {
+  background: #5169d8;
+  color: white;
+  border-radius: 8px;
+  padding: 6px;
+  width: 31px;
+  height: 31px;
+}
+.switchLine:nth-of-type(2) svg {
+  background: #ff405c;
+}
+.switchLine:nth-of-type(3) svg {
+  background: #f5872c;
+}
+.switchLine:nth-of-type(4) svg {
+  background: #138579;
+}
+.switchLine i {
+  margin-left: auto;
+  background: #abb2c2;
+  border-radius: 25px;
+  width: 46px;
+  padding: 3px;
+}
+.switchLine i:after {
+  content: "";
+  display: block;
+  height: 21px;
+  width: 21px;
+  background: white;
+  border-radius: 50%;
+}
+.switchLine[aria-checked="true"] i {
+  background: #0db86e;
+}
+.switchLine[aria-checked="true"] i:after {
+  margin-left: auto;
+}
+.qualityModes {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 15px;
+  background: #dee2f1;
+}
+.qualityModes button {
+  flex: 1;
+  text-transform: capitalize;
+  color: #444e69;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.qualityModes .selected {
+  border-radius: 12px;
+  background: white;
+  color: #23316b;
+  box-shadow: 0 2px 5px #15152e14;
+}
+@media (max-width: 700px) {
+  .osHome,
+  .deviceApp {
+    border-radius: 19px;
+  }
+  .osHome {
+    min-height: 0;
+    gap: 26px;
+    padding: 14px;
+  }
+  .osWidget {
+    padding: 16px;
+    font-size: 12px;
+  }
+  .osTiles button {
+    font-size: 11px;
+    gap: 7px;
+  }
+  .osShortcuts button {
+    font-size: 12px;
+  }
+  .osHead {
+    padding: 4px 8px;
+  }
+  .osHead strong {
+    font-size: 15px;
+  }
+  .osHead button {
+    font-size: 12px;
+  }
+  .cashCover {
+    padding: 12px 4% 46px;
+  }
+  .cashBrand {
+    font-size: 18px;
+    gap: 8px;
+  }
+  .cashBrand small,
+  .cashPockets small,
+  .cashRow small {
+    font-size: 10px;
+  }
+  .cashBrand i {
+    width: 35px;
+    height: 35px;
+    font-size: 16px;
+  }
+  .cashCard {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+  .cashBalance {
+    padding: 15px 0;
+  }
+  .cashPockets span {
+    padding: 0 7px;
+  }
+  .cashPockets b,
+  .cashAction {
+    font-size: 11px;
+  }
+  .cashAction i {
+    height: 38px;
+    width: 38px;
+    border-radius: 13px;
+  }
+  .cashAction svg {
+    height: 20px;
+    width: 20px;
+  }
+  .cashMenu {
+    gap: 1px;
+    padding: 11px 2px;
+  }
+  .cashActivity {
+    padding: 10px 12px;
+  }
+  .cashRow,
+  .chatLine,
+  .callLine {
+    gap: 8px;
+    font-size: 13px;
+  }
+  .cashRow b {
+    font-size: 12px;
+    max-width: 40%;
+  }
+  .cashTabs button {
+    font-size: 13px;
+  }
+  .personButtons {
+    margin-left: 0;
+    gap: 2px;
+  }
+  .personButtons button {
+    font-size: 12px;
+    padding: 10px 8px;
+  }
+  .myContact {
+    padding: 11px;
+  }
+  .myContact strong,
+  .personTop strong {
+    font-size: 14px;
+  }
+  .deviceApp .softBtn {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .dialer {
+    grid-template-columns: 100%;
+  }
+  .dialPad button {
+    height: 51px;
+    width: 51px;
+  }
+  .phone1 .appWindow,
+  .phone2 .appWindow {
+    padding: 10px;
+  }
+  .simShelf .simPkgCard {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+  }
+  .simShelf .simChip {
+    grid-row: span 2;
+    font-size: 13px;
+    padding: 10px;
+  }
+  .simShelf .simPkgCard h3 {
+    display: none;
+  }
+  .simShelf .simPkgCard .kvRow {
+    display: block;
+    font-size: 12px;
+  }
+  .simShelf .simPkgCard .kvVal {
+    display: block;
+  }
+  .simShelf .simPkgCard button {
+    grid-column: span 2;
+  }
+  .simShelf .simPkgCard p {
+    font-size: 12px;
+  }
+  .planPreview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .deviceApp .simMarketGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .deviceApp.phone2 .simPkgCard {
+    padding: 10px;
+    overflow-wrap: anywhere;
+  }
+  .deviceApp.phone2 .simPkgCard h3 {
+    font-size: 15px;
+    margin: 0;
+  }
+  .deviceApp.phone2 .simPkgCard .kvRow {
+    display: block;
+  }
+  .deviceApp.phone2 .simPkgCard .kvVal {
+    display: block;
+  }
+  .deviceApp.phone2 .simPkgCard button {
+    font-size: 12px;
+    padding: 8px 5px;
+  }
+  .qualityModes button {
+    font-size: 11px;
+  }
+}
