@@ -119,14 +119,14 @@ const $ = (s) => document.querySelector(s),
       ? ["localhost", "127.0.0.1"].includes(location.hostname)
       : !__EMPIRE_ONLINE__;
 const nav = [
-    "Home",
+    "HQ",
     "Businesses",
     "Properties",
     "Markets",
-    "Vehicles",
+    "Showroom",
     "Mobile",
-    "My Records",
-    "Profile & Support",
+    "Ledger",
+    "Profile",
   ],
   ni = [
     "House",
@@ -581,49 +581,78 @@ function notify(msg) {
     } catch {}
   }
 }
-function tycoonRank(worth) {
-  if (worth >= 5000000) return "Empire Titan";
-  if (worth >= 1000000) return "Metro Mogul";
-  if (worth >= 250000) return "Venture Baron";
-  if (worth >= 50000) return "Rising Founder";
-  return "Street Starter";
+function tycoonTier(worth) {
+  const tiers = [
+    { level: 1, title: "Street Starter", min: 0, next: 50000 },
+    { level: 2, title: "Rising Founder", min: 50000, next: 250000 },
+    { level: 3, title: "Venture Baron", min: 250000, next: 1000000 },
+    { level: 4, title: "Metro Mogul", min: 1000000, next: 5000000 },
+    { level: 5, title: "Empire Titan", min: 5000000, next: 10000000 },
+  ];
+  let cur = tiers[0];
+  for (const t of tiers) {
+    if (worth >= t.min) cur = t;
+  }
+  const span = Math.max(1, cur.next - cur.min);
+  const pct =
+    cur.level === 5
+      ? 100
+      : Math.max(4, Math.min(100, Math.round(((worth - cur.min) / span) * 100)));
+  return { ...cur, pct };
 }
 function render() {
   if (updateState) return renderUpdateGate();
-  let n = (i) =>
+  let n = (i, cls = "") =>
     button(
       icon(ni[i]) + "<span>" + nav[i] + "</span>",
       "nav:" + i,
-      section === i ? "active" : "",
+      (section === i ? "active " : "") + cls,
     );
   const activeErr = errorLog.length && errorLog[0].id !== dismissedErrorId ? errorLog[0] : null;
   const mask = (v) => (hideBalance ? "••••" : v);
-  const rankTitle = tycoonRank(d.worth || 0);
+  const tier = tycoonTier(d.worth || 0);
   const myPos = d.directory.findIndex((u) => u.uid === p.uid) + 1;
+  const dueTax = (p.tax?.business || 0) + (p.tax?.property || 0) + (p.tax?.maintenance || 0);
   root.dataset.scene = section === 0 ? "dashboard" : "menu";
-  root.innerHTML = `<aside>${logo}<div class="sideLinks">${nav.map((_, i) => n(i)).join("")}</div><footer><div class="empireHudFoot"><small>TYCOON RANK</small><strong>${rankTitle}${myPos ? ` · #${myPos}` : ""}</strong><span>v${esc(APP_VERSION)} · ${local ? "Local Sandbox" : d.directory.length + " Founders"}</span></div></footer></aside>
- <main><header class="topBar">
-  <div class="playerChip" data-act="nav:7">
-    <div class="avatar">${esc(p.name.slice(0, 2).toUpperCase())}</div>
-    <div><strong>${esc(p.name)}</strong><small><i class="beacon"></i>${rankTitle} · ${local ? "Karachi" : d.directory.length + " Founders"}</small></div>
-  </div>
-  <button class="hudTreasury" data-act="app:0" title="Open Empire Pay">
-    <span class="hudCoin bc"><em>BC</em><b class="num">${mask(money(p.BC))}</b></span>
-    <span class="hudCoin wc"><em>WC</em><b class="num">${mask(money(p.WC))}</b></span>
-    <span class="hudCoin be"><em>BE</em><b class="num">${mask(money(p.BE))}</b></span>
-  </button>
-  <div class="headButtons">
-    ${button(icon("Wallet") + "<span>Pay</span>", "app:0", "ghostBtn headerPayBtn")}
-    ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
-    ${button(icon("Bell"), "alerts", "iconBtn")}
-    ${button(icon("AlertTriangle") + (errorLog.length ? `<em>${errorLog.length}</em>` : ""), "errors", "iconBtn errBtn" + (errorLog.length ? " hasErrors" : ""))}
-    ${button(icon("Power"), "logout", "iconBtn")}
-  </div>
- </header>
- ${activeErr ? `<div class="errorBanner" role="alert"><div class="errBannerBody">${icon("AlertTriangle")}<div><span class="errCode">${esc(activeErr.code)}</span><strong>${esc(activeErr.message)}</strong><small>${esc(activeErr.source)} · ${date(activeErr.time)}</small></div></div><div class="errBannerActions">${button("Details", "errors", "ghostBtn")}${button("Dismiss", "dismissError", "linkBtn")}</div></div>` : ""}
- ${localStorage.retry ? button("Unresolved request · Review", "nav:7") : ""}
- ${[home, businessesView, propertiesView, market, garage, mobile, records, profileAndSupport][section]()}</main>
- <nav>${[0, 1, 2, 5].map(n).join("")}${button(icon("Menu") + "<span>More</span>", "more")}</nav>`;
+  root.innerHTML = `<div class="gameShell">
+  <header class="gameHud">
+    <button class="hudPlayer" data-act="nav:7" title="Founder Profile">
+      <div class="hudLevelCrest">
+        <span class="hudAvatar">${esc(p.name.slice(0, 2).toUpperCase())}</span>
+        <b class="hudLvlTag num">L${tier.level}</b>
+      </div>
+      <div class="hudPlayerMeta">
+        <div class="hudPlayerRow">
+          <strong>${esc(p.name)}</strong>
+          <span class="hudRankText">${tier.title}${myPos ? ` · #${myPos}` : ""}</span>
+        </div>
+        <div class="hudXpTrack" aria-label="Rank progress"><i style="width:${tier.pct}%"></i></div>
+      </div>
+    </button>
+    <button class="hudResources" data-act="app:0" title="Open Empire Pay">
+      <span class="resChip bc"><em>BC</em><b class="num">${mask(money(p.BC))}</b></span>
+      <span class="resChip wc"><em>WC</em><b class="num">${mask(money(p.WC))}</b></span>
+      <span class="resChip be"><em>BE</em><b class="num">${mask(money(p.BE))}</b></span>
+      <span class="resChip vault"><em>BANK</em><b class="num">${mask(money(p.bank))}</b></span>
+    </button>
+    <div class="hudControls">
+      ${button(icon("Wallet") + "<span>Pay</span>", "app:0", "gold hudPayBtn")}
+      ${button(icon("Mail") + (d.unread ? `<em>${d.unread}</em>` : ""), "app:4", "iconBtn")}
+      ${button(icon("Bell"), "alerts", "iconBtn")}
+      ${errorLog.length ? button(icon("AlertTriangle") + `<em>${errorLog.length}</em>`, "errors", "iconBtn errBtn hasErrors") : ""}
+      ${button(icon("Power"), "logout", "iconBtn")}
+    </div>
+  </header>
+  <main class="gameStage">
+    ${activeErr ? `<div class="errorBanner" role="alert"><div class="errBannerBody">${icon("AlertTriangle")}<div><span class="errCode">${esc(activeErr.code)}</span><strong>${esc(activeErr.message)}</strong><small>${esc(activeErr.source)} · ${date(activeErr.time)}</small></div></div><div class="errBannerActions">${button("Details", "errors", "ghostBtn")}${button("Dismiss", "dismissError", "linkBtn")}</div></div>` : ""}
+    ${localStorage.retry ? button("Unresolved request · Review", "nav:7", "ghostBtn") : ""}
+    ${[home, businessesView, propertiesView, market, garage, mobile, records, profileAndSupport][section]()}
+  </main>
+  <nav class="gameDock" aria-label="Game Navigation">
+    <div class="dockDesktop">${nav.map((_, i) => n(i, i === 5 && (d.unread || dueTax) ? "hasDot" : "")).join("")}</div>
+    <div class="dockMobile">${[0, 1, 2, 5].map((i) => n(i)).join("")}${button(icon("Menu") + "<span>More</span>", "more")}</div>
+  </nav>
+</div>`;
   paint();
   updateClock();
   if ($("#thread")) $("#thread").scrollTop = $("#thread").scrollHeight;
@@ -701,121 +730,118 @@ function home() {
       : next
         ? "detail:" + next.id
         : "nav:1";
+  const tier = tycoonTier(d.worth || 0);
+  const myPos = d.directory.findIndex((u) => u.uid === p.uid) + 1;
+  const dueTax =
+    (p.tax?.business || 0) + (p.tax?.property || 0) + (p.tax?.maintenance || 0);
   const wcEquiv = Math.round(d.worth / 4);
-  const quickItems = [
-    ["Business Market", "Store", "nav:1"],
-    ["Empire Pay", "Wallet", "app:0"],
-    ["Property Market", "Building2", "nav:2"],
-    ["Collect Rent", "Coins", "collectRent:all"],
-    ["Stock Market", "ChartNoAxesCombined", "nav:3"],
-    ["Crypto Market", "TrendingUp", "marketTab:1"],
-    ["Dealership", "Car", "nav:4"],
-    ["Messages", "MessageCircle", "app:4"],
-    ["Leaderboard", "Trophy", "app:6"],
-    ["My Records", "Files", "nav:6"],
+  const bizPerShift = active.reduce(
+    (sum, a) => sum + Math.max(0, (a.gross - a.cost) * (1 + (p.own[a.id].level - 1) * 0.12)),
+    0,
+  );
+  const rentPerShift = ownProp
+    .filter((a) => p.own[a.id]?.tenant)
+    .reduce((sum, a) => sum + Math.max(0, a.rent - a.cost), 0);
+  const topQuote = (d.q || [])[0];
+  const gameModes = [
+    ["Businesses", `${ownBiz.length}/${businesses.length} Owned`, "Briefcase", "nav:1", "toneGold"],
+    ["Properties", ownProp.length ? `${occupiedCount}/${ownProp.length} Leased` : `${houses.length} Listings`, "Building2", "nav:2", "toneMint"],
+    ["Stock & Crypto", topQuote ? `${topQuote.id} · ${money(topQuote.quote)} ${topQuote.c}` : "Live Quotes", "ChartNoAxesCombined", "nav:3", "toneSky"],
+    ["Vehicle Showroom", `${ownVeh.length}/${vehicles.length} Fleet`, "Car", "nav:4", "toneIndigo"],
+    ["Empire Pay", `${money(p.BC + p.bank)} BC`, "Wallet", "app:0", "toneAmber"],
+    ["Leaderboard", myPos ? `Rank #${myPos}` : "Founders Podium", "Trophy", "app:6", "toneCoral"],
+    ["Empire Tax", dueTax ? `${money(dueTax)} BC Due` : "All Clear", "Receipt", "app:8", "toneRose"],
+    ["Comms & Calls", d.unread ? `${d.unread} Unread` : "Messages & 5G", "MessageCircle", "app:4", "toneEmerald"],
   ];
   const bizList = ownBiz
     .slice(0, 4)
     .map((a) => {
       const o = p.own[a.id];
-      return `<button class="miniRow" data-act="detail:${a.id}"><div><strong>${a.name}</strong><small>Level ${o.level} · ${o.paused ? "Paused" : o.end ? "Upgrading" : "Operating"}</small></div><span class="num">${money(o.profit || 0)} BC</span></button>`;
+      return `<button class="miniRow" data-act="detail:${a.id}"><div><strong>${a.name}</strong><small>Level ${o.level} · ${o.paused ? "Paused" : o.end ? "Upgrading" : "Active"}</small></div><span class="num pos">${money(o.profit || 0)} BC</span></button>`;
     })
     .join("");
-  const recentLogs = d.logs.slice(0, 4);
-  const marketPreview = (d.q || [])
-    .slice(0, 3)
-    .map(
-      (a) =>
-        `<div class="mktStat"><small>${a.id} · ${a.c}</small><strong class="num">${money(a.quote)}</strong><span>${a.event}</span></div>`,
-    )
-    .join("");
-  return `<div class="dashHero">
-    <div class="heroMain">
-      <div class="heroCopy">
-        <h2>Welcome Back, ${esc(p.name)}!</h2>
-        <p>Build your empire across ${businesses.length} businesses, ${houses.length} properties, and ${vehicles.length} vehicles.</p>
-        <div class="heroActions">
-          ${button((!ownBiz.length ? "Let's Grow" : next ? "Expand: " + next.name : "Manage Empire") + icon("ChevronRight"), primaryAction, "gold")}
-          ${button(icon("Smartphone") + "Open Mobile", "nav:5", "ghostBtn")}
+  const recentLogs = d.logs.slice(0, 3);
+  return `<div class="tycoonArena">
+    <section class="empireWorldCard">
+      <div class="worldTop">
+        <div>
+          <span class="worldLevelKicker">LEVEL ${tier.level} · ${tier.title}</span>
+          <h2>${esc(p.name)}’s Empire HQ</h2>
+        </div>
+        <div class="worldWorthBox">
+          <small>EMPIRE NET WORTH</small>
+          <strong class="num">${d.worth.toLocaleString()} <em>BC</em></strong>
+          <span class="num">≈ ${wcEquiv.toLocaleString()} WC</span>
         </div>
       </div>
-      <div class="netWorthCard">
-        <small>${icon("TrendingUp")} NET WORTH</small>
-        <strong class="num">${d.worth.toLocaleString()} <em>BC</em></strong>
-        <p class="num">≈ ${wcEquiv.toLocaleString()} WC · ${totalAssets} assets</p>
+      <div class="worldProgress">
+        <div class="worldProgressMeta">
+          <span>Rank Progress</span>
+          <span class="num">${tier.level === 5 ? "Max Rank Reached" : `${d.worth.toLocaleString()} / ${tier.next.toLocaleString()} BC`}</span>
+        </div>
+        <div class="worldXpBar"><i style="width:${tier.pct}%"></i></div>
       </div>
-    </div>
-  </div>
-  <div class="kpiGrid">
-    <button class="kpiCard" data-act="app:0">
-      <div class="kpiIcon amber">${icon("Wallet")}</div>
-      <div class="kpiBody"><small>Empire Pay</small><strong class="num">${money(p.BC + p.bank)} BC</strong><span>Wallet + Bank · ${money(p.WC)} WC</span></div>
-      ${icon("ChevronRight")}
-    </button>
-    <button class="kpiCard" data-act="nav:1">
-      <div class="kpiIcon coral">${icon("Store")}</div>
-      <div class="kpiBody"><small>Your Businesses</small><strong class="num">${ownBiz.length} / ${businesses.length}</strong><span>${active.length} operating</span></div>
-      ${icon("ChevronRight")}
-    </button>
-    <button class="kpiCard" data-act="propTab:1">
-      <div class="kpiIcon goldTint">${icon("Building2")}</div>
-      <div class="kpiBody"><small>Properties & Assets</small><strong class="num">${totalAssets}</strong><span>${ownProp.length} homes (${occupiedCount} leased) · ${ownVeh.length} cars</span></div>
-      ${icon("ChevronRight")}
-    </button>
-    <button class="kpiCard" data-act="reportSheet">
-      <div class="kpiIcon mint">${icon("TrendingUp")}</div>
-      <div class="kpiBody"><small>Next Shift</small><strong class="num" ${first ? `id="countdown" data-seconds="${Math.max(0, Math.ceil((first - d.t) / 1000))}"` : ""}>${first ? "" : "Idle"}</strong><span>10-min cycle · Report</span></div>
-      ${icon("ChevronRight")}
-    </button>
-  </div>
-  ${
-    ownProp.length
-      ? `<article class="rentBar">
-    <div class="rentBarInfo">
-      <small>${icon("Building2")} PROPERTY RENT COLLECTION</small>
-      <div class="rentBarStats">
-        <div><span>Accrued Rent Ready</span><strong class="num pos" data-rent="all">+${money(readyRent)} BC</strong></div>
-        <div><span>Occupancy</span><strong class="num">${occupiedCount} / ${ownProp.length} Leased</strong></div>
-      </div>
-    </div>
-    <div class="rentBarActions">
-      ${occupiedCount ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "gold") : button("Find Tenants", "propTab:1", "gold")}
-      ${button("Manage Properties", "propTab:1", "ghostBtn")}
-    </div>
-  </article>`
-      : ""
-  }
-  <div class="dashGrid3">
-    <article class="glassPanel">
-      <div class="panelHead"><h3>${icon("TrendingUp")} Quick Access</h3>${button("Markets", "nav:3", "linkBtn")}</div>
-      <div class="quickGrid">${quickItems.map(([label, ic, act]) => button(`<span class="qIcon">${icon(ic)}</span><span>${label}</span>`, act, "quickTile")).join("")}</div>
-    </article>
-    <article class="glassPanel">
-      <div class="panelHead"><h3>${icon("Briefcase")} My Businesses</h3>${button("View All", "bizTab:1", "linkBtn")}</div>
-      ${ownBiz.length ? `<div class="miniList">${bizList}</div>` : `<div class="emptyHero">${icon("Briefcase")}<p>You don't own any business yet!</p>${button("Buy Your First Business", "detail:B0", "gold")}</div>`}
-    </article>
-    <article class="glassPanel">
-      <div class="panelHead"><h3>${icon("Bell")} Notifications</h3>${button("View All", "nav:6", "linkBtn")}</div>
-      <div class="miniList">${recentLogs.length ? recentLogs.map((l) => `<button class="miniRow" data-act="receipt:${l.id}"><div><strong>${esc(l.label)}</strong><small>${date(l.t)}</small></div><span class="num ${l.delta > 0 ? "pos" : l.delta < 0 ? "neg" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</span></button>`).join("") : blank("No transactions yet.")}</div>
-    </article>
-  </div>
-  <div class="dashGrid2">
-    <article class="glassPanel opsBanner">
-      <div class="bannerCopy">
-        <small>EMPIRE COMMAND · LIVE</small>
-        <h3>Portfolio & Operations Hub</h3>
-        <p>Settle 10-minute business shifts, collect property rent in BC & WC, and manage taxes inside Mobile.</p>
-        <div class="heroActions">
-          ${button("Explore Businesses" + icon("ChevronRight"), "nav:1", "gold")}
-          ${button(icon("Receipt") + "Empire Tax", "app:8", "ghostBtn")}
+      <div class="worldPillars">
+        <div class="pillarBox">
+          <span>Shift Yield</span>
+          <strong class="num pos">+${Math.round(bizPerShift + rentPerShift).toLocaleString()} BC/10m</strong>
+        </div>
+        <div class="pillarBox">
+          <span>Next Payout</span>
+          <strong class="num" ${first ? `id="countdown" data-seconds="${Math.max(0, Math.ceil((first - d.t) / 1000))}"` : ""}>${first ? "" : "Idle"}</strong>
+        </div>
+        <div class="pillarBox">
+          <span>Total Assets</span>
+          <strong class="num">${totalAssets} Owned</strong>
         </div>
       </div>
-    </article>
-    <article class="glassPanel">
-      <div class="panelHead"><h3>${icon("ChartNoAxesCombined")} Market Overview</h3>${button("View Details", "nav:3", "linkBtn")}</div>
-      <div class="mktStrip">${marketPreview}</div>
-    </article>
-  </div>`;
+      <div class="heroActions">
+        ${button((!ownBiz.length ? "Start First Business" : next ? "Expand: " + next.name : "Manage Businesses") + icon("ChevronRight"), primaryAction, "gold")}
+        ${ownProp.length && occupiedCount ? button(icon("Coins") + `Collect Rent (+${money(readyRent)} BC)`, "collectRent:all", "ghostBtn") : button(icon("Smartphone") + "Open Mobile", "nav:5", "ghostBtn")}
+        ${button(icon("TrendingUp") + "Shift Report", "reportSheet", "ghostBtn")}
+      </div>
+    </section>
+    <div class="tycoonOpsCol">
+      ${
+        ownProp.length
+          ? `<article class="vaultPulseCard">
+              <div class="panelHead"><h3>${icon("Coins")} Rent Vault</h3>${button("Manage", "propTab:1", "linkBtn")}</div>
+              <div class="vaultReadout">
+                <div><span>Ready to Collect</span><strong class="num pos" data-rent="all">+${money(readyRent)} BC</strong></div>
+                <div><span>Leased</span><strong class="num">${occupiedCount} / ${ownProp.length}</strong></div>
+              </div>
+              ${occupiedCount ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "gold") : button(icon("User") + "Lease Property", "propTab:1", "gold")}
+            </article>`
+          : `<article class="vaultPulseCard">
+              <div class="panelHead"><h3>${icon("Briefcase")} Next Empire Goal</h3>${button("Catalog", "nav:1", "linkBtn")}</div>
+              <p>${!ownBiz.length ? "Launch your first business to unlock 10-minute payouts and WC earnings." : "Acquire your first property to start accruing live rent every second."}</p>
+              ${button(!ownBiz.length ? "Buy Street Food Cart (B0)" : "Browse Properties", !ownBiz.length ? "detail:B0" : "nav:2", "gold")}
+            </article>`
+      }
+      <article class="glassPanel">
+        <div class="panelHead"><h3>${icon("Briefcase")} Active Businesses</h3>${button("All", "bizTab:1", "linkBtn")}</div>
+        ${ownBiz.length ? `<div class="miniList">${bizList}</div>` : blank("No businesses running yet.")}
+      </article>
+      <article class="glassPanel">
+        <div class="panelHead"><h3>${icon("Files")} Recent Activity</h3>${button("Ledger", "nav:6", "linkBtn")}</div>
+        <div class="miniList">${recentLogs.length ? recentLogs.map((l) => `<button class="miniRow" data-act="receipt:${l.id}"><div><strong>${esc(l.label)}</strong><small>${date(l.t)}</small></div><span class="num ${l.delta > 0 ? "pos" : l.delta < 0 ? "neg" : ""}">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${l.c}</span></button>`).join("") : blank("No transactions yet.")}</div>
+      </article>
+    </div>
+  </div>
+  <section class="tycoonModeSection">
+    <div class="panelHead"><h3>${icon("Crown")} Empire Zones</h3><span class="zoneSub">${totalAssets} Assets Active · Select a zone</span></div>
+    <div class="tycoonModeGrid">
+      ${gameModes
+        .map(([title, sub, ic, act, tone]) =>
+          button(
+            `<span class="modeIcon ${tone}">${icon(ic)}</span><span class="modeMeta"><strong>${title}</strong><small>${sub}</small></span>${icon("ChevronRight")}`,
+            act,
+            "tycoonModeTile",
+          ),
+        )
+        .join("")}
+    </div>
+  </section>`;
 }
 function reportSheet() {
   return `<div class="split">${box(
@@ -929,9 +955,13 @@ function catalog(arr, propertyActions = false) {
                     ? "Occupied · " + o.tenant
                     : "Vacant · Ready to lease"
                   : "Registered"
-              : a.minutes
-                ? a.minutes + " minutes · " + a.days + "d"
-                : a.desc || a.area || a.status || a.driver || a.kind;
+              : a.driver
+                ? `+${Math.max(0, a.gross - a.cost)} BC/10m · ${a.share}% WC · ${a.driver}`
+                : a.rent
+                  ? `+${Math.max(0, a.rent - a.cost)} BC/10m · ${a.area}`
+                  : a.minutes
+                    ? a.minutes + " minutes · " + a.days + "d"
+                    : a.desc || a.status || a.kind;
           if (propertyActions && o && a.rent) {
             const netRate = (a.rent - a.cost).toFixed(2);
             const ready = accruedRent(a, o);
