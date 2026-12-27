@@ -1,5 +1,5 @@
 export const APP_VERSION = "1.0.0";
-export const UPDATE_NOTES = "Offline income is 20% for up to 24 hours. Exchange BC to WC only. Reports go to private support.";
+export const UPDATE_NOTES = "Player marketplace, ten Empire cards, BC prepaid, market charts and admin cashback.";
 export function getMinVersion() {
   return APP_VERSION;
 }

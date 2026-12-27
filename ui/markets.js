@@ -1,3 +1,13 @@
+import {marketRate,ECONOMY_CONFIG} from "../economy.config.js";
+function netPnl(a,h){
+ const gross=a.quote*h.qty;
+ return gross-Math.ceil(gross*marketRate(a))-h.basis;
+}
+function spark(m){
+ const lo=Math.min(...m.history),hi=Math.max(...m.history);
+ const points=m.history.map((q,i)=>[i*2,20-18*(q-lo)/(hi-lo||1)]);
+ return `<svg class="microTrend" viewBox="0 0 58 22" aria-hidden="true"><polyline points="${points.join(" ")}" stroke="${m.quote>=m.history[0]?"#56e6b4":"#ff758d"}" stroke-width="1.6" fill="none"/></svg>`;
+}
 import {
   icon,
   esc,
@@ -31,7 +41,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
               ? `<div class="mobPosStack">${held
                   .map((a) => {
                     const h = p.hold[a.id];
-                    const pnl = a.quote * h.qty - h.basis;
+                    const pnl = netPnl(a,h);
                     return `<article class="glassSubCard">
                       <div class="panelHead">
                         <div><strong>${esc(a.id)}</strong><small>${esc(a.name)}</small></div>
@@ -52,7 +62,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
                     ${held
                       .map((a) => {
                         const h = p.hold[a.id];
-                        const pnl = a.quote * h.qty - h.basis;
+                        const pnl = netPnl(a,h);
                         return `<tr>
                           <td><strong>${esc(a.id)}</strong><small>${esc(a.name)}</small></td>
                           <td class="num">${h.qty}</td>
@@ -79,21 +89,27 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
   const h = active
     ? p.hold[active.id] || { qty: 0, basis: 0 }
     : { qty: 0, basis: 0 };
-  const pnl = active ? active.quote * h.qty - h.basis : 0;
+  const pnl = active ? netPnl(active,h) : 0;
   const series=active?.history.slice(-chartMinutes) || [];
   const firstPt = series[0] ?? active?.quote ?? 0;
   const deltaPct =
     firstPt > 0 ? (((active.quote - firstPt) / firstPt) * 100).toFixed(2) : "0.00";
   const up = Number(deltaPct) >= 0;
 
+  const risers=instruments.filter(m=>m.quote>m.history[0]).length;
+  const remaining=Math.max(0,ECONOMY_CONFIG.dailyMarketCapBC*100-(p.tradeVolume||0));
+  const ribbon=`<div class="spotRibbon"><div><small>${tab?"DIGITAL ASSETS":"EQUITIES"} · SPOT</small><strong>${tab?"Crypto":"Shares"}</strong></div>
+  <div><small>Available</small><b>${money(p[targetCur])} ${targetCur}</b></div>
+  <div><small>Rising · 29m</small><b>${risers} / ${instruments.length}</b></div>
+  <div><small>Buy limit left</small><b>${money(remaining)} BC eq.</b></div></div>`;
   if (isMobile) {
-    return `<div class="mobSectionStack exchange">
+    return `<div class="mobSectionStack exchange spot ${tab?"digital":"stock"}">${ribbon}
       ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
       <div class="mobChipScroller">
         ${instruments
           .map((m) =>
             button(
-              `${esc(m.id)} · ${money(m.quote)} ${m.c}`,
+              `<b>${esc(m.id)}</b>${spark(m)}<small>${money(m.quote)} ${m.c}</small>`,
               "selectMarket:" + m.id,
               `chipBtn ${active?.id === m.id ? "active" : ""}`,
             ),
@@ -120,7 +136,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
                 <div class="snapCell"><small>Held</small><strong class="num">${h.qty}</strong></div>
               </div>
               ${row("Position Value", `<span class="num">${money(active.quote * h.qty)} ${active.c}</span>`)}
-              ${row("Unrealized P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
+              ${row("After-fee P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
               <div class="actionCluster">
                 ${button(icon("TrendingUp") + `Buy ${active.id} (+${pct})`, "Buy:" + active.id, "btnPrimary")}
                 ${h.qty ? button(`Sell ${active.id} (-${pct})`, "Sell:" + active.id, "btnAccent") : ""}
@@ -131,7 +147,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     </div>`;
   }
 
-  return `<div class="workspaceShell exchange">
+  return `<div class="workspaceShell exchange spot ${tab?"digital":"stock"}">${ribbon}
     <div class="sectorToolbar glassPanel">
       ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
       <small class="mutedProse">Live minute quotes · ${pct} tax per trade</small>
@@ -146,7 +162,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
               const base = m.history?.[0] ?? m.quote;
               const pct = base > 0 ? (((m.quote - base) / base) * 100).toFixed(1) : "0.0";
               return button(
-                `<div class="rosterMeta"><strong>${esc(m.id)}</strong><small>${esc(m.event)}</small></div><div class="rightStack"><strong class="num">${money(m.quote)} ${m.c}</strong><small class="num ${Number(pct) >= 0 ? "pos" : "neg"}">${Number(pct) >= 0 ? "+" : ""}${pct}%</small></div>`,
+                `<div class="rosterMeta"><strong>${esc(m.id)}</strong><small>${esc(m.event)}</small></div>${spark(m)}<div class="rightStack"><strong class="num">${money(m.quote)} ${m.c}</strong><small class="num ${Number(pct) >= 0 ? "pos" : "neg"}">${Number(pct) >= 0 ? "+" : ""}${pct}%</small></div>`,
                 "selectMarket:" + m.id,
                 `rosterRow ${active?.id === m.id ? "selected" : ""}`,
               );
@@ -181,7 +197,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
               <h3>${esc(active.id)} Ticket</h3>
               ${row("Units held", `<span class="num">${h.qty}</span>`)}
               ${row("Average Basis", `<span class="num">${money(h.qty ? h.basis / h.qty : 0)} ${active.c}</span>`)}
-              ${row("Unrealized P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
+              ${row("After-fee P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
               ${row("Buy tax",pct)}
               ${row("Sell tax",pct)}
               <div class="orderBtns">
@@ -201,9 +217,10 @@ function pricePlot(series,minutes,up){
  const pts=series.map((v,i)=>[i*494/(series.length-1),hi===lo?100:184-168*(v-lo)/(hi-lo)]);
  const y=pts.at(-1)[1];
  return `<div class="pricePlot">
- <div class="windows"><b>● 1m quotes</b>${[5,15,30].map(n=>button(n+"m","window:"+n,n===minutes?"current":"")).join("")}</div>
+ <div class="windows"><b>● 60s ticks</b>${[5,15,30].map(n=>button(n+"m","window:"+n,n===minutes?"current":"")).join("")}</div>
  <svg viewBox="0 0 500 200" preserveAspectRatio="none" role="img" aria-label="${minutes} minute price history">
  <defs><linearGradient id="priceWash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${tone}" stop-opacity=".34"/><stop offset="1" stop-color="${tone}" stop-opacity=".01"/></linearGradient></defs>
+ ${pts.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="2" fill="${tone}"/>`).join("")}
  <polygon fill="url(#priceWash)" points="0,200 ${pts.join(" ")} 494,200"/>
  <path stroke="${tone}" stroke-dasharray="4 4" opacity=".6" d="M0 ${y}H500"/>
  <polyline fill="none" stroke="${tone}" stroke-width="2.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts.join(" ")}"/>

@@ -1,4 +1,5 @@
 const day=86400000, hour=3600000;
+import {activeCard} from "./campaigns.js";
 export const targets=[25000,100000,1000000,5000000,100000000,1000000000];
 export const tasks={collect:"Collect profit or rent",buy:"Acquire an asset",upgrade:"Fund an upgrade",trade:"Execute a market order",repair:"Maintain an asset"};
 export function eventAt(t){
@@ -25,7 +26,11 @@ export function begin(p,t,journal){
  if(hours>0){
   const units=b.eligible+(hours-1)*p.bank+b.dust;
   if(!Number.isSafeInteger(units))throw Error("Invalid interest balance");
-  const amount=Math.floor(units/400);
+  const card=activeCard(p);
+  const bonusHours=card?Math.max(0,hours-Math.ceil(Math.max(0,p.cardSince-b.since)/hour)):0;
+  const bonusUnits=bonusHours===hours?units-b.dust:bonusHours*p.bank;
+  const bonus=Math.floor(bonusUnits*(card?.bonus||0)/100000);
+  const amount=Math.floor(units/400)+bonus;
   b.since+=hours*hour;b.eligible=p.bank;b.dust=units%400;
   if(amount){
    journal(p,"interest"+b.since,t,"Bank interest","BC",amount);
@@ -34,7 +39,7 @@ export function begin(p,t,journal){
  }
 }
 export function complete(p,t,op,asset){
- const key=op==="buy"&&asset?op:op.startsWith("repair")?"repair":op==="collectProfit"||op==="collectRent"?"collect":op;
+ const key=(op==="buy"||op==="buyAd")&&asset?"buy":op.startsWith("repair")?"repair":op==="collectProfit"||op==="collectRent"?"collect":op;
  if(!Object.hasOwn(tasks,key)||p.daily.done[key])return;
  p.daily.done[key]=t;
  notify(p,key+p.daily.day,t,"Goal ready · "+tasks[key],0);
@@ -67,7 +72,7 @@ export function reputation(o,t,net){
 
 export function financialReport(p,requested,item){
  const keys=Object.keys(p.months),key=keys.includes(requested)?requested:keys.at(-1);
- const totals={"Cash in":0,"Cash out":0,"Net change":0,"Business sales (adjusted)":0,"Operating costs":0,"Business net":0,"Rent net":0,"Asset spending":0,"Vehicle spending":0,"Stock P/L":0,"Crypto P/L":0,"Taxes and fees":0};
+ const totals={"Cash in":0,"Cash out":0,"Net change":0,"Business sales (adjusted)":0,"Operating costs":0,"Business net":0,"Rent net":0,"Marketplace buys":0,"Marketplace sales":0,"Asset spending":0,"Vehicle spending":0,"Stock P/L":0,"Crypto P/L":0,"Taxes and fees":0};
  const major=[];
  for(const l of Object.values(p.log)){
   if(l.id==="grant"||l.t<p.months[key].since||new Date(l.t).toISOString().slice(0,7)!==key)continue;
@@ -87,7 +92,9 @@ export function financialReport(p,requested,item){
   if(l.principal!==undefined&&l.isTaxReceipt)totals["Taxes and fees"]-=value;
   if(l.fee)totals["Taxes and fees"]+=l.fee*scale;
   const a=item(l.ref);
-  if(value<0&&a&&(a.driver||a.rent||a.kind==="Vehicle"))totals[a.kind==="Vehicle"?"Vehicle spending":"Asset spending"]-=value;
+  if(l.marketBuy)totals["Marketplace buys"]-=value;
+  else if(l.marketSale)totals["Marketplace sales"]+=value;
+  else if(value<0&&a&&(a.driver||a.rent||a.kind==="Vehicle"))totals[a.kind==="Vehicle"?"Vehicle spending":"Asset spending"]-=value;
   if(value)major.push({label:l.label,value});
  }
  return {key,totals,major:major.sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)).slice(0,5)};

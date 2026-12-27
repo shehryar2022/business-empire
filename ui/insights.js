@@ -39,6 +39,6 @@ export function reports(p,report){
  row("Assets",m.start.assets+" → "+m.end.assets)+row("Estimated worth",m.start.value+" → "+m.end.value+" BC")+
  row("Previous recorded month change",prev?(prev.end.value-prev.start.value)+" BC":"Unavailable")+
  '<h3>Cash flow · BC equivalent</h3>'+chart+Object.entries(totals).map(([k,v])=>row(k,money(v))).join("")+
- '<p>Operating and trade breakdowns are included for context. Only wallet and bank movements count toward cash flow. Marketplace records unavailable.</p><h3>Largest movements</h3>'+
+ '<p>Operating and trade breakdowns are included for context. Only wallet and bank movements count toward cash flow.</p><h3>Largest movements</h3>'+
  major.map(a=>row(esc(a.label),money(a.value)+" BC eq.")).join("");
 }

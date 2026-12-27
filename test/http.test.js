@@ -130,11 +130,11 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
 
     assert.equal((await callApi({ op: "buy", ref: "S0" }, sender.sid, "tab-sender")).status, 200);
     assert.equal((await callApi({ op: "buy", ref: "D00" }, sender.sid, "tab-sender")).status, 200);
-    const exRes = await callApi({ op: "exchange", from: "BC", c: "WC", qty: 6000 }, sender.sid, "tab-sender");
+    const exRes = await callApi({ op: "exchange", from: "BC", c: "WC", qty: 3000 }, sender.sid, "tab-sender");
     assert.equal(exRes.status, 200);
     const simLoaded = await callApi({ op: "simLoad", qty: 1200 }, sender.sid, "tab-sender");
     assert.equal(simLoaded.status, 200);
-    assert.equal(simLoaded.data.me.sim.balance, 120000);
+    assert.equal(simLoaded.data.me.sim.prepaid, 117000);
 
     const lookup = await callApi({ op: "lookupRecipient", to: recUid }, sender.sid, "tab-sender");
     assert.equal(lookup.status, 200);
@@ -143,8 +143,8 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
 
     const simTx = await callApi({ op: "simTransfer", to: recUid, qty: 1000 }, sender.sid, "tab-sender");
     assert.equal(simTx.status, 400);
-    assert.match(simTx.data.error,/earned/);
-    assert.equal((await callApi({op:"view"}, sender.sid,"tab-sender")).data.me.sim.balance,120000);
+    assert.match(simTx.data.error,/removed/);
+    assert.equal((await callApi({op:"view"}, sender.sid,"tab-sender")).data.me.sim.prepaid,117000);
 
     const recAfter = await callApi({ op: "view" }, recPlayer.sid, "tab-rec");
     assert.equal(recAfter.data.me.bank, recBankBefore);

@@ -1077,3 +1077,21 @@
     font-size: 11px;
   }
 }
+.osDock button{min-width:0;padding:4px 1px}
+.bazaar{display:grid;gap:12px;background:#eef7f4;color:#143530;border-radius:18px;padding:15px;min-width:0}
+.bazaar h2,.bazaar h3,.bazaar p{color:inherit;margin:0}
+.bazaar summary,.bazaar small{color:#08735d;font-weight:700}
+.bazaar button,.bazaar input,.bazaar select{background:white;color:#124638;border:1px solid #a9c8be;padding:9px;border-radius:10px;max-width:100%;min-width:0}
+.bazaar .btnPrimary{background:#096850;color:white}
+#adGrid,.cardGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,208px),1fr));gap:10px}
+.marketAd,.cardGrid article{border-radius:15px;padding:15px;background:white;box-shadow:0 4px 15px #071b2914}
+.marketAd strong{font-size:20px;color:#08735d}
+.marketAd button{margin:8px 5px 0 0}
+.cardGrid article{background:linear-gradient(135deg,hsl(var(--tone) 50% 33%),#081028 85%);border:1px solid #ffffff40;color:white}
+.cardGrid article p{font-size:13px;margin:8px 0}
+.cardGrid h3{font-size:22px;color:#ffde94}
+.cardGrid .creditFace{position:relative;overflow:hidden;border:1px solid #fff4;box-shadow:inset 0 1px 0 #fff3,0 8px 14px #0003}
+.cardGrid .creditFace.WC{background:linear-gradient(125deg,#17605f,#073943 45%,#126e80)}
+.cardGrid .creditFace.BE{background:radial-gradient(ellipse at top right,#955de5,transparent 55%),linear-gradient(110deg,#110e22,#402969);border-color:#edd6ff89}
+.cardGrid .creditFace:last-child{background:radial-gradient(ellipse at top right,#957137,transparent 60%),#15151e;border-color:#fec96c}
+.metalChip{height:23px;width:31px;border-radius:6px;margin:10px 0;background:linear-gradient(90deg,transparent 30%,#654417aa 31%,transparent 34% 66%,#654417aa 68%,transparent 70%),linear-gradient(150deg,#c59239,#ffedaf,#d8a856);box-shadow:inset 0 1px #fff7}

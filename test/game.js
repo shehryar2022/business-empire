@@ -1,3 +1,4 @@
+import {campaign} from "../campaigns.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -312,7 +313,7 @@ test("9. Shared market: 8% crypto and 2.5% shares, no round-trip profit", () => 
   }
 });
 
-test("10. SIM tiers, custom 9-digit number, prepaid load, active-package SIM transfer (2.5%), D00 (3,000 BC + 2.5%), & Executive free pack", () => {
+test("10. SIM tiers, custom 9-digit number, prepaid load, retired SIM transfers, D00 (3,000 BC + 2.5%), & Executive free pack", () => {
   let { act, p, advance } = fixture();
   assert.throws(() => act("customSim", { simNumber: "311223344" }));
 
@@ -326,19 +327,14 @@ test("10. SIM tiers, custom 9-digit number, prepaid load, active-package SIM tra
   const wcStart = 10000000; // 100,000 WC
   p().WC = wcStart;
 
-  // Prepaid SIM load validation: < 1,000 WC or > 100,000 WC rejected
-  assert.throws(() => act("simLoad", { qty: 999 }));
-  assert.throws(() => act("simLoad", { qty: 100001 }));
-
-  // Load 2,000 WC -> costs 2,000 + 2.5% (50) = 2,050 WC
-  a = act("simLoad", { qty: 2000 }).me;
-  assert.equal(a.sim.balance, 200000);
-  assert.equal(a.WC, wcStart - 205000);
-
-  // SIM-to-BC-Bank transfer REJECTS before an active package is purchased (recipient does NOT need a SIM)
-  const bPubId = act("view", {}, B).me.publicId;
-  assert.throws(() => act("simTransfer", { to: bPubId, qty: 1000 }), /active sim package/i);
-
+  const bPubId=act("view",{},B).me.publicId;
+  const before=p().BC;
+  assert.throws(()=>act("simLoad",{qty:99}));
+  assert.throws(()=>act("simLoad",{qty:100001}));
+  a=act("simLoad",{qty:2000}).me;
+  assert.equal(a.sim.prepaid,195000);
+  assert.equal(a.BC,before-200000);
+  assert.equal(a.WC,wcStart);
   // Server-authoritative recipient lookup validates valid recipient and rejects unknown/self
   const lookupRes = act("lookupRecipient", { to: bPubId });
   assert.equal(lookupRes.validatedRecipient.publicId, bPubId);
@@ -357,30 +353,8 @@ test("10. SIM tiers, custom 9-digit number, prepaid load, active-package SIM tra
   assert.equal(packRes.simPolicy.maxPerTransfer, 10000);
   assert.equal(packRes.simPolicy.dailyAmount, 20000);
 
-  // SIM-to-BC-Bank transfer (2.5% fee): send 1,000 -> deducts 1,025 from A's SIM balance, credits 1,000 BC to B's BC Bank (B has NO SIM)
-  const bBankBefore = p(B).bank;
-  assert.throws(() => act("simTransfer",{to:bPubId,qty:10},A,false), /Google/);
-  assert.throws(()=>act("simTransfer",{to:bPubId,qty:1000}),/earned/);
-  p().earned=150000;
-  const xferRes = act("simTransfer", { to: bPubId, qty: 1000 });
-  assert.equal(xferRes.me.earned,50000);
-  assert.equal(xferRes.me.sim.balance, 200000 - 102500);
-  const bView = act("view", {}, B);
-  assert.equal(bView.me.bank, bBankBefore + 100000);
-  assert.equal(bView.me.sim, undefined, "Recipient without SIM still receives in BC Bank");
-  assert.ok(bView.logs.some((l) => l.simToBank && l.bankDelta === 100000), "Recipient transaction history records BC Bank credit");
-  assert.ok(xferRes.logs.some((l) => l.simToBank && l.simDelta === -102500 && l.txId?.startsWith("STX-")), "Sender transaction history records STX receipt");
-  assert.equal(xferRes.simPolicy.usedTodayCount, 1);
-  assert.equal(xferRes.simPolicy.usedTodayAmount, 1000);
-
-  // Give B a SIM too and verify a subsequent SIM transfer to B's SIM/UID STILL goes to B's BC Bank and NEVER to B's SIM balance
-  act("buy", { ref: "S0" }, B);
-  const bSimId = act("view", {}, B).me.sim.id;
-  act("simTransfer", { to: bSimId, qty: 500 });
-  const bAfterSecond = act("view", {}, B).me;
-  assert.equal(bAfterSecond.bank, bBankBefore + 150000);
-  assert.equal(bAfterSecond.sim.balance, 0, "Recipient SIM monetary balance must NEVER receive SIM transfers");
-
+  assert.throws(()=>act("simTransfer",{to:bPubId,qty:100}),/removed/);
+  assert.equal(p(B).bank,0);
   // Expire D00 after 24h -> unused balances zeroed with zero rollover & "Package Expired" logged
   advance(1440);
   a = act().me;
@@ -416,14 +390,14 @@ test("11. Call, SMS & Data metering: active package strictly required; ZERO char
   p(B).WC = 500000;
   for (let uid of [A, B]) {
     act("buy", { ref: "S0" }, uid);
-    act("simLoad", { qty: 1000 }, uid); // 1,000 WC prepaid SIM each, NO package
+    act("simLoad", { qty: 1000 }, uid); // 1,000 BC recharge SIM each, NO package
   }
 
-  // Even with 1,000 WC loaded, calls, SMS, and Data MUST be rejected without an active package
+  // Even with 1,000 BC loaded, calls, SMS, and Data MUST be rejected without an active package
   assert.throws(() => act("dial", { to: B, sdp: "offer" }), /active sim package/i);
   assert.throws(() => act("message", { to: B, text: "No package" }), /active sim package/i);
   assert.throws(() => act("useData", { qty: 50, text: "Market Feed" }), /active sim package/i);
-  assert.equal(p(A).sim.balance, 100000);
+  assert.equal(p(A).sim.prepaid, 97500);
 
   // Activate D00 (500 MB, 20 min, 15 SMS) on both players
   act("buy", { ref: "D00" }, A);
@@ -435,8 +409,8 @@ test("11. Call, SMS & Data metering: active package strictly required; ZERO char
   assert.equal(act().calls[0].state, "Missed");
   assert.equal(p(A).sim.ms, 20 * m);
   assert.equal(p(B).sim.ms, 20 * m);
-  assert.equal(p(A).sim.balance, 100000);
-  assert.equal(p(B).sim.balance, 100000);
+  assert.equal(p(A).sim.prepaid, 97500);
+  assert.equal(p(B).sim.prepaid, 97500);
 
   // Rejected call: must NOT deduct
   const rejId = act("dial", { to: B, sdp: "offer2" }).calls[0].id;
@@ -466,13 +440,13 @@ test("11. Call, SMS & Data metering: active package strictly required; ZERO char
   act("end", { ref: connId }, A);
   assert.ok(p(A).sim.ms < 20 * m && p(A).sim.ms > 0);
   assert.ok(p(B).sim.ms < 20 * m && p(B).sim.ms > 0);
-  assert.equal(p(A).sim.balance, 100000);
-  assert.equal(p(B).sim.balance, 100000);
+  assert.equal(p(A).sim.prepaid, 97500);
+  assert.equal(p(B).sim.prepaid, 97500);
 
   // SMS deducts strictly 1 package SMS; WC balance stays untouched
   act("message", { to: B, text: "Hello Package SMS" });
   assert.equal(p(A).sim.sms, 14);
-  assert.equal(p(A).sim.balance, 100000);
+  assert.equal(p(A).sim.prepaid, 97500);
 
   // Blocked user cannot send SMS and loses 0 SMS
   act("block", { to: A }, B);
@@ -483,7 +457,7 @@ test("11. Call, SMS & Data metering: active package strictly required; ZERO char
   // Data usage consumes package MB cleanly and keeps WC balance untouched
   const dataRes = act("useData", { qty: 120, text: "Terminal Sync" });
   assert.equal(dataRes.me.sim.dataMb, 380);
-  assert.equal(dataRes.me.sim.balance, 100000);
+  assert.equal(dataRes.me.sim.prepaid, 97500);
   assert.ok(dataRes.me.sim.usage.some((u) => u.category === "data" && u.mb === 120));
 });
 
@@ -596,66 +570,17 @@ test("14. SIM catalog (+2.5% tax), authoritative BC/WC cycle rotation, independe
   assert.throws(() => act("useData", { qty: 10 }), /active sim package/i);
 });
 
-test("15. Multi-package MAX_ACTIVE_TIER transfer policy, rollback-safe rejection & UTC midnight reset", () => {
-  // Align seed to exact UTC midnight boundary (dayEpoch * 86,400,000) so +24h cleanly crosses 1 UTC day
-  const utcDayStart = Math.floor(1700000000000 / (24 * 60 * m)) * 24 * 60 * m;
-  let { act, p, advance } = fixture(utcDayStart);
-  p(A).BC = 50000000;
-  p(A).earned=200100000; p(B).earned=100000;
-  p(A).WC = 500000000;
-  act("buy", { ref: "S0" }, A);
-  act("buy", { ref: "S0" }, B);
-  const bSimId = act("view", {}, B).me.sim.id;
-  // Load 2,500,000 WC across 25 x 100k loads into A's SIM, then advance past 10s rate-limit window
-  for (let i = 0; i < 25; i++) act("simLoad", { qty: 100000 }, A);
-  advance(1);
-
-  // Activate D00 (3/d, 10k max, 20k daily) AND W02 (20/d, 250k max, 2,000,000 daily)
-  act("buy", { ref: "D00" }, A);
-  const res = act("buy", { ref: "W02" }, A);
-
-  // Policy must be MAX_ACTIVE_TIER (20/d, 250k max, 2M daily), NOT stacked/summed (23/d, 260k max, 2.02M)
-  assert.equal(res.simPolicy.policy, "MAX_ACTIVE_TIER");
-  assert.equal(res.simPolicy.transfersPerDay, 20);
-  assert.equal(res.simPolicy.maxPerTransfer, 250000);
-  assert.equal(res.simPolicy.dailyAmount, 2000000);
-
-  // Per-transfer ceiling check: 250,001 WC rejected without altering balance or counters
-  const balSnap = p(A).sim.balance;
-  assert.throws(() => act("simTransfer", { to: bSimId, qty: 250001 }, A), /max per-transfer/i);
-  assert.equal(p(A).sim.balance, balSnap);
-  assert.equal(p(A).sim.dailyTransfer.count, 0);
-
-  // Perform 8 transfers of 250,000 WC (= 2,000,000 WC daily cap)
-  for (let i = 0; i < 8; i++) act("simTransfer", { to: bSimId, qty: 250000 }, A);
-  const afterCap = act("view", {}, A);
-  assert.equal(afterCap.simPolicy.usedTodayCount, 8);
-  assert.equal(afterCap.simPolicy.usedTodayAmount, 2000000);
-  assert.equal(afterCap.simPolicy.remainingAmount, 0);
-
-  // 9th transfer (even 1 WC) blocked and must leave balance & daily counters unchanged
-  const balAtCap = p(A).sim.balance;
-  assert.throws(() => act("simTransfer", { to: bSimId, qty: 1 }, A), /daily sim transfer volume/i);
-  assert.equal(p(A).sim.balance, balAtCap);
-  assert.equal(p(A).sim.dailyTransfer.count, 8);
-  assert.equal(p(A).sim.dailyTransfer.amount, 2000000);
-
-  // Advance to next UTC day while W02 still has 6 days remaining -> daily limits reset cleanly!
-  advance(1440);
-  const nextDayRes = act("simTransfer", { to: bSimId, qty: 1000 }, A);
-  assert.equal(nextDayRes.simPolicy.usedTodayCount, 1);
-  assert.equal(nextDayRes.simPolicy.usedTodayAmount, 1000);
-
-  // Also test daily transfer count ceiling with standalone D00 (3/d) on player B
-  p(B).BC = 5000000;
-  p(B).WC = 500000;
-  act("simLoad", { qty: 1000 }, B);
-  act("buy", { ref: "D00" }, B);
-  const aSimId = p(A).sim.id;
-  for (let i = 0; i < 3; i++) act("simTransfer", { to: aSimId, qty: 100 }, B);
-  const bSnap = p(B).sim.balance;
-  assert.throws(() => act("simTransfer", { to: aSimId, qty: 100 }, B), /count limit/i);
-  assert.equal(p(B).sim.balance, bSnap);
+test("15. Prepaid has a hard cap per recharge and cannot fund transfers",()=>{
+ const {p,buy,act}=fixture();
+ buy("S0");p().BC=20000000;
+ const id=randomUUID();
+ for(let i=0;i<2;i++)assert.equal(act("simLoad",{qty:100000,id}).me.sim.prepaid,9750000);
+ const bc=p().BC;
+ const a=act("buy",{ref:"D00",prepaid:true}).me;
+ assert.equal(a.BC,bc);
+ assert.equal(a.sim.prepaid,9750000-307500);
+ assert.throws(()=>act("simTransfer",{to:B,qty:1}));
+ assert.equal(p(B).bank,0);
 });
 
 test("16. Rare 1% BC offer security: mid-cycle stability, server-private rolls, single-player lock & statistical 1% rate", () => {
@@ -1031,4 +956,103 @@ test("Demand event, reputation history and milestone persistence",()=>{
  assert.ok(act().me.achievements.worth1000000);
  p().BC=0;
  assert.ok(act().me.achievements.worth1000000);
+});
+
+test("Player exchange locks one asset, invalidates edits, prevents wash trades and duplicate payouts",()=>{
+ const {act,buy,p,advance}=fixture();
+ const ref="V11";
+ buy(ref);
+ const list=(qty,listing)=>{
+  const offer=act("prepareSale",{ref,ask:qty}).me.saleOffer.id;
+  advance(5/60);
+  return act("listAd",{ref,qty,listing,offer}).listings[0];
+ };
+ assert.throws(()=>list(599));
+ const first=list(800);
+ assert.throws(()=>act("sellAsset",{ref}));
+ const ad=list(900,first.key);
+ const args={to:A,ref,qty:900,listing:ad.key};
+ assert.throws(()=>act("buyAd",args,A));
+ assert.throws(()=>act("buyAd",args,C,false));
+ assert.throws(()=>act("buyAd",{...args,listing:first.key},B));
+ assert.throws(()=>act("buyAd",{...args,qty:100},B));
+ const before=p().BC;
+ const id=randomUUID();
+ for(let i=0;i<2;i++)act("buyAd",{...args,id},B);
+ assert.equal(p().BC,before+87750);
+ assert.equal(p(B).BC,910000);
+ assert.equal(p(B).own[ref].paidPrice,900);
+ assert.ok(!p().own[ref]);
+ assert.throws(()=>act("buyAd",args,C));
+ assert.throws(()=>act("listAd",{ref,qty:900},B),/relisted/);
+});
+test("10 cards, exact debits, single active benefit, no repeat free claim",()=>{
+ const {p,act,advance}=fixture();
+ p().BC=1e9;
+ p().WC=p().BE=1e8;
+ const start=p().BC;
+ for(let i=0;i<10;i++)act("cardBuy",{ref:"card"+i});
+ assert.equal(Object.keys(p().cards).length,10);
+ assert.equal(p().BC,start-1270000);
+ assert.throws(()=>act("cardBuy",{ref:"card0"}));
+ assert.throws(()=>act("cardBuy",{ref:"card10"}));
+ assert.equal(p().WC,1e8-3900000);assert.equal(p().BE,1e8-39000);
+ act("deposit",{qty:200000});
+ const before=p().BC;
+ advance(60);
+ assert.equal(act().me.BC,before+52000);
+ act("cardEquip",{ref:"card0"});
+ advance(60);
+ assert.equal(act().me.BC,before+52000+50200);
+});
+test("Global event admin, daily server time, inactivity, unique claims and expiry",()=>{
+ const {act,p,advance,now}=fixture();
+ assert.throws(()=>act("launchCashback"));
+ p(C).publicId="629315151";
+ const start=act("launchCashback",{},C).promotion.start;
+ assert.throws(()=>act("launchCashback",{},C));
+ const view=()=>act("view",{foreground:true,interaction:true,tabId:"active"});
+ view();advance(300);
+ assert.equal(view().me.cashback.ms,0);
+ assert.throws(()=>act("cashback",{start,day:0}));
+ for(let day=0;day<3;day++){
+  view();
+  for(let i=0;i<1200;i++){advance(.25);campaign({promotion:{start}},p(),now(),{op:"view",tabId:"active",interaction:true,foreground:true},false)}
+  const args={start,day,tabId:"active"};
+  const c=["BC","WC","BE"][day],balance=p()[c];
+  assert.equal(act("cashback",args).me[c],balance+[5000000,500000,100][day]);
+  assert.throws(()=>act("cashback",args));
+  advance((start+(day+1)*86400000-now())/60000);
+ }
+ assert.throws(()=>act("cashback",{start,day:2}));
+});
+test("Three active listing limit, 150% ceiling, cancel frees slot",()=>{
+ const {act,buy,p,advance}=fixture();
+ p().BC=p().WC=1e9;
+ function list(ref,qty){
+  const offer=act("prepareSale",{ref,ask:qty}).me.saleOffer.id;
+  advance(5/60);
+  return act("listAd",{ref,qty,offer}).listings;
+ }
+ for(const ref of ["V11","P0","B0","B1"])buy(ref);
+ assert.throws(()=>list("V11",1801));
+ const first=list("V11",1800)[0];
+ list("P0",5700);list("B0",1050);
+ assert.throws(()=>list("B1",1700),/Three/);
+ act("cancelAd",{listing:first.key,ref:"V11"});
+ assert.equal(list("B1",1700).length,3);
+});
+test("Crown card bonus respects eligibility and never multiplies losses",()=>{
+ function run(card){
+  const {act,buy,p,advance}=fixture();
+  p().BC=p().WC=p().BE=1e8;
+  if(card)act("cardBuy",{ref:"card9"});
+  act("deposit",{qty:8000});
+  buy("B0");advance(1440);
+  const u=act().me;
+  return [u.own.B0.profit,u.tax.principal.WC];
+ }
+ const base=run(false),vip=run(true);
+ assert.equal(vip[1],base[1]-Math.floor(base[1]*.08));
+ assert.ok(vip[0]>base[0]&&vip[0]<base[0]*1.025);
 });

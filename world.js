@@ -115,7 +115,7 @@ export async function runWorld({
       if (peer) parties.add(peer);
     }
     await read([...parties].map(person));
-    const world = { users: {}, messages: {}, calls: {} };
+    const world = { listings:index.listings||{},promotion:index.promotion,users: {}, messages: {}, calls: {} };
     for (const id of parties) {
       const rec = records.get(person(id));
       if (!rec) continue;
@@ -142,6 +142,8 @@ export async function runWorld({
         .map((pl) => pl.publicId);
       result = execute(world, uid, resolvedCmd, Date.now(), google);
       world.users[uid].loginType = provider;
+      index.listings=world.listings;
+      if(world.promotion)index.promotion=world.promotion;
     } catch (e) {
       if (!e.challengeChanged || cmd.op!=="bgVerify") return {error:e.message};
       // A wrong code must persist its attempt counter without committing any gameplay mutations.

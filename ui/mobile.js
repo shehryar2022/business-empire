@@ -1,3 +1,4 @@
+import {marketplace} from "./commerce.js";
 import {
   sims,
   packs,
@@ -58,8 +59,8 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
     ["Deposit", "Landmark", "wallet:deposit"],
     ["Withdraw", "Wallet", "wallet:withdraw"],
     ["Exchange", "Coins", "wallet:exchange"],
-    ["SIM to bank", "CardSim", "openSimTab:transfer"],
-    ["My card", "CreditCard", "empireCard"],
+    ["Prepaid", "CardSim", "openSimTab:prepaid"],
+    ["Credit cards", "CreditCard", "cards"],
     ["Pay tax", "Receipt", "payTab:tax"],
   ];
   const shortcuts = (start) =>
@@ -69,7 +70,7 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
         button(`<i>${icon(glyph)}</i>${label}`, act, "cashAction"),
       )
       .join("");
-  const overviewBody = `<small>Bank · 0.25% per completed hour on the minimum held balance. Interest pays to BC wallet.</small><div class="cashMenu">${shortcuts(4)}</div>`;
+  const overviewBody = `${button("My debit card","empireCard","btnGhost")}<small>Bank · 0.25% per completed hour on the minimum held balance. Interest pays to BC wallet.</small><div class="cashMenu">${shortcuts(4)}</div>`;
   const recent = d.logs.filter((entry) => !entry.shifts).slice(0, 6);
   const activity = `<section class="cashActivity"><div class="panelHead"><strong>Recent activity</strong>${button("See all", "nav:6", "cashLink")}</div>
     ${
@@ -181,7 +182,7 @@ function freePackCard(sim, now) {
   return `<div class="glassSubCard simPkgCard">
     <small class="tealText">Executive SIM Daily Complimentary Pack</small>
     <h3>${FREE_EXEC_PACK.dataMb} MB · ${FREE_EXEC_PACK.minutes}m Call · ${FREE_EXEC_PACK.sms} SMS</h3>
-    <p class="mutedProse">${FREE_EXEC_PACK.hours}h window · ${FREE_EXEC_PACK.transfersPerDay}/day SIM → Bank (${FREE_EXEC_PACK.maxPerTransfer.toLocaleString()} WC max). ${claimedToday ? "Already claimed today (UTC)." : activeFree ? "Currently active." : "Ready to claim free."}</p>
+    <p class="mutedProse">${FREE_EXEC_PACK.hours}h window · ${claimedToday ? "Already claimed today (UTC)." : activeFree ? "Currently active." : "Ready to claim free."}</p>
     ${!claimedToday && !activeFree ? button(icon("Package") + "Claim Free Daily Pack", "claimFreePack", "btnAccent") : ""}
   </div>`;
 }
@@ -231,7 +232,6 @@ function simPackageCard(a) {
     ${row("Total Checkout", `<strong class="num goldText">${money(totalCents)} ${cur}</strong>`)}
     ${row("Validity", `${a.days} Day${a.days > 1 ? "s" : ""}`)}
     ${row("Data / Call / SMS", `${formatDataMb(a.dataMb)} · ${a.minutes}m · ${a.sms} SMS`)}
-    ${row("Transfer Limits", `${a.transfersPerDay}/d · ${a.maxPerTransfer.toLocaleString()} max · ${a.dailyAmount.toLocaleString()}/d`)}
     </details>
     ${button(icon("Package") + `Buy · ${money(totalCents)} ${cur}`, "detail:" + a.id, a.isRare ? "btnAccent" : "btnPrimary")}
   </article>`;
@@ -274,7 +274,7 @@ function renderSimWorkspace({
     ${[
       ["home", "SIM Home"],
       ["market", "Marketplace"],
-      ["transfer", "SIM → Bank"],
+      ["prepaid", "Prepaid"],
       ["history", "SIM History"],
       ["hardware", "SIM Hardware"],
     ]
@@ -288,7 +288,7 @@ function renderSimWorkspace({
     ? `<div class="glassSubCard simLockBanner">
         <div>
           <strong class="warn">Active SIM Package Required</strong>
-          <small class="mutedProse">Calls, SMS messaging, SIM-to-BC-Bank transfers, and data sessions stay locked until a package is activated.</small>
+          <small class="mutedProse">Calls, SMS messaging, and data sessions stay locked until a package is activated.</small>
         </div>
         ${button(icon("Package") + "Browse Packages", "simTab:market", "btnPrimary")}
       </div>`
@@ -307,9 +307,9 @@ function renderSimWorkspace({
       </div>
       <div class="simHeroGrid">
         <div class="glassSubCard">
-          <small class="pos">SIM Monetary Balance (WC)</small>
-          <strong class="num pos heroStat">${money(sim.balance || 0)} WC</strong>
-          <small class="mutedProse">Transfers directly to Recipient BC Bank</small>
+          <small class="pos">Prepaid</small>
+          <strong class="num pos heroStat">${money(sim.prepaid || 0)} prepaid</strong>
+          <small class="mutedProse">Use for BC packages</small>
         </div>
         <div class="glassSubCard">
           <small>Package Validity Window</small>
@@ -317,9 +317,7 @@ function renderSimWorkspace({
           <small class="mutedProse">${policy.hasActivePackage ? "Max expiry " + date(sim.expiry) : "Activate any package"}</small>
         </div>
         <div class="glassSubCard">
-          <small>Daily SIM → Bank Quota (${esc(policy.policy)})</small>
-          <strong class="num heroStat">${policy.hasActivePackage ? `${policy.remainingCount}/${policy.transfersPerDay} left` : "Locked"}</strong>
-          <small class="mutedProse">${policy.hasActivePackage ? `Max ${policy.maxPerTransfer.toLocaleString()} WC/tx · ${policy.remainingAmount.toLocaleString()} WC/d left` : "Package required"}</small>
+          <small>Prepaid recharge</small><strong>100–100,000 BC</strong>
         </div>
       </div>
       <div class="simMeterStack">
@@ -338,7 +336,7 @@ function renderSimWorkspace({
       </div>
       <div class="actionCluster">
         ${button(icon("Package") + "Buy SIM Package", "simTab:market", "btnPrimary")}
-        ${button(icon("Send") + "Transfer SIM → BC Bank", "simTab:transfer", "btnAccent")}
+        ${button(icon("Send") + "Load prepaid", "simTab:prepaid", "btnAccent")}
         ${button(icon("History") + "SIM History", "simTab:history", "btnGhost")}
         ${button(icon("MessageCircle") + "Messages", "app:4", "btnGhost")}
         ${button(icon("Phone") + "Calls", "app:5", "btnGhost")}
@@ -366,7 +364,6 @@ function renderSimWorkspace({
                     <strong>${esc(pk.name)}</strong>
                     ${row("Data Remaining", `<span class="num">${formatDataMb(pk.dataMb)} / ${formatDataMb(pk.totalDataMb || pk.dataMb)}</span>`)}
                     ${row("Voice / SMS", `<span class="num">${Math.floor((pk.ms || 0) / 60000)}m · ${pk.sms || 0} SMS</span>`)}
-                    ${row("Transfer Tier", `<span class="num">${pk.transfersPerDay || 0}/d · ${(pk.maxPerTransfer || 0).toLocaleString()} max</span>`)}
                     <small class="mutedProse">Expires ${date(pk.expiresAt)}</small>
                   </div>`,
                 )
@@ -448,59 +445,11 @@ function renderSimWorkspace({
           <div class="simMarketGrid">${filteredStd.map(simPackageCard).join("")}</div>`
     }`;
 
-  // CRITICAL SIM-TO-BC-BANK TRANSFER DESK: Any player in directory is eligible as recipient (no recipient SIM required)
-  const recipients = others(d, p);
-  const transferView = `
-    ${lockedNotice}
-    <div class="splitPair">
-      <div class="glassSubCard">
-        <small class="goldText">SIM Monetary Balance → Recipient BC Bank Account</small>
-        <h3>Transfer to Player BC Bank</h3>
-        <p class="mutedProse">Debits your <strong>SIM Monetary Balance</strong> (+2.5% fee displayed separately) and credits the <strong>recipient's BC Bank Account</strong> immediately. Shared earned limit remaining ${money(p.earned)} BC. Google sign-in required to send.</p>
-        ${
-          !policy.hasActivePackage
-            ? `<p class="warn">Activate any SIM package before initiating transfers.</p>` +
-              button(
-                icon("Package") + "Choose SIM Package",
-                "simTab:market",
-                "btnPrimary",
-              )
-            : form(
-                "simTransfer",
-                (recipients.length
-                  ? '<select name="to">' +
-                    recipients
-                      .map(
-                        (u) =>
-                          `<option value="${dirId(u)}">${esc(u.name)} · UID ${dirId(u)}${u.simId ? " · SIM " + u.simId : " · BC Bank Ready"}</option>`,
-                      )
-                      .join("") +
-                    "</select>"
-                  : "") +
-                  '<input name="toManual" type="text" inputmode="numeric" pattern="\\d{9}" maxlength="9" placeholder="Or enter recipient 9-digit UID or SIM number" aria-label="Recipient 9-digit UID or SIM number">' +
-                  input(
-                    "qty",
-                    `Transfer Amount (Max ${policy.maxPerTransfer.toLocaleString()})`,
-                    "number",
-                  ),
-                "Verify Recipient & Preview Transfer",
-              )
-        }
-      </div>
-      <div class="glassSubCard">
-        <small class="tealText">Active Transfer Policy · ${esc(policy.policy)}</small>
-        ${row("Sender SIM Monetary Balance", `<strong class="num pos">${money(sim.balance || 0)} WC</strong>`)}
-        ${row("Destination Account", '<strong class="tealText">Recipient BC Bank</strong>')}
-        ${row("Transfers Today", `<span class="num">${policy.usedTodayCount} / ${policy.transfersPerDay}</span>`)}
-        ${row("Remaining Count", `<span class="num">${policy.remainingCount} transfers</span>`)}
-        ${row("Max Per Transfer", `<span class="num">${policy.maxPerTransfer.toLocaleString()}</span>`)}
-        ${row("Remaining Daily Volume", `<span class="num">${policy.remainingAmount.toLocaleString()} / ${policy.dailyAmount.toLocaleString()}</span>`)}
-        <div class="divider"></div>
-        <small class="kicker">Load Prepaid SIM Balance (${ECONOMY_CONFIG.simLoadMinWC.toLocaleString()}–${ECONOMY_CONFIG.simLoadMaxWC.toLocaleString()} WC + 2.5% Tax)</small>
-        ${form("simLoad", input("qty", "WC Amount (1000–100000)", "number"), "Load SIM WC")}
-      </div>
-    </div>`;
-
+  const prepaidView=`<div class="glassSubCard"><small>BC RECHARGE</small><h2>${money(sim.prepaid||0)} prepaid</h2>
+    <p>100–100,000 BC per load · 2.5% included. Spend prepaid on BC packages. No cash withdrawals.</p>
+    ${sim.balance?row("Previous WC credit preserved",money(sim.balance)+" WC"):""}
+    ${form("simLoad",'<input type="number" min="100" max="100000" name="qty" required placeholder="Enter BC amount">',"Review recharge")}
+    ${button("Browse packages","app:2","btnGhost")}</div>`;
   const usageEntries = (sim.usage || []).filter((u) => {
     if (simHistFilter === "all") return true;
     const cat = u.category || "";
@@ -543,7 +492,7 @@ function renderSimWorkspace({
         .join("")}
     </div>
     <div class="glassSubCard">
-      <small class="tealText">SIM Telecom &amp; Transfer Ledger (${usageEntries.length})</small>
+      <small class="tealText">SIM activity (${usageEntries.length})</small>
       ${
         usageEntries.length
           ? usageEntries
@@ -586,7 +535,7 @@ function renderSimWorkspace({
   const viewMap = {
     home: homeView,
     market: marketView,
-    transfer: transferView,
+    prepaid: prepaidView,
     history: historyView,
     hardware: hardwareView,
   };
@@ -619,7 +568,7 @@ export function renderMobileSection({
 
   const noSimBanner =
     activeApp === 1
-      ? `<div class="simIntro">${icon("CardSim")}<h2>Pick your SIM</h2><p>Get a number for calls, chats and transfers.</p></div>` +
+      ? `<div class="simIntro">${icon("CardSim")}<h2>Pick your SIM</h2><p>Get a number for calls, chats and data.</p></div>` +
         simCatalogList(sims, p)
       : `<div class="simIntro">${icon("Package")}<h2>Bundle shop</h2><p>Activate a SIM to buy data, voice and SMS bundles.</p>${button("Choose a SIM", "app:1", "btnPrimary")}</div><div class="planPreview">${packs
           .slice(0, 3)
@@ -757,6 +706,7 @@ export function renderMobileSection({
     renderMessages,
     renderCalls,
     renderSettings,
+    ()=>marketplace(d,p),
   ];
 
   const launcher = `<div class="osHome"><div class="osWidget"><small>EMPIRE OS · ${esc(myId(p))}</small>

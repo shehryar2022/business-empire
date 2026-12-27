@@ -1,3 +1,4 @@
+import {activeCard,cards,marketFee,listingRange,campaign,dayMs,rewards,needMs} from "./campaigns.js";
 import {financialReport,eventAt,notify,begin,complete,finishInsights,reputation,tasks} from "./insights.js";
 import { random } from "./entropy.js";
 import { createHash, randomInt, randomUUID } from "node:crypto";
@@ -604,11 +605,17 @@ function settle(p, t) {
         o.onlineMs=0;
         offlineMs+=shift-active;
         // Scale net operating results, including negative shifts. Carry sub-cent units.
-        const net=Math.round((gross-priorGross-(expense-priorExpense))*100);
+        const rawNet=Math.round((gross-priorGross-(expense-priorExpense))*100);
+        let net=rawNet;
+        if(a.driver&&net>0&&p.cardSince<=at-shift){
+          const bonus=net*(activeCard(p)?.profit||0)+(o.cardDust||0);
+          o.cardDust=bonus%1000;
+          net+=Math.floor(bonus/1000);
+        }
         const units=net*(shift+4*active)+(o.netDust||0);
         const paid=Math.round(units/(5*shift));
         o.netDust=units-paid*5*shift;
-        gross+=(paid-net)/100;
+        gross+=(paid-rawNet)/100;
         if(a.driver)reputation(o,at,paid);
         const wear=a.driver?ECONOMY_CONFIG.businessWearPerShift:ECONOMY_CONFIG.propertyWearPerShift;
         o.condition=Math.max(50,Math.round(((o.condition??100)-wear)*100)/100);
@@ -649,7 +656,8 @@ function settle(p, t) {
     for(let i=Math.min(30,periods);i>=1;i--){
       const at=o.taxAt-i*day;
       const bill=bills.get(at)||{BC:0,WC:0,BE:0};
-      for(const c of CURRENCIES)bill[c]+=daily[c];
+      const discount=p.cardSince<at?(activeCard(p)?.discount||0):0;
+      for(const c of CURRENCIES)bill[c]+=daily[c]-Math.floor(daily[c]*discount);
       bills.set(at,bill);
     }
   }
@@ -914,7 +922,7 @@ const FROZEN_BLOCKED_OPS = new Set([
   "repairProperty",
   "transfer",
   "simLoad",
-  "simTransfer",
+  "cardBuy","listAd","buyAd",
   "useData",
   "customSim",
   "deposit",
@@ -1006,6 +1014,8 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     p.activeAt=(op==="bgLeave"||op==="logout"||p.security.challenge||(p.security.awaySince&&op!=="bgReturn"))?0:t;
   }
 
+  db.listings??={};
+  const eventState=campaign(db,p,t,x,tabConflict);
   let a = item(ref),
     o = a && p.own[ref],
     r = Object.hasOwn(db.users, to) ? db.users[to] : null;
@@ -1065,6 +1075,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       const post = (label, c, d, f = 0, extra = {}) =>
         journal(p, id, t, label, c, d, a ? ref : "", f, extra);
 
+      if(o?.listing&&["sellVehicle","sellAsset","upgrade","repairVehicle","repairProperty","repairBusiness"].includes(op))throw Error("Cancel the listing first");
       function confirmSale(kind){
         const offer=p.saleOffer;
         check(offer && offer.kind===kind && offer.ref===ref && x.offer===offer.id,"Review the sale again");
@@ -1079,6 +1090,80 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         delete p.saleOffer;
       }
       switch (op) {
+        case "launchCashback":{
+          check(String(p.publicId)===SUPPORT_ID&&verified,"Admin account required");
+          check(!db.promotion||t>=db.promotion.start+3*dayMs,"Already active");
+          db.promotion={start:t};
+          campaign(db,p,t,x,false);
+          break;
+        }
+        case "cashback":{
+          const c=p.cashback;
+          check(eventState&&x.start===c.start&&x.day===c.day&&!c.claimed&&c.ms>=needMs,"Reward unavailable");
+          const [currency,value]=rewards[c.day];
+          post("Cashback · Day "+(c.day+1),currency,value*100);
+          c.claimed=true;
+          break;
+        }
+        case "cardBuy":
+        case "cardEquip":{
+          const card=cards.find(v=>v.id===ref);
+          check(card,"Unknown card");
+          p.cards??={};
+          if(op==="cardBuy"){
+            check(!p.cards[ref],"Already owned");
+            post(card.name+" card",card.c,-card.price*100);
+            p.cards[ref]={t,receipt:id};
+          }
+          check(p.cards[ref],"Card not owned");
+          p.activeCard=ref;
+          p.cardSince=t;
+          break;
+        }
+        case "cancelAd":{
+          const ad=db.listings[x.listing];
+          check(ad&&ad.owner===uid&&ad.ref===ref,"Listing unavailable");
+          delete db.listings[x.listing];
+          delete o.listing;
+          notify(p,id,t,"Cancelled · "+a.name,5);
+          break;
+        }
+        case "listAd":{
+          check(verified,"Google sign-in required");
+          check(a&&o&&activeItem(ref)&&resale(a,o)&&o.paidCurrency===a.c&&!o.end&&!o.arrears,"Asset unavailable for resale");
+          check(!o.listing||o.listing===x.listing,"Already listed");
+          check(!o.traded,"Secondary purchases cannot be relisted");
+          check(o.listing||Object.values(db.listings).filter(l=>l.owner===uid).length<3,"Three active listings maximum");
+          const [min,max]=listingRange(a,o);
+          check(amount()>=min&&qty<=max,"Price out of range");
+          check(p.saleOffer?.id===x.offer&&p.saleOffer.ask===qty,"Review the listing again");
+          confirmSale("asset");
+          if(o.listing)delete db.listings[o.listing];
+          check(Object.keys(db.listings).length<500,"Marketplace full");
+          const key=randomUUID();
+          db.listings[key]={key,owner:uid,ref,qty,c:a.c,t,receipt:o.receipt,condition:o.condition,floor:Math.max(50,Math.floor(o.condition/10)*10),level:o.level};
+          o.listing=key;
+          post("Listed · "+a.name,a.c,0);
+          break;
+        }
+        case "buyAd":{
+          peer();
+          const ad=db.listings[x.listing],held=r.own[ref];
+          check(verified&&!r.tax.frozen&&ad&&ad.owner===to&&ad.key===x.listing&&ad.ref===ref&&ad.qty===qty&&ad.c===a?.c&&held?.listing===ad.key&&held.receipt===ad.receipt&&!o&&!held.end&&!held.traded,"Listing changed or unavailable");
+          settle(r,t);
+          r.activeAt=0;
+          check(!r.tax.frozen&&!held.arrears&&resale(a,held)&&held.condition>=ad.floor,"Seller must refresh this listing");
+          const price=qty*100,fee=marketFee(price);
+          post("Marketplace purchase · "+a.name,a.c,-price,0,{baseCents:price,marketBuy:true,taxCents:0});
+          const sid="deal"+ad.key;
+          journal(r,sid,t,"Marketplace sale · "+a.name,a.c,price-fee,ref,fee,{marketSale:true,isTaxReceipt:true,taxCents:fee,baseCents:price,taxRate:.025});
+          if(held.uncollected)journal(r,sid+"net",t,"Final operating balance · "+a.name,"WC",held.uncollected,ref);
+          p.own[ref]={id:ref,t,last:t,taxAt:held.taxAt,level:held.level,condition:held.condition,receipt:id,paidCurrency:a.c,paidPrice:qty,traded:true,uncollected:0,...(a.c==="WC"&&(a.driver||a.rent)?{rewardAt:t+day}:{})};
+          delete r.own[ref];delete db.listings[ad.key];
+          notify(r,sid,t,"Sold · "+a.name,5);
+          notify(p,id,t,"Purchased · "+a.name,5);
+          break;
+        }
         case "claimGoal":{
           check(Object.hasOwn(tasks,ref)&&p.daily.done[ref]&&!p.daily.claimed[ref]&&x.day===p.daily.day,"Goal unavailable");
           p.daily.claimed[ref]=t;
@@ -1090,7 +1175,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           for(const note of p.alerts||[])note.read=true;
           break;
         case "prepareSale":{
-          const offer={id:randomUUID(),ref,ready:t+ECONOMY_CONFIG.saleDelayMs,expires:t+ECONOMY_CONFIG.saleExpiryMs};
+          const offer={id:randomUUID(),ref,ask:x.ask??null,ready:t+ECONOMY_CONFIG.saleDelayMs,expires:t+ECONOMY_CONFIG.saleExpiryMs};
           if(a){
             check(o&&!a.legacy&&["Business","Property","Vehicle"].includes(a.kind),"Asset unavailable");
             check(!o.end,"Complete the upgrade first");
@@ -1229,6 +1314,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               id: nextSimId,
               owner: p.publicId,
               type: ref,
+              prepaid:p.sim?.prepaid||0,
               balance: p.sim?.balance || 0,
               ms: p.sim?.ms || 0,
               sms: p.sim?.sms || 0,
@@ -1296,7 +1382,11 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             const simTaxRate = ECONOMY_CONFIG.simPackagePurchaseTaxRate;
             const packTaxCents = Math.round(baseCents * simTaxRate);
             const packTotalCents = baseCents + packTaxCents;
-            post(a.name, cur, -packTotalCents, packTaxCents, {
+            if(x.prepaid===true){
+              check(cur==="BC"&&(p.sim.prepaid||0)>=packTotalCents,"Insufficient prepaid balance");
+              p.sim.prepaid-=packTotalCents;
+              post(a.name+" · prepaid",cur,0,packTaxCents,{baseCents,prepaidDebit:packTotalCents,taxCents:packTaxCents,isTaxReceipt:true});
+            }else post(a.name, cur, -packTotalCents, packTaxCents, {
               baseCents,
               taxRate: simTaxRate,
               taxCents: packTaxCents,
@@ -1374,128 +1464,16 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           }
           break;
         }
-        case "simLoad": {
-          check(p.sim, "Install a SIM before loading balance");
-          const v = amount();
-          check(
-            v >= ECONOMY_CONFIG.simLoadMinWC && v <= ECONOMY_CONFIG.simLoadMaxWC,
-            `SIM load must be between ${ECONOMY_CONFIG.simLoadMinWC.toLocaleString()} and ${ECONOMY_CONFIG.simLoadMaxWC.toLocaleString()} WC`,
-          );
-          const baseCents = v * 100;
-          const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
-          const totalCents = baseCents + taxCents;
-          post(`SIM Load (${v.toLocaleString()} WC)`, "WC", -totalCents, taxCents, {
-            baseCents,
-            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
-            taxCents,
-            isTaxReceipt: true,
-            taxType: "SIM Load Purchase Tax (2.5%)",
-          });
-          p.sim.balance = (p.sim.balance || 0) + baseCents;
-
-          pushSimUsage(
-            p.sim,
-            t,
-            "SIM Balance Loaded",
-            `+${v.toLocaleString()} WC prepaid`,
-            baseCents,
-            { category: "sim_load", currency: "WC", txId: id },
-          );
-          break;
-        }
-        case "simTransfer": {
-          check(verified, "A Google account is required to send SIM funds");
-          check(p.sim, "Install a SIM first");
-          peer();
-          const policy = effectiveTransferPolicy(p.sim, t);
-          check(
-            policy.hasActivePackage,
-            "Active SIM package required to perform SIM-to-BC-Bank transfers",
-          );
-          const v = amount();
-          check(
-            v <= policy.maxPerTransfer,
-            `Transfer exceeds max per-transfer limit (${policy.maxPerTransfer.toLocaleString()} units)`,
-          );
-          check(
-            policy.usedTodayCount + 1 <= policy.transfersPerDay,
-            `Daily SIM transfer count limit reached (${policy.transfersPerDay}/day)`,
-          );
-          check(
-            policy.usedTodayAmount + v <= policy.dailyAmount,
-            `Daily SIM transfer volume limit reached (${policy.remainingAmount.toLocaleString()} remaining today)`,
-          );
-          const baseCents = v * 100;
-          const feeCents = Math.round(baseCents * ECONOMY_CONFIG.simTransferTaxRate);
-          const totalCents = baseCents + feeCents;
-          check(
-            (p.sim.balance || 0) >= totalCents,
-            "Insufficient SIM monetary balance",
-          );
-          check(Number.isSafeInteger(p.earned) && p.earned >= baseCents, "SIM sends share the earned operating income limit");
-          check(Number.isSafeInteger((r.bank || 0)+baseCents), "Recipient bank limit reached");
-          p.earned -= baseCents;
-          recordTax(p,"WC",feeCents);
-          p.sim.balance -= totalCents;
-          // Settle the old balance before an incoming transfer can increase it.
-          begin(r,t,journal);
-          if(!r.bank) Object.assign(r.interest,{since:t,eligible:baseCents});
-          r.bank = (r.bank || 0) + baseCents;
-          p.sim.dailyTransfer.count += 1;
-          p.sim.dailyTransfer.amount += v;
-          const txCode = "STX-" + id.slice(0, 8).toUpperCase();
-          pushSimUsage(
-            p.sim,
-            t,
-            "SIM → BC Bank Sent",
-            `To ${r.name} (BC Bank · UID ${r.publicId}) · Fee ${feeCents / 100} · ${txCode}`,
-            totalCents,
-            {
-              category: "money_sent",
-              currency: "WC",
-              destCurrency: "BC",
-              destination: "BC Bank Account",
-              amountCents: baseCents,
-              feeCents,
-              peerUid: r.publicId,
-              peerName: r.name,
-              txId: txCode,
-            },
-          );
-          p.log[id] = {
-            id,
-            t,
-            txId: txCode,
-            label: `SIM → BC Bank · ${r.name} (${r.publicId})`,
-            c: "WC",
-            delta: 0,
-            simDelta: -totalCents,
-            bankDelta: 0,
-            fee: feeCents,
-            baseCents,
-            taxCents: feeCents,
-            taxRate: ECONOMY_CONFIG.simTransferTaxRate,
-            recipientUid: r.publicId,
-            recipientName: r.name,
-            destination: "BC Bank Account",
-            simToBank: true,
-          };
-          r.log["sb" + uid + id] = {
-            id: "sb" + uid + id,
-            t,
-            txId: txCode,
-            label: `BC Bank Credit ← SIM ${p.sim.id} (${p.name})`,
-            c: "BC",
-            delta: 0,
-            bankDelta: baseCents,
-            fee: 0,
-            baseCents,
-            senderSim: p.sim.id,
-            senderUid: p.publicId,
-            senderName: p.name,
-            destination: "BC Bank Account",
-            simToBank: true,
-          };
+        case "simTransfer":throw Error("SIM transfers removed. Use Empire Pay.");
+        case "simLoad":{
+          check(p.sim,"Install a SIM first");
+          const v=amount();
+          check(v>=100&&v<=100000,"Load 100 to 100,000 BC");
+          const tax=Math.round(v*2.5),credit=v*100-tax;
+          post("Prepaid recharge","BC",-v*100,tax,{baseCents:v*100,taxCents:tax,taxRate:.025,isTaxReceipt:true,prepaidCredit:credit});
+          check(Number.isSafeInteger((p.sim.prepaid||0)+credit),"Prepaid limit reached");
+          p.sim.prepaid=(p.sim.prepaid||0)+credit;
+          pushSimUsage(p.sim,t,"Prepaid recharge","+"+credit/100+" prepaid",v*100,{category:"sim_load",currency:"BC",txId:id});
           break;
         }
         case "useData": {
@@ -2113,6 +2091,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       (byAsset[l.ref] ??= []).length < 5 && byAsset[l.ref].push(l);
 
   return {
+    listings:Object.values(db.listings).map(({receipt,...rest})=>rest),
+    promotion:db.promotion||null,
+    deals:logs.filter(l=>l.marketBuy||l.marketSale).slice(0,60),
     report:x.op==='view'&&typeof x.month==='string'?financialReport(p,x.month,item):undefined,
     counts,
     byAsset,

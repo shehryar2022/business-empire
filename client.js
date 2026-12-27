@@ -1,3 +1,7 @@
+import {cardCenter,filterAds,promotion} from "./ui/commerce.js";
+import {cards,marketFee,listingRange} from "./campaigns.js";
+let touched=false;
+for(const type of ["pointerdown","keydown","wheel","touchmove"])document.addEventListener(type,e=>{if(e.isTrusted)touched=true},{passive:true});
 import {goals,eventPanel,analysis,inbox,reports} from "./ui/insights.js";
 import {
   businesses,
@@ -332,7 +336,7 @@ async function showSale(cmd,title,body){
   pending=null;
   dialog(title,"Checking sale with server…");
   const marker=modal.querySelector(".modalBody");
-  if(!await sync({op:"prepareSale",ref:cmd.ref,qty:cmd.qty,quote:cmd.quote}))return;
+  if(!await sync({op:"prepareSale",ask:cmd.op==="listAd"?cmd.qty:null,ref:cmd.ref,qty:cmd.qty,quote:cmd.quote}))return;
   if(!modal.open || !marker.isConnected || p.saleOffer?.ref!==cmd.ref)return;
   const offer=p.saleOffer;
   const summary=body();
@@ -385,6 +389,7 @@ async function api(x) {
       },
       body: JSON.stringify({
         ...x,
+        foreground:!document.hidden, interaction:touched,
         tabId: TAB_ID,
         clientVersion: APP_VERSION,
         buildId: BUILD_ID,
@@ -464,7 +469,7 @@ async function api(x) {
 
 function buildStateSignature(res, me) {
   return JSON.stringify([
-    me.alerts?.[0]?.key,me.daily,me.supportInbox?.[0]?.t,
+    res.listings,res.promotion,me.cards,me.activeCard,me.alerts?.[0]?.key,me.daily,me.supportInbox?.[0]?.t,
     section,
     tab,
     app,
@@ -581,6 +586,7 @@ async function sendSync(x,quiet) {
     }
     const result = await api({ ...x, page, thread: chat, offset });
     if(!local && account!==user?.uid)return false;
+    touched=false;
     failedSync=false;
     if (mut && savedAction()?.x.id===x.id) delete localStorage.retry;
     if (result.login || x.op === "logout") {
@@ -1126,7 +1132,7 @@ function detail(id) {
       row("Total checkout price", `<strong class="num goldText">${money(a.price * 100 + taxPriceCents)} ${cur}</strong>`) +
       (cur==="WC"&&(a.driver||a.rent)?row("Ownership bonus",o?.rewardAt?"1 BE on "+date(o.rewardAt):"1 BE every 24 hours"):"")+
       (a.c==="BE"?row("Resale","Permanent · cannot sell"):!o&&(a.driver||a.rent||a.kind==="Vehicle")?row("Resale after tax","35–40% of base price in "+cur+" · depends on condition"):"")+
-      (dailyStr ? row("24h Daily Ownership Tax", `<span class="num">${dailyStr}</span>`) : "") +
+      (dailyStr ? row("Base daily tax before card discount", `<span class="num">${dailyStr}</span>`) : "") +
       (a.driver&&o?analysis(o):"")+
       (a.driver
         ? row("Demand driver", esc(a.driver)) +
@@ -1139,14 +1145,15 @@ function detail(id) {
             '<p class="mutedProse">Find a tenant to earn rent every 10 minutes. Upkeep continues during vacancies. Offline net earnings run at 20% for up to 24h. Taxes stay full.</p>'
           : "") +
       (a.desc ? `<p class="mutedProse">${esc(a.desc)}${a.status ? " · " + esc(a.status) : ""}</p>` : "") +
+      (a.sim&&cur==="BC"&&p.sim?button("Pay with prepaid · "+money(p.sim.prepaid||0)+" available","prepay:"+id,"btnGhost fullWidth"):"")+
       (a.minutes || a.sms || a.dataMb
         ? row("Package Allowances", `${formatDataMb(a.dataMb || 0)} Data · ${a.minutes || 0}m Call · ${a.sms || 0} SMS (${a.days}d)`) +
-          row("Transfer Limits", `${a.transfersPerDay || 0}/day · ${(a.maxPerTransfer || 0).toLocaleString()} max/tx · ${(a.dailyAmount || 0).toLocaleString()} daily`) +
+
           '<p class="mutedProse">Benefits calculate strictly from base package cost; mandatory +2.5% purchase tax applies.</p>'
         : "") +
       (isSim && p.sim?.type === id
         ? row("Installed SIM Number", `<span class="num">${esc(p.sim.id)}</span>`) +
-          row("SIM Monetary Balance", `<span class="num">${money(p.sim.balance || 0)} WC</span>`) +
+          row("Prepaid",money(p.sim.prepaid||0)) +
           button("Open SIM Home", "openSimTab:home", "btnPrimary")
         : isSim && ownedSimTier > thisSimTier
           ? row("Current SIM", esc(find(p.sim.type).name)) +
@@ -1235,7 +1242,7 @@ function checkout(op, ref) {
 
 function receipt(id) {
   const l =
-    d.logs?.find((v) => v.id === id) ||
+    d.logs?.find((v) => v.id === id) || d.deals?.find(v=>v.id===id)||
     d.documents?.find((v) => v.id === id) ||
     d.purchases?.find((v) => v.id === id) ||
     d.taxReceipts?.find((v) => v.id === id) ||
@@ -1255,6 +1262,8 @@ function receipt(id) {
           ? "Official Tax Receipt"
           : "Transaction Receipt",
     row("Settled", date(l.t)) +
+      (l.prepaidCredit?row("Prepaid credit","+"+money(l.prepaidCredit)):"")+
+      (l.prepaidDebit?row("Prepaid debit","−"+money(l.prepaidDebit)):"")+
       (l.txId ? row("Transaction ID", `<span class="num goldText">${esc(l.txId)}</span>`) : "") +
       row("Receipt ID", `<span class="num">${esc(l.id)}</span>`) +
       row("Holder", `<span class="num">${esc(myId(p))}</span>`) +
@@ -1427,7 +1436,7 @@ async function act(action, source) {
         row("Account Holder", esc(p.name)) +
 
         (p.sim ? row("SIM Number", `<span class="num">${esc(p.sim.id)}</span>`) : "") +
-        '<p class="mutedProse">Share your 9-digit Account ID or SIM number to receive P2P or SIM-to-BC-Bank transfers (works even while frozen).</p>',
+        '<p class="mutedProse">Share your 9-digit Account ID or SIM number to receive P2P transfers (works even while frozen).</p>',
     );
   if (op === "reportSheet") return dialog("Empire Shift Report", reportSheet());
   if(op==="window"&&[5,15,30].includes(i)){chartMinutes=i;return render(true)}
@@ -1511,12 +1520,44 @@ async function act(action, source) {
           .join("") +
         `</div>`,
     );
+  if(op==="cards")return dialog("Credit cards",cardCenter(p));
+  if(op==="chooseCard"){
+    const card=cards.find(v=>v.id===id);
+    return dialog(card.name+" card",row("Cost",p.cards?.[id]?"Owned":card.price+" "+card.c)+button("Confirm & equip","equip:"+id,"btnPrimary"));
+  }
+  if(op==="equip"){
+    if(await sync({op:p.cards?.[id]?"cardEquip":"cardBuy",ref:id}))dialog("Credit cards",cardCenter(p));
+    return;
+  }
+  if(op==="launchReview")return dialog("Activate for all players?",'<p>Three consecutive 24-hour periods begin immediately. Cannot restart while active.</p>'+button("Start cashback","launchNow","btnPrimary"));
+  if(op==="launchNow"||op==="takeCash"){
+    if(await sync(op==="launchNow"?{op:"launchCashback"}:{op:"cashback",start:p.cashback.start,day:p.cashback.day}))return act("events");
+    return;
+  }
+  if(op==="adEdit"){
+    const a=find(id),[min,max]=listingRange(a,p.own[id]),o=p.own[id];
+    return dialog("List "+esc(a.name),row("Price range",min+"–"+max+" "+a.c)+
+      form("askPrice",`<input name="ref" type="hidden" value="${id}"><input type="number" name="qty" required min="${min}" max="${max}" value="${d.listings.find(v=>v.key===o.listing)?.qty||max}">`,"Review listing"));
+  }
+  if(op==="unlist"||op==="adBuy"){
+    const ad=d.listings.find(v=>v.key===id);
+    if(!ad)return toast("Listing no longer available");
+    if(op==="unlist"){await sync({op:"cancelAd",listing:id,ref:ad.ref});return}
+    pending={op:"buyAd",listing:id,to:ad.owner,ref:ad.ref,qty:ad.qty};
+    return dialog("Marketplace checkout",row("Asset",esc(find(ad.ref).name))+row("Total",ad.qty+" "+ad.c)+row("Minimum condition",ad.floor+"%")+
+     '<p>Player resale is locked after purchase. Daily ownership tax follows the asset.</p>'+button("Confirm purchase","commit","btnPrimary"));
+  }
+  if(op==="prepay"){
+    const a=find(id),total=a.price*100+Math.round(a.price*100*.025);
+    pending={op:"buy",ref:id,prepaid:true};
+    return dialog("Pay with prepaid",row("Package",esc(a.name))+row("Prepaid including tax",money(total))+button("Confirm","commit","btnPrimary"));
+  }
   if(op==="goals")return dialog("Daily goals",goals(p,d));
   if(op==="badge"){
     if(await sync({op:"claimGoal",ref:id,day:p.daily.day}))dialog("Daily goals",goals(p,d));
     return;
   }
-  if(op==="events")return dialog("Global events",eventPanel(d.t));
+  if(op==="events")return dialog("Global events",eventPanel(d.t)+promotion(d,p));
   if(op==="finance"){
     if(await sync({op:"view",month:id||"current"})&&d.report)dialog("Monthly financial plan",reports(p,d.report));
     return;
@@ -1816,6 +1857,7 @@ document.onclick = (e) => {
 };
 
 document.oninput = (e) => {
+  if(e.target.id==="adSearch")return filterAds();
   if(e.target.id==="findListing"){queryText=e.target.value;return refreshListings()}
   if (e.target.name === "search")
     document
@@ -1829,6 +1871,7 @@ document.oninput = (e) => {
 };
 
 document.onchange = (e) => {
+  if(["adOrder","adKind","adCurrency"].includes(e.target.id))return filterAds();
   if(e.target.id==="priceOrder"){priceOrder=e.target.value;return refreshListings()}
   if (e.target.id === "filter") {
     filter = e.target.value;
@@ -1880,46 +1923,10 @@ document.onsubmit = async (e) => {
     x.qty = Number(x.qty);
     if (x.quote) x.quote = Number(x.quote);
 
-    if (x.op === "simTransfer") {
-      if (!x.to) {
-        return reportError("Enter or select a recipient UID or SIM number", "Validation");
-      }
-      dialog(
-        "Verifying Recipient BC Bank Account",
-        '<p class="mutedProse">Checking recipient account against the server registry…</p>',
-      );
-      try {
-        const lookup = await api({
-          op: "lookupRecipient",
-          to: x.to,
-          clientVersion: APP_VERSION,
-          tabId: TAB_ID,
-        });
-        const rec = lookup.validatedRecipient;
-        if (!rec) throw Error("Recipient account not found");
-        const baseCents = x.qty * 100;
-        const feeCents = Math.round(
-          baseCents * ECONOMY_CONFIG.simTransferTaxRate,
-        );
-        const totalCents = baseCents + feeCents;
-        pending = { op: "simTransfer", to: rec.uid, qty: x.qty };
-        return dialog(
-          "Confirm SIM → BC Bank Transfer",
-          row("Recipient", `${esc(rec.name)}`) +
-            row("Recipient UID", `<span class="num">${esc(rec.publicId)}</span>`) +
-            row("Destination Account", '<strong class="tealText">Recipient BC Bank Account</strong>') +
-            row("Recipient Receives", `<strong class="num pos">+${money(baseCents)} BC Bank</strong>`) +
-            row("Transfer Fee (2.5%)", `<span class="num">${money(feeCents)} WC</span>`) +
-            row("Total Debited from Sender SIM", `<strong class="num neg">-${money(totalCents)} WC</strong>`) +
-            '<p class="mutedProse">Recipient receives full transfer value directly inside their BC Bank Account regardless of SIM ownership.</p>' +
-            `<div class="actionCluster">${button("Confirm SIM → BC Bank Transfer", "commit", "btnPrimary")}${button("Cancel", "close", "btnGhost")}</div>`,
-        );
-      } catch (err) {
-        modal.close();
-        return reportError(err, err.source || "Validation", "op: lookupRecipient");
-      }
+    if(x.op==="askPrice"){
+      const a=find(x.ref),gross=x.qty*100;
+      return showSale({op:"listAd",ref:x.ref,qty:x.qty,listing:p.own[x.ref].listing},"Confirm listing",()=>row("Price",x.qty+" "+a.c)+row("Seller fee",money(marketFee(gross))+" "+a.c)+row("Proceeds",money(gross-marketFee(gross))+" "+a.c)+"<p>Anyone eligible may buy instantly after listing.</p>");
     }
-
     pending = x;
 
     if (x.op === "exchange") {
@@ -1962,9 +1969,9 @@ document.onsubmit = async (e) => {
       return dialog(
         "Confirm SIM Prepaid Load",
         row("SIM Number", p.sim?.id || "—") +
-          row("Prepaid Load", `${money(baseCents)} WC`) +
-          row("Purchase Tax (2.5%)", `${money(taxCents)} WC`) +
-          row("Total Payable", `<strong class="num goldText">${money(baseCents + taxCents)} WC</strong>`) +
+          row("Prepaid credited",money(baseCents-taxCents)) +
+          row("Tax included (2.5%)", `${money(taxCents)} BC`) +
+          row("Total Payable", `<strong class="num goldText">${money(baseCents)} BC</strong>`) +
           button("Confirm SIM Load", "commit", "btnPrimary fullWidth"),
       );
     }

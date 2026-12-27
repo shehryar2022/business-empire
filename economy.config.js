@@ -78,8 +78,8 @@ export const ECONOMY_CONFIG = {
   },
 
   // Prepaid SIM system & configurable package/transfer/offer parameters
-  simLoadMinWC: 1000,
-  simLoadMaxWC: 100000,
+  simLoadMinBC: 100,
+  simLoadMaxBC: 100000,
   simTransferTaxRate: 0.025, // 2.5% configurable SIM-to-BC-Bank transfer fee
   simPackagePurchaseTaxRate: 0.025, // 2.5% mandatory purchase tax on every SIM package
   simRareOfferChancePct: 1, // 1% appearance probability per cycle (NOT a 1% discount)

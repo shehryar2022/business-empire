@@ -45,14 +45,13 @@ Each asset has its own anniversary. Pausing operations stops shift income and ex
 - Rates apply in the listing currency. BE businesses instead pay 0.03 BE daily, and BE vehicles pay 0.01 BE daily.
 - **Late Penalty & Freeze**: Day 1 due -> Days 2–6 accrue `+5%/day` late penalty (strictly **capped at 50%** of principal) -> Day 7+ unpaid freezes account (`buy`, `upgrade`, `trade`, `sell`, outgoing `transfer` blocked; `EMPIRE PAY`, tax payment, incoming cash, messages & support remain active). Full payment automatically restores `Active` status.
 
-## 6. Complete SIM Package & Transfer System (Configurable Tariffs)
-- **Active Package Requirement**: An active (unexpired) SIM package is mandatory for outgoing connected Calls, SMS/messages, SIM monetary balance transfers, and package-based Internet Data sessions.
-- **SIM Load**: `WC` only, `1,000 WC` min to `100,000 WC` max per transaction (+ `2.5%` tax), credited directly to `sim.balance` (kept strictly separate from MB/GB, Call minutes, and SMS counts).
+## 6. SIM packages and prepaid service
+- **Active Package Requirement**: An active (unexpired) SIM package is mandatory for outgoing connected Calls, SMS/messages, and package-based Internet Data sessions.
+- **Prepaid** accepts 100–100,000 BC per load. The 2.5% fee comes out of the amount loaded. 100 BC adds 97.50 prepaid for BC packages. Legacy WC balances remain separate.
 - **Daily Packages (BC Only)**: `Daily Basic` (`3,000 BC`, 500 MB / 20m / 15 SMS), `Daily Plus` (`5,000 BC`, 1 GB / 40m / 30 SMS), `Daily Premium` (`8,000 BC`, 2 GB / 60m / 50 SMS).
 - **Weekly & Monthly Packages**: Base + schedule-rotating offers alternating between `BC` and `WC` (`Weekly Basic` 22.5k BC, `Weekly Plus` 37.5k BC, `Weekly Premium` 500 WC; `Monthly Basic` 75k BC, `Monthly Plus` 2,000 WC, `Monthly Premium` 4,000 WC), each + `2.5%` purchase tax.
 - **Offer Rotation & Independent Package Protection**: Offers rotate on authoritative Daily (`24h`), Weekly (`7d`), and Monthly (`30d`) cycles. Purchased packages are stored independently with their own activation/expiry timestamps and remaining allowances—never cancelled, shortened, or reset by new offers.
 - **Rare 1% BC Offers**: Independent per-player cryptographic `1%` appearance chance once per Weekly/Monthly cycle (`RW_BC`, `RM_BC`), visible and purchasable only by qualifying players.
-- **SIM Monetary Transfers & Non-Stacking Policy**: Daily transfer counts (`3`–`35/day`), max-per-transfer (`10,000`–`500,000`), and daily volume limits (`20,000`–`7,500,000`) follow the active package tier (`+2.5%` SIM transfer fee). When multiple active packages exist simultaneously, **effective limits use the `MAX_ACTIVE_TIER` non-stacking policy** (taking the maximum of each limit across active packages without summing them). Daily counters reset automatically at UTC day boundaries.
 - **Zero-Charge Unconnected Rules**: Missed, rejected, cancelled, and blocked calls/SMS deduct zero minutes/SMS. Data usage deducts strictly connected package MB without unlimited plans.
 
 
@@ -60,5 +59,13 @@ Each asset has its own anniversary. Pausing operations stops shift income and ex
 ## Sync and settlement in 4.2
 
 - A completed shift updates the asset reserve in cents. Losses reduce uncollected earnings before accruing arrears against future income. A partial shift is never withdrawable.
-- Google players share one earned-income allowance across wallet and SIM bank sends. The SIM route consumes the BC credit amount from that allowance and still applies the original SIM fees and package limits.
+- Only wallet sends remain available. SIM credit cannot be transferred to bank accounts.
 - New automatic shift entries older than two days are summarized per asset and UTC day. Purchase receipts, manual transactions and prior-version records remain intact.
+
+## Player marketplace and cards
+
+Google players can list up to three eligible assets at up to 150% of original price. Sellers pay 2.5% at settlement. Secondary purchases cannot be listed again. The dealer buyback remains separate.
+
+One of ten cards can be active. Benefits require the qualifying bank deposit. Crown reduces daily ownership tax by 8% of the bill and boosts positive business income by 1.5%.
+
+The admin can start a three-day event. Five active hours per event day unlock that day's reward (50,000 BC, 5,000 WC and 1 BE respectively).

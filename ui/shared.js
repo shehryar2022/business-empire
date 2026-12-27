@@ -157,6 +157,7 @@ export const apps = [
   "Messages",
   "Calls",
   "Settings",
+  "Marketplace",
 ];
 
 export const ai = [
@@ -167,6 +168,7 @@ export const ai = [
   "MessageCircle",
   "Phone",
   "Settings",
+  "Store",
 ];
 
 export const icon = (s) => `<i data-lucide="${s}" aria-hidden="true"></i>`;
