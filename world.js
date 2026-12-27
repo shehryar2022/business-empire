@@ -1,6 +1,6 @@
 import { gzipSync, gunzipSync } from "node:zlib";
 import { randomBytes } from "node:crypto";
-import { execute } from "./engine.js";
+import { execute, SUPPORT_ID } from "./engine.js";
 const uidOK = (s) =>
   typeof s === "string" &&
   /^[a-zA-Z0-9_-]{8,100}$/.test(s) &&
@@ -103,6 +103,12 @@ export async function runWorld({
         await read([person(hit.uid)]);
       }
     }
+    if(cmd.op==="support"||cmd.op==="report"){
+      const owners=Object.values(index.players).filter(v=>String(v.publicId)===SUPPORT_ID);
+      if(owners.length!==1)return {error:"Support unavailable. Please retry later."};
+      parties.add(owners[0].uid);
+      await read([person(owners[0].uid)]);
+    }
     const original = new Map();
     for (const id of [...parties]) {
       const peer = activePeer(records.get(person(id)), id);
@@ -190,6 +196,10 @@ export async function runWorld({
     result.directory = Object.values(index.players).sort(
       (a, b) => b.count - a.count,
     );
+    if(String(result.me?.publicId)===SUPPORT_ID){
+      const roster=Object.values(index.players);
+      result.monitor={players:roster.length,assets:roster.reduce((n,u)=>n+(u.count||0),0),owners:roster.filter(u=>u.count>0).length};
+    }
     return result;
   }
   throw Error("World busy");

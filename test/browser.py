@@ -165,7 +165,7 @@ with sync_playwright() as pw:
         buy(pg, "D00")
         click(pg, "app:0")
         click(pg, "wallet:exchange")
-        pg.fill("[name=qty]","4536")
+        pg.fill("[name=qty]","4629")
         pg.click("form button")
         click(pg, "commit")
         pg.wait_for_selector('dialog:has-text("Settled")')

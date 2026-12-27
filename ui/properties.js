@@ -122,7 +122,7 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
   const filtered = baseList.filter((a) => !filter || a.category === filter);
   const spotlight = filtered.find((a) => a.id === selectedProp) || filtered[0];
 
-  const toolbar = `<div class="sectorToolbar glassPanel">
+  const toolbar = `<small class="earnNote">Offline rent 20% · 24h cap · Full daily tax</small><div class="sectorToolbar glassPanel">
     ${tabs(["Property Market · " + houses.length, "My Properties · " + ownProp.length], tab)}
     <div class="kpiStrip">
       <div><small>Occupied</small><strong class="num">${occupied} / ${ownProp.length}</strong></div>

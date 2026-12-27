@@ -67,7 +67,7 @@ export const ECONOMY_CONFIG = {
   taxFreezeAfterDays: 7, // Account frozen after 7 days unpaid
 
   // Currency Conversion Engine (BC and WC only)
-  conversionTaxRate: 0.05,
+  conversionTaxRate: 0.02,
   dailyMarketCapBC: 12500,
   dailyConversionCapBC: 500000,
   // Leaderboard valuation only. BE is earned, never exchanged.
@@ -165,6 +165,6 @@ export function resale(asset,own){
 export function fxQuote(qty,from) {
  const debit=qty*100;
  const tax=Math.round(debit*ECONOMY_CONFIG.conversionTaxRate);
- // Forward price includes the levy. The reverse desk deducts it before conversion.
- return {debit,tax,credit:from==="BC"?debit/4:(debit-tax)*4};
+ if(from!=="BC")throw Error("Only BC to WC exchange is available");
+ return {debit,tax,credit:Math.floor((debit-tax)/4)};
 }

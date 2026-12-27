@@ -49,9 +49,9 @@ test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negativ
   assert.equal(initial.me.BE, 0);
   assert.equal(initial.total, 1);
 
-  act("exchange",{from:"BC",to:"WC",qty:4536});
+  act("exchange",{from:"BC",to:"WC",qty:4629});
   for (let i = 0; i < 2; i++) {
-    assert.equal(act("buy", { ref: "B0", id }).me.BC, 1000000 - 453600);
+    assert.equal(act("buy", { ref: "B0", id }).me.BC, 1000000 - 462900);
   }
   assert.throws(() => buy("B0"));
   // Affordable? B9 requires 1.5M * 1.15 -> fails atomically with ZERO partial deduction
@@ -64,7 +64,7 @@ test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negativ
   }
   assert.throws(() => act("exchange", { from: "BC", to: "WC", qty: 6000 }));
   assert.equal(p().BC, bcBeforeFail);
-  assert.equal(act().me.used, 4536);
+  assert.equal(act().me.used, 4629);
 
   assert.equal(act("deposit", { qty: 200 }).me.bank, 20000);
   assert.equal(act("withdraw", { qty: 200 }).me.bank, 0);
@@ -84,7 +84,7 @@ test("2. Catalog verification: 18 businesses, 6 property categories, 6 vehicle c
 
 test("3. Business shifts accrue uncollected profit; manual collectProfit pays strictly in WC; 1..10 upgrades (no XP/Rank)", () => {
   let { act, buy, p, advance } = fixture();
-  act("exchange",{from:"BC",to:"WC",qty:4536});
+  act("exchange",{from:"BC",to:"WC",qty:4629});
   buy("B0");
   const bcAfterBuy = p().BC;
   advance(1440); // 1 day -> 144 shifts
@@ -95,7 +95,7 @@ test("3. Business shifts accrue uncollected profit; manual collectProfit pays st
   const collected = act("collectProfit", { ref: "B0" });
   assert.equal(collected.me.own.B0.uncollected, 0);
   assert.equal(collected.me.BC, bcAfterBuy);
-  assert.equal(collected.me.WC, mid.me.own.B0.uncollected, "Business profits strictly paid in WC only");
+  assert.equal(collected.me.WC, mid.me.WC+mid.me.own.B0.uncollected, "Business profits strictly paid in WC only");
   assert.equal(collected.me.BE, 100, "one full day of ownership");
   assert.equal(collected.me.tycoonTier, undefined);
   assert.equal(collected.me.own.B0.stars, undefined);
@@ -229,19 +229,19 @@ test("6. Daily 24h ownership tax across BC/WC/BE, +5%/day capped 50% penalty, 7-
   assert.equal(unfrozen.me.tax.principal.WC, 0);
   assert.equal(unfrozen.me.tax.principal.BE, 0);
   // Can now buy again
-  act("exchange",{from:"BC",to:"WC",qty:4536});
+  act("exchange",{from:"BC",to:"WC",qty:4629});
   buy("B0");
   assert.ok(p().own.B0);
 });
 
-test("7. Currency conversion engine: 5% FX tax and earned-only BE + daily 500k BC cap", () => {
+test("7. Currency conversion engine: 2% FX tax and earned-only BE + daily 500k BC cap", () => {
   let { act, p } = fixture();
   const fx=act("exchange",{from:"BC",to:"WC",qty:100});
   assert.equal(fx.me.BC,990000);
-  assert.equal(fx.me.WC,2500);
-  assert.equal(fx.me.tax.paidByCur.BC,500);
-  assert.equal(act("exchange",{from:"WC",to:"BC",qty:25}).me.BC,999500);
-  assert.equal(p().tax.paidByCur.WC,125);
+  assert.equal(fx.me.WC,2450);
+  assert.equal(fx.me.tax.paidByCur.BC,200);
+  assert.throws(()=>act("exchange",{from:"WC",to:"BC",qty:25}),/Only BC/);
+  assert.equal(p().tax.paidByCur.WC,0);
   p().BE=1000;
   for(const c of ["WC","BC"]){
     assert.throws(()=>act("exchange",{from:c,to:"BE",qty:1}),/earned/);
@@ -257,7 +257,7 @@ test("8. P2P transfer 2.5% tax, earned cap, Google verification, and frozen-rece
   const x = { to: B, c: "BC", qty: 100 };
   assert.throws(() => act("transfer", x), /earned/i);
 
-  act("exchange",{from:"BC",to:"WC",qty:4536});
+  act("exchange",{from:"BC",to:"WC",qty:4629});
   buy("B0");
   advance(1440);
   act();
@@ -271,6 +271,7 @@ test("8. P2P transfer 2.5% tax, earned cap, Google verification, and frozen-rece
 
   // Make B frozen, confirm A can STILL send transfer to B, and B receives net after 2.5% tax
   p(B).tax.frozen = true;
+  p().earned=10000;
   const bBefore = p(B).BC;
   act("transfer", { to: B, c: "BC", qty: 100 }); // 100 BC <= 10,000 BC -> 2% slab tax (2 BC)
   assert.equal(p(B).BC, bBefore + 9750);
@@ -744,7 +745,7 @@ test("Repeated reads and daily settlement agree to the cent",()=>{
 
 test("No active shift tax escape at midnight, expired FX caps reset",()=>{
   const {act,buy,advance}=fixture();
-  act("exchange",{from:"BC",to:"WC",qty:4536});
+  act("exchange",{from:"BC",to:"WC",qty:4629});
   buy("B0");
   act("exchange",{from:"BC",to:"WC",qty:100});
   advance(1439);
@@ -946,4 +947,88 @@ test("FX cap exactly 500k and daily reset, early stock sales fail and crypto los
   const other=c==="BC"?"WC":"BC";
   assert.equal(after[other],before[other]);
  }
+});
+
+test("Private support is delivered once, including reports, only to the configured public UID",()=>{
+ const {p,act,advance}=fixture();
+ p(C).publicId="629315151";
+ const id=randomUUID();
+ for(let i=0;i<2;i++)act("report",{id,to:B,text:"private report"},A,false);
+ advance(1);
+ act("support",{subject:"Bug",text:"private issue",to:B},A,false);
+ for(const uid of [A,B]){
+  const result=act("view",{},uid);
+  assert.equal(result.me.supportInbox,undefined);
+  assert.ok(!JSON.stringify(result).includes("private report"));
+  assert.ok(!JSON.stringify(result).includes("private issue"));
+ }
+ const inbox=act("view",{},C).me.supportInbox;
+ assert.equal(inbox.length,2);
+ assert.equal(inbox[1].subject,"Player "+p(B).publicId);
+ assert.equal(inbox[0].from,p(A).publicId);
+ assert.equal(inbox[1].text,"private report");
+});
+test("Same business and rent receive 20%, 60%, 100% by verified time online",()=>{
+ function run(seconds){
+  const {act,p,advance,buy}=fixture();
+  p().WC=p().BC=1e7;
+  buy("B0");buy("P0");act("lease",{ref:"P0"});
+  for(let i=0;i<seconds;i+=10){advance(1/6);act()}
+  if(seconds<600)advance((600-seconds)/60);
+  const me=act().me;
+  return ["B0","P0"].map(id=>me.own[id].profit);
+ }
+ const online=run(600),offline=run(0),mixed=run(300);
+ online.forEach((n,i)=>{
+  assert.ok(n!==0);
+  assert.equal(offline[i],Math.round(n*.2));
+  assert.equal(mixed[i],Math.round(n*.6));
+ });
+});
+
+test("Planner uses actual ledger, private notifications, daily claim and replay",()=>{
+ const {act,buy,advance}=fixture();
+ const m=buy("P0").me;
+ const claim={day:m.daily.day,ref:"buy",id:randomUUID()};
+ assert.equal(act("claimGoal",claim).me.badges.buy,1);
+ assert.equal(act("claimGoal",claim).me.badges.buy,1);
+ assert.throws(()=>act("claimGoal",{...claim,id:randomUUID()}));
+ assert.throws(()=>act("claimGoal",{day:m.daily.day,ref:"trade"}));
+ assert.ok(act().me.alerts.length);
+ assert.ok(!act("view",{},B).me.alerts?.some(x=>x.text.includes('Acquire')));
+ assert.ok(act("readAlerts").me.alerts.every(a=>a.read));
+ const v=act("view",{month:"current"});
+ assert.equal(v.report.totals["Net change"],-615600);
+ assert.equal(v.report.totals["Asset spending"],615600);
+ assert.equal(v.me.BC,m.BC);
+ advance(1440);
+ assert.throws(()=>act("claimGoal",{day:m.daily.day,ref:"buy"}));
+ assert.deepEqual(act().me.daily.done,{});
+});
+test("Eligible interest at completed hours only, no double payout or fake time",()=>{
+ const {act,advance}=fixture();
+ advance(10);
+ const bc=act("deposit",{qty:1000}).me.BC;
+ advance(59);
+ assert.equal(act("view",{t:Date.now()+10000000}).me.BC,bc);
+ advance(1);
+ assert.equal(act().me.BC,bc+250);
+ assert.equal(act().me.BC,bc+250);
+ advance(120);
+ assert.equal(act().me.BC,bc+750);
+});
+test("Demand event, reputation history and milestone persistence",()=>{
+ const {act,buy,p,advance}=fixture(Date.UTC(2026,1,1,11,50));
+ act("exchange",{from:"BC",c:"WC",qty:4629});buy("B0");
+ advance(10);
+ const v=act().me;
+ assert.equal(v.own.B0.analysis.event,true);
+ assert.equal(v.own.B0.rep.shifts,1);
+ assert.deepEqual(act().me.own.B0.rep,v.own.B0.rep);
+ advance(180);
+ assert.equal(act().me.own.B0.analysis.event,false);
+ p().BC=1e8;
+ assert.ok(act().me.achievements.worth1000000);
+ p().BC=0;
+ assert.ok(act().me.achievements.worth1000000);
 });

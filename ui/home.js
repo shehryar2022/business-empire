@@ -84,7 +84,7 @@ export function renderHome({ d, p, now, isMobile }) {
   const lead=m.ownBiz[0];
   const starter=businesses.find(a=>a.id==="B0");
   const checkout=Math.round(starter.price*100*(1+getPurchaseTaxRate(starter).rate));
-  const shortfall=Math.max(0,Math.ceil((checkout-p.WC)/25));
+  const shortfall=Math.max(0,Math.ceil((checkout-p.WC)/24.5));
   const offer=shortfall && p.BC>=shortfall*100 ? "First store · Swap "+money(shortfall*100)+" BC" : "View Grocery Store";
   const firstTip=starter.name+" · "+money(checkout)+" WC incl. tax · 10 min per shift";
   const movers=d.q.map(a=>({...a,change:100*(a.quote/a.history[0]-1)})).sort((a,b)=>Math.abs(b.change)-Math.abs(a.change)).slice(0,isMobile?3:6);
@@ -94,6 +94,8 @@ export function renderHome({ d, p, now, isMobile }) {
      ${button(m.readyProfit?"Collect "+money(m.readyProfit)+" WC":m.readyRent?"Collect "+money(m.readyRent)+" WC":lead?"Grow my empire  →":offer,m.readyProfit?"collectProfit:all":m.readyRent?"collectRent:all":m.primaryAction,"btnPrimary")}</div>
      <button class="fortune" data-act="nav:7">${gem(13)}<span>Net worth<b>${d.worth.toLocaleString()} BC</b></span></button>
     </section>
+    <div class="earnNote">Profit &amp; rent · Online 100% · Offline 20% up to 24h</div>
+    <div class="hubActions">${button("Daily goals · "+Object.keys(p.daily.done).length+"/5","goals")}${button("Financial plan","finance")}${button("Events","events")}${button("Alerts · "+(p.alerts||[]).filter(a=>!a.read).length,"alerts")}</div>
     <div class="prisms">
     ${tile(1,"Empire Pay","Open wallet ↗","app:0")}
     ${tile(2,"Businesses",m.ownBiz.length+" / "+businesses.length,"bizTab:1")}

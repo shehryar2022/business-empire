@@ -120,7 +120,7 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
   const operating = ownBiz.filter((a) => !p.own[a.id]?.paused).length;
   const lifetime = ownBiz.reduce((s, a) => s + (p.own[a.id]?.profit || 0), 0);
 
-  if(!tab) return `<div class="${isMobile?"mobSectionStack":"workspaceShell"} ventures">
+  if(!tab) return `<div class="${isMobile?"mobSectionStack":"workspaceShell"} ventures"><small class="earnNote">Offline profit 20% · 24h cap · Full daily tax</small>
  ${tabs(["Marketplace · "+list.length,"My stores · "+ownBiz.length],tab)}
  ${discover("Venture Market","Search stores or sectors",list.length)}
  <div class="shopGrid">${list.map(a=>`<button class="shopItem" data-price="${a.sortBC}" data-listing="${esc(a.name+" "+a.category)}" data-act="detail:${a.id}">
@@ -128,7 +128,7 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
  <b>${a.price.toLocaleString()} ${a.c}</b><small>Base net / 10m</small><span>+${(a.gross-a.cost).toFixed(2)} WC</span>${a.c==="WC"?"<small>+1 BE / day</small>":""}<em>${p.own[a.id]?"Manage":"View deal"} ↗</em></button>`).join("")}</div>
  </div>`;
   if (isMobile) {
-    return `<div class="mobSectionStack ventures">
+    return `<div class="mobSectionStack ventures"><small class="earnNote">Offline profit 20% · 24h cap · Full daily tax</small>
       ${tabs(["Market · " + businesses.length, "Owned · " + ownBiz.length], tab)}
       ${
         readyProfit > 0
@@ -162,7 +162,7 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
     </div>`;
   }
 
-  return `<div class="workspaceShell ventures">
+  return `<div class="workspaceShell ventures"><small class="earnNote">Offline profit 20% · 24h cap · Full daily tax</small>
     <div class="sectorToolbar glassPanel">
       ${tabs(["Business Market · " + businesses.length, "My Businesses · " + ownBiz.length], tab)}
       <div class="kpiStrip">

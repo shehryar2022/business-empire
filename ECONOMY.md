@@ -4,7 +4,7 @@ All currency values are virtual game units (`BC` Black Cash, `WC` White Cash, `B
 
 ## 1. Currencies & Conversion Engine
 - Starting capital: **10,000 BC** once per new account (`WC = 0`, `BE = 0`, `Bank = 0`).
-- FX debits include 5% tax. 100 BC debits 100 BC, books 5 BC of tax and delivers 25 WC. The reverse direction debits 25 WC, books 1.25 WC tax and delivers 95 BC. Daily volume limit is 500,000 BC equivalent.
+- Exchange is one-way. 100 BC pays 2 BC tax and credits 24.50 WC. Daily cap is 500,000 BC. Net operating results use 100% foreground and 20% offline weighting per shift, capped at 24 hours of shift catch-up. Ownership taxes and BE clocks are unchanged.
 - BE cannot be traded through FX or sent to a player. Each WC business and each WC property independently credits 1 BE per completed 24 hours of ownership. Vehicles and BE-priced assets do not qualify. Existing WC listings owned before the update begin their reward clock on the first settlement after migration.
 - For reporting, 1 BE contributes 800 BC to net worth. This valuation is not redeemable.
 - Purchases of shares and crypto share a daily 12,500 BC equivalent limit. Sales are unrestricted by this limit. Crypto trades cost 8% per side. Share trades cost 2.5% per side. Shares settle in WC. Crypto returns the recovered cost basis in BC, including the original purchase tax. Positive gains after fees convert to WC at 4 to 1. Fractional WC cents carry forward.
@@ -29,7 +29,7 @@ All currency values are virtual game units (`BC` Black Cash, `WC` White Cash, `B
 ### Purchase Taxes (never stacked)
 - **Normal game purchases** (SIM cards, SIM load, SIM packages, repairs, shares): **2.5%**.
 - Business, property and vehicle purchases pay 8% to 12% in the listing currency, including 12% on BE listings.
-- P2P transfers pay 2.5%. The FX tax is included as described above.
+- P2P transfers pay 2.5%. FX tax is deducted before conversion.
 
 ### Maintenance and resale
 Business and property condition declines each active shift. Vehicle wear accrues daily. Condition bottoms out at 50%. Positive margins scale with condition while losses remain payable. Paid maintenance restores 100%.

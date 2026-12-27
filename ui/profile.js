@@ -68,7 +68,9 @@ export function renderProfile({
           <h2>Help &amp; Security Audit</h2>
         </div>
       </div>
-      <p class="mutedProse">Wallet balances and tax authority live inside Empire Pay. All economic operations validate strictly server-side.</p>
+      <p class="mutedProse">Private support · UID 629315151. Only the support account receives your message and player ID.</p>
+      ${d.monitor?boxMonitor(d.monitor):""}
+      ${p.supportInbox?`<h3>Private inbox · ${p.supportInbox.length}</h3><div style="max-height:45vh;overflow:auto;overflow-wrap:anywhere">${p.supportInbox.map(v=>`<article class="glassSubCard"><small>${esc(date(v.t))} · UID ${esc(v.from)}</small><h4>${esc(v.subject)}</h4><p>${esc(v.text)}</p></article>`).join("")||blank("No complaints yet.")}</div>`:""}
       ${form(
         "support",
         '<select name="subject"><option>Bug report</option><option>Account assistance</option><option>Tax & Economy question</option></select>' +
@@ -95,3 +97,7 @@ export function renderProfile({
   </div>`;
 }
 
+
+function boxMonitor(m){
+ return '<h3>Economy monitor</h3>'+row("Registered players",m.players)+row("Players with assets",m.owners)+row("Owned assets",m.assets);
+}

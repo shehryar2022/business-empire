@@ -731,8 +731,8 @@ export const markets = [
 
 export function upgrade(a, l) {
   return {
-    price: l < 6 ? Math.ceil((a.sortBC??a.price) * l * 0.025) : (l-4)*4,
-    c: l < 6 ? "WC" : "BE",
+    price: l < 3 ? Math.ceil((a.sortBC??a.price) * l * 0.025) : Math.max(1,(l-4)*4),
+    c: l < 3 ? "WC" : "BE",
     minutes: 10 * l * l,
   };
 }

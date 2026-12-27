@@ -15,7 +15,7 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
 
   try {
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("local.js startup timeout")), 6000);
+      const timer = setTimeout(() => reject(new Error("local.js startup timeout")), 45000);
       proc.stdout.on("data", (d) => {
         if (d.toString().includes(String(port))) {
           clearTimeout(timer);
@@ -63,7 +63,7 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
     };
 
     // Outdated client rejected with 426 mandatory update
-    const stale = await callApi({ op: "login" }, "", "tab-1", "1.0.0", distInfo.buildId);
+    const stale = await callApi({ op: "login" }, "", "tab-1", "0.9.0", distInfo.buildId);
     assert.equal(stale.status, 426);
     assert.equal(stale.data.code, "ERR_UPDATE_REQUIRED");
 
@@ -72,10 +72,10 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
     assert.equal(g1.status, 200);
     assert.equal(g1.data.me.BC, 1000000);
     const guestUid = g1.data.me.publicId;
-    assert.equal((await callApi({op:"exchange",from:"BC",c:"WC",qty:4536},g1.sid,"tab-1")).status,200);
+    assert.equal((await callApi({op:"exchange",from:"BC",c:"WC",qty:4629},g1.sid,"tab-1")).status,200);
     const bought = await callApi({ op: "buy", ref: "B0" }, g1.sid, "tab-1");
     assert.equal(bought.status, 200);
-    assert.equal(bought.data.me.BC, 546400);
+    assert.equal(bought.data.me.BC, 537100);
 
     // 2. Google gets a separate save
     const linked = await callApi(

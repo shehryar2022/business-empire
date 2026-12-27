@@ -1,3 +1,4 @@
+import {goals,eventPanel,analysis,inbox,reports} from "./ui/insights.js";
 import {
   businesses,
   houses,
@@ -51,7 +52,7 @@ const $ = (s) => document.querySelector(s),
   root = $("#root"),
   modal = $("dialog"),
   APP_VERSION =
-    typeof __APP_VERSION__ === "undefined" ? "4.0.0" : __APP_VERSION__,
+    typeof __APP_VERSION__ === "undefined" ? "1.0.0" : __APP_VERSION__,
   BUILD_ID = typeof __BUILD_ID__ === "undefined" ? "" : __BUILD_ID__,
   local =
     typeof __EMPIRE_ONLINE__ === "undefined"
@@ -352,10 +353,11 @@ async function showSale(cmd,title,body){
 function dialog(title, s) {
   modal.classList.toggle("cashDialog",section===5 && app===0);
   modal.innerHTML =
-    `<div class="modalHeader"><h2>${title}</h2>${button("×", "close", "closeBtn")}</div>` +
+    `<div class="modalHeader"><h2>${title}</h2><small class="modalSync"></small>${button("×", "close", "closeBtn")}</div>` +
     `<div class="modalBody">${s}</div>`;
   if (!modal.open) modal.showModal();
   paint(modal);
+  showSync();
 }
 
 function login(reason = "", isError = false) {
@@ -462,6 +464,7 @@ async function api(x) {
 
 function buildStateSignature(res, me) {
   return JSON.stringify([
+    me.alerts?.[0]?.key,me.daily,me.supportInbox?.[0]?.t,
     section,
     tab,
     app,
@@ -520,6 +523,8 @@ function showSync(){
   const badge=$("#cloudSync");
   if(!badge)return;
   const label=!navigator.onLine?"Offline":savedAction()?(busy?"Saving":"Pending"):failedSync?"Retrying":queued?"Syncing":"Saved";
+  const modalStatus=$(".modalSync");
+  if(modalStatus){modalStatus.textContent=label;modalStatus.dataset.ok=String(label==="Saved");}
   badge.textContent=label;
   badge.dataset.ok=String(label==="Saved");
   badge.title="Cloud sync every 5 seconds · "+new Date(syncAt).toLocaleTimeString();
@@ -532,6 +537,7 @@ function sync(x={op:"view"},quiet=false){
   if (activeOps.has(key)) return Promise.resolve(false);
   activeOps.add(key);
   queued++;
+  showSync();
   const job=tail.then(async()=>{
     if(owner && (user?.uid || p?.uid)!==owner)return false;
     return sendSync(x,quiet);
@@ -760,6 +766,7 @@ function ensureAppShell(taxStatus, readyProfit, totalAssets, isGuestAccount) {
           <strong id="mobHeaderTitle">${esc(mobileHeaderTitle)}</strong>
         </div>
         <div class="mobTopActions">
+          ${button(icon("Bell"),"alerts","iconBtn")}
           ${button(icon("Wallet"), "app:0", "iconBtn")}
           <button type="button" class="iconBtn" data-act="app:4">${icon("Mail")}<em id="mobUnreadBadge" ${d.unread ? "" : "hidden"}>${d.unread || ""}</em></button>
           ${button(icon("Power"), "logout", "iconBtn")}
@@ -1056,7 +1063,7 @@ function wallet(op, suggested=0) {
       : op === "withdraw"
         ? "Bank Withdraw (BC)"
         : op === "exchange"
-          ? "Currency Conversion (5% Tax)"
+          ? "Currency Conversion (2% Tax)"
           : "P2P Transfer (2.5% tax)";
 
   dialog(
@@ -1077,15 +1084,12 @@ function wallet(op, suggested=0) {
             money(p.earned) +
             " BC eq.</p>"
           : op === "exchange"
-            ? `<div class="fxRow">
-                <label>From<select name="from"><option value="BC">BC</option><option value="WC">WC</option></select></label>
-                <label>To<select name="c"><option value="WC">WC</option><option value="BC">BC</option></select></label>
-              </div>
-              <p class="mutedProse">100 BC → 25 WC including tax. 25 WC → 95 BC after tax. BE is earned only. Daily cap: ${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq.</p>`
+            ? `<input type="hidden" name="from" value="BC"><input type="hidden" name="c" value="WC">
+              <p class="mutedProse">100 BC → 24.50 WC after tax. One way only. Keep BC for taxes. BE is earned only. Daily cap: ${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq.</p>`
             : op === "deposit"
               ? '<p class="mutedProse">Move Black Cash (BC) into your Personal BC Bank Vault.</p>'
               : '<p class="mutedProse">Withdraw Black Cash (BC) from your Personal BC Bank Vault.</p>') +
-          input("qty", op === "exchange" ? "Amount in From currency" : "Amount", "number"),
+          input("qty", op === "exchange" ? "Amount in BC" : "Amount", "number"),
         "Preview Transaction",
       ),
   );
@@ -1108,7 +1112,7 @@ function detail(id) {
   const thisSimTier = isSim ? Number(id.slice(1)) : -1;
   const pTax = getPurchaseTaxRate(a);
   const taxPriceCents = Math.round(a.price * 100 * pTax.rate);
-  const bcNeeded=Math.max(0,Math.ceil((a.price*100+taxPriceCents-p.WC)/25));
+  const bcNeeded=Math.max(0,Math.ceil((a.price*100+taxPriceCents-p.WC)/24.5));
   const dailyTax = computeDailyAssetTax(a, o || { level: 1 });
   const dailyStr = CURRENCIES.filter((c) => dailyTax[c] > 0)
     .map((c) => `${money(dailyTax[c])} ${c}`)
@@ -1123,15 +1127,16 @@ function detail(id) {
       (cur==="WC"&&(a.driver||a.rent)?row("Ownership bonus",o?.rewardAt?"1 BE on "+date(o.rewardAt):"1 BE every 24 hours"):"")+
       (a.c==="BE"?row("Resale","Permanent · cannot sell"):!o&&(a.driver||a.rent||a.kind==="Vehicle")?row("Resale after tax","35–40% of base price in "+cur+" · depends on condition"):"")+
       (dailyStr ? row("24h Daily Ownership Tax", `<span class="num">${dailyStr}</span>`) : "") +
+      (a.driver&&o?analysis(o):"")+
       (a.driver
         ? row("Demand driver", esc(a.driver)) +
           row("Base sales / costs per 10 min", `<span class="num">${a.gross.toFixed(2)} / ${a.cost.toFixed(2)} WC</span>`) +
           row("Profit Settlement", "Manual Collect (WC only)") +
-          '<p class="mutedProse">Sales vary. Each 10-minute shift can earn WC or make a loss. Collect manually. Offline shifts cap at 24h.</p>'
+          '<p class="mutedProse">Sales vary. Each 10-minute shift can earn WC or make a loss. Collect manually. Offline net earnings run at 20% for up to 24h. Taxes stay full.</p>'
         : a.rent
           ? row(esc(a.area), esc(a.size)) +
             row("Rent / upkeep per 10 min", `<span class="num">${a.rent.toFixed(2)} / ${a.cost.toFixed(2)} ${ECONOMY_CONFIG.rentCurrency}</span>`) +
-            '<p class="mutedProse">Find a tenant to earn rent every 10 minutes. Upkeep continues during vacancies. Offline shifts cap at 24h.</p>'
+            '<p class="mutedProse">Find a tenant to earn rent every 10 minutes. Upkeep continues during vacancies. Offline net earnings run at 20% for up to 24h. Taxes stay full.</p>'
           : "") +
       (a.desc ? `<p class="mutedProse">${esc(a.desc)}${a.status ? " · " + esc(a.status) : ""}</p>` : "") +
       (a.minutes || a.sms || a.dataMb
@@ -1193,7 +1198,7 @@ function detail(id) {
               history(d.byAsset[id] || [])
             : a.legacy
               ? '<p class="mutedProse">Legacy item — preserved read-only.</p>'
-              : cur==="WC" && p.WC<a.price*100+taxPriceCents ? `<button class="btnPrimary fullWidth" data-act="wallet:exchange" data-suggested="${bcNeeded}">Exchange ${money(bcNeeded*100)} BC for ${money(bcNeeded*25)} WC</button>` : button("Review & Sign Agreement", "buy:" + id, "btnPrimary fullWidth")),
+              : cur==="WC" && p.WC<a.price*100+taxPriceCents ? `<button class="btnPrimary fullWidth" data-act="wallet:exchange" data-suggested="${bcNeeded}">Exchange ${money(bcNeeded*100)} BC for ${money(fxQuote(bcNeeded,"BC").credit)} WC</button>` : button("Review & Sign Agreement", "buy:" + id, "btnPrimary fullWidth")),
   );
 }
 
@@ -1506,12 +1511,21 @@ async function act(action, source) {
           .join("") +
         `</div>`,
     );
-  if (op === "alerts")
-    return dialog(
-      "Inbox & Activity",
-      `<div style="margin-bottom:10px;">${button(d.unread + " unread messages", "app:4", "btnPrimary fullWidth")}</div>` +
-        history(d.logs.slice(0, 4)),
-    );
+  if(op==="goals")return dialog("Daily goals",goals(p,d));
+  if(op==="badge"){
+    if(await sync({op:"claimGoal",ref:id,day:p.daily.day}))dialog("Daily goals",goals(p,d));
+    return;
+  }
+  if(op==="events")return dialog("Global events",eventPanel(d.t));
+  if(op==="finance"){
+    if(await sync({op:"view",month:id||"current"})&&d.report)dialog("Monthly financial plan",reports(p,d.report));
+    return;
+  }
+  if(op==="markAlerts"){
+    if(await sync({op:"readAlerts"}))dialog("Notifications",inbox(p));
+    return;
+  }
+  if(op==="alerts")return dialog("Notifications",button(d.unread+" unread messages","app:4","btnPrimary fullWidth")+inbox(p));
   if (op === "nav") go(i);
   if (op === "bizTab") {
     go(1);
@@ -1705,10 +1719,10 @@ async function act(action, source) {
   if (op === "contact" || op === "block") return sync({ op, to: id });
   if (op === "report")
     return dialog(
-      "Report player",
+      "Private player report",
       form(
         "report",
-        '<input type="hidden" name="to" value="' + id + '">' + input("text", "Reason"),
+        '<input type="hidden" name="to" value="' + id + '">' + input("text", "Reason") + "<small>Only support UID 629315151 receives this report.</small>",
         "Submit Report",
       ),
     );
@@ -1918,7 +1932,7 @@ document.onsubmit = async (e) => {
       return dialog(
         "Confirm Currency Conversion",
         row("Total debit", `${x.qty.toLocaleString()} ${fromCur}`) +
-          row("Included tax (5%)", `${money(tax)} ${fromCur}`) +
+          row("Exchange tax (2%)", `${money(tax)} ${fromCur}`) +
           row("Net credited", `<strong class="num goldText">+${money(credit)} ${toCur}</strong>`) +
           button("Confirm Conversion", "commit", "btnPrimary fullWidth"),
       );
@@ -2020,6 +2034,7 @@ document.onsubmit = async (e) => {
   if (await sync(x)) {
     modal.close();
     f.reset();
+    if(["support","report"].includes(x.op))toast("Delivered privately to support");
   }
 };
 

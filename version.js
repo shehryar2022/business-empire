@@ -1,7 +1,7 @@
-export const APP_VERSION = "4.6.1";
-export const UPDATE_NOTES = "Start directly at sign-in and see the exact exchange needed for your first store.";
+export const APP_VERSION = "1.0.0";
+export const UPDATE_NOTES = "Offline income is 20% for up to 24 hours. Exchange BC to WC only. Reports go to private support.";
 export function getMinVersion() {
-  return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
+  return APP_VERSION;
 }
 
 export function parseVersion(v) {

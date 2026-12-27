@@ -1,3 +1,4 @@
+import {financialReport,eventAt,notify,begin,complete,finishInsights,reputation,tasks} from "./insights.js";
 import { random } from "./entropy.js";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import {
@@ -504,6 +505,8 @@ function migrateSettlement(p,t){
 
 // Neither business profits nor property rent are auto-deposited into the wallet.
 function settle(p, t) {
+  // Only credit time bracketed by recent foreground requests. No client clock.
+  const start=p.activeAt && t>=p.activeAt && t-p.activeAt<=15000 ? p.activeAt : t;
   migrateSettlement(p,t);
   let rewards=0;
   for(const o of Object.values(p.own)){
@@ -543,10 +546,13 @@ function settle(p, t) {
     }
     let count = Math.floor((t - (o.last || t)) / shift);
     if (count > ECONOMY_CONFIG.maxOfflineShifts) {
+      o.onlineMs=0;
       o.last += (count - ECONOMY_CONFIG.maxOfflineShifts) * shift;
       count = ECONOMY_CONFIG.maxOfflineShifts;
     }
+    const overlap=(a,b)=>Math.max(0,Math.min(t,b)-Math.max(a,start));
     if (count > 0 && !o.paused) {
+      let offlineMs=0;
       let gross = 0,
         expense = 0,
         occupied = 0,
@@ -560,20 +566,12 @@ function settle(p, t) {
         let r = random(p.uid + id + at);
         const priorGross=gross, priorExpense=expense;
         if (a.driver) {
-          let cycle =
-            1 +
-            0.15 * Math.sin(((at / shift + Number(id.slice(1) || 0)) * a.risk) / 10);
-          let sales =
-            r < 0.015 * a.risk
-              ? 0
-              : Math.round(
-                  100 *
-                    a.gross *
-                    demand(id, at, r) *
-                    cycle *
-                    (0.55 + r * 0.86) *
-                    (1 + ECONOMY_CONFIG.businessLevelRevenueBonus * ((o.level || 1) - 1)),
-                ) / 100;
+          const cycle=1+0.08*Math.sin(((at/shift+Number(id.slice(1)))*a.risk)/10);
+          const factor=demand(id,at,(Math.floor(at/shift)%20+.5)/20);
+          const event=eventAt(at);
+          const sales=Math.round(100*a.gross*factor*cycle*(event.active?1+event.bonus:1)*
+            (1+ECONOMY_CONFIG.businessLevelRevenueBonus*((o.level||1)-1)))/100;
+          o.analysis={at,cycle,factor,event:event.active,sales};
           gross += sales;
           expense +=
             Math.round(
@@ -602,6 +600,16 @@ function settle(p, t) {
         const marginCents=Math.max(0,Math.round((gross-priorGross-(expense-priorExpense))*100));
         const wearBps=Math.round(10000*(1-conditionFactor(o)));
         gross-=Math.round(marginCents*wearBps/10000)/100;
+        const active=Math.min(shift,(o.onlineMs||0)+overlap(at-shift,at));
+        o.onlineMs=0;
+        offlineMs+=shift-active;
+        // Scale net operating results, including negative shifts. Carry sub-cent units.
+        const net=Math.round((gross-priorGross-(expense-priorExpense))*100);
+        const units=net*(shift+4*active)+(o.netDust||0);
+        const paid=Math.round(units/(5*shift));
+        o.netDust=units-paid*5*shift;
+        gross+=(paid-net)/100;
+        if(a.driver)reputation(o,at,paid);
         const wear=a.driver?ECONOMY_CONFIG.businessWearPerShift:ECONOMY_CONFIG.propertyWearPerShift;
         o.condition=Math.max(50,Math.round(((o.condition??100)-wear)*100)/100);
       }
@@ -615,12 +623,14 @@ function settle(p, t) {
       const previous = o.uncollected || 0;
       o.uncollected = Math.max(0,balance);
       o.arrears = Math.max(0,-balance);
+      if(!previous && o.uncollected>0)notify(p,"ready"+id+o.last,t,a.name+(a.driver?" · Profit ready":" · Rent ready"),a.driver?1:2);
       o.profit = (o.profit || 0) + delta;
       const key = "shift" + id + o.last;
       p.log[key] = {id:key,t,automatic:true,label:(delta<0?"Operating loss":a.driver?"Shift Ready":"Rent Ready")+" · "+a.name,
         c:"WC",delta:0,collectableDelta:o.uncollected-previous,ref:id,fee:0,gross,expense,
-        occupied,changes:changes.join(", "),shifts:count,arrears:o.arrears};
+        offlineMs,occupied,changes:changes.join(", "),shifts:count,arrears:o.arrears};
     }
+    if(!o.paused) o.onlineMs=(o.onlineMs||0)+overlap(o.last,t);
     if (o.end && t >= o.end) {
       o.level++;
       delete o.end;
@@ -912,6 +922,7 @@ const FROZEN_BLOCKED_OPS = new Set([
   "lease",
 ]);
 
+export const SUPPORT_ID="629315151";
 export function execute(db, uid, x, t = Date.now(), verified = true) {
   check(/^[\w-]{8,100}$/.test(uid) && !Object.hasOwn(Object.prototype, uid));
   db.users ??= {};
@@ -988,7 +999,12 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   let calls = Object.values(db.calls);
   for (let call of calls)
     if (mine(call) || call.from === to || call.to === to) meter(db, call, t);
-  settle(p, t);
+  p.opening={BC:p.BC,WC:p.WC,BE:p.BE,bank:p.bank,assets:Object.keys(p.own).length,value:worth(p,q)};
+  begin(p,t,journal);
+  if(!tabConflict){
+    settle(p,t);
+    p.activeAt=(op==="bgLeave"||op==="logout"||p.security.challenge||(p.security.awaySince&&op!=="bgReturn"))?0:t;
+  }
 
   let a = item(ref),
     o = a && p.own[ref],
@@ -1063,6 +1079,16 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         delete p.saleOffer;
       }
       switch (op) {
+        case "claimGoal":{
+          check(Object.hasOwn(tasks,ref)&&p.daily.done[ref]&&!p.daily.claimed[ref]&&x.day===p.daily.day,"Goal unavailable");
+          p.daily.claimed[ref]=t;
+          p.badges??={};
+          p.badges[ref]=(p.badges[ref]||0)+1;
+          break;
+        }
+        case "readAlerts":
+          for(const note of p.alerts||[])note.read=true;
+          break;
         case "prepareSale":{
           const offer={id:randomUUID(),ref,ready:t+ECONOMY_CONFIG.saleDelayMs,expires:t+ECONOMY_CONFIG.saleExpiryMs};
           if(a){
@@ -1113,6 +1139,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             }
             throw Object.assign(Error("Incorrect verification code. Check and try again."),{challengeChanged:true});
           }
+          p.activeAt=t;
           p.security.challenge = null;
           p.security.awaySince = 0;
           auditLog(p, t, "BG_VERIFY_OK", "Session resumed");
@@ -1410,6 +1437,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           p.earned -= baseCents;
           recordTax(p,"WC",feeCents);
           p.sim.balance -= totalCents;
+          // Settle the old balance before an incoming transfer can increase it.
+          begin(r,t,journal);
+          if(!r.bank) Object.assign(r.interest,{since:t,eligible:baseCents});
           r.bank = (r.bank || 0) + baseCents;
           p.sim.dailyTransfer.count += 1;
           p.sim.dailyTransfer.amount += v;
@@ -1595,6 +1625,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         case "pause":
           check(a?.driver && o);
           if (o.paused) o.last = t;
+          o.onlineMs=0;
           o.paused = !o.paused;
           break;
         case "collectProfit": {
@@ -1639,6 +1670,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           const names = ["Ali", "Hina", "Yasir", "Fatima", "Iman", "Zain", "Sana", "Bilal"];
           o.tenant = names[Math.floor(random(p.uid + ref + t) * names.length)];
           o.last = t;
+          o.onlineMs=0;
           break;
         }
         case "collectRent": {
@@ -1774,6 +1806,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           const toCur = c ?? x.to ?? "WC";
           check(CURRENCIES.includes(fromCur) && CURRENCIES.includes(toCur), "Invalid currency");
           check(fromCur!=="BE" && toCur!=="BE","BE is earned through WC ownership only");
+          check(fromCur==="BC"&&toCur==="WC","Only BC to WC exchange is available");
           if(p.tax.frozen)check(taxTotalForCurrency(p.tax,toCur)>p[toCur] && fxQuote(qty,fromCur).credit<=taxTotalForCurrency(p.tax,toCur)-p[toCur]+400,"Account frozen. Convert only to cover unpaid taxes");
           check(fromCur !== toCur, "Select two different currencies to convert");
           let v = amount();
@@ -1790,7 +1823,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           const {debit,tax,credit}=fxQuote(v,fromCur);
           post(`FX Out (${fromCur} → ${toCur})`,fromCur,-debit,tax,{
             conversionPair:`${fromCur}->${toCur}`,taxRate:ECONOMY_CONFIG.conversionTaxRate,
-            taxCents:tax,baseCents:debit,isTaxReceipt:true,taxType:"5% included in debit",credit,toCur
+            taxCents:tax,baseCents:debit,isTaxReceipt:true,taxType:"2% deducted before conversion",credit,toCur
           });
           journal(p,id+"w",t,`FX Credit (${fromCur} → ${toCur})`,toCur,credit);
           p.stats.conversions += 1;
@@ -1802,6 +1835,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           let v = amount() * 100 * (op === "deposit" ? 1 : -1);
           check(Number.isSafeInteger(p.bank + v) && p.bank + v >= 0, "Insufficient deposit");
           post(op === "deposit" ? "Bank Deposit" : "Bank Withdrawal", "BC", -v);
+          if(!p.bank && v>0)Object.assign(p.interest,{since:t,eligible:v});
           p.bank += v;
           break;
         }
@@ -1867,6 +1901,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             if(sale.profitWC)journal(p,id+"gain",t,"Crypto gain · "+ref,"WC",sale.profitWC,ref);
           }
           post(x.side + " " + n + " " + ref, m.c, buy ? -v-f : sale.principal, f, {
+            realized:sale?v-f-(h.basis-sale.remaining):0,
             profitWC:sale?.profitWC||0,
             ref,
             quantity: n,
@@ -1900,11 +1935,18 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         case "report":
         case "support":
           if (op === "report") check(r && r !== p);
-          p.tickets[id] = {
-            text: clean(x.text),
-            t,
-            subject: op === "report" ? "Player " + to : clean(x.subject, 30),
-          };
+          {
+            const owners=Object.values(db.users).filter(u=>String(u.publicId)===SUPPORT_ID);
+            check(owners.length===1,"Support unavailable. Please retry later.");
+            const owner=owners[0];
+            check(!p.lastTicket || t-p.lastTicket>=30000,"Wait 30 seconds before sending another ticket");
+            const ticket={t,from:p.publicId,subject:op==="report"?"Player "+r.publicId:clean(x.subject,30),text:clean(x.text)};
+            const inbox=owner.supportInbox??=[];
+            check(inbox.length<1000,"Support inbox full");
+            inbox.unshift(ticket);
+            p.lastTicket=t;
+            p.tickets[id]={t,subject:ticket.subject,text:"Delivered privately"};
+          }
           break;
         case "read":
           peer();
@@ -1984,9 +2026,11 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         default:
           throw Error("Unknown command");
       }
+      complete(p,t,op,a?.driver||a?.rent||a?.kind==="Vehicle");
       refreshAchievements(p, t);
     }
   }
+  finishInsights(p,t,worth(p,q));
 
   const directory = Object.values(db.users)
     .map((v) => {
@@ -2034,8 +2078,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   };
 
   // Strip server-private fields (seen, security.rates, challenge.serverCode, sim.offerRolls) before returning to client
-  let { seen, log, ...meRaw } = p;
+  let { seen, log, supportInbox, ...meRaw } = p;
   let me = structuredClone(meRaw);
+  if(String(p.publicId)===SUPPORT_ID)me.supportInbox=structuredClone(supportInbox||[]);
   if (me.security?.challenge) {
     const { serverCode, ...pubChallenge } = me.security.challenge;
     me.security.challenge = pubChallenge;
@@ -2068,6 +2113,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       (byAsset[l.ref] ??= []).length < 5 && byAsset[l.ref].push(l);
 
   return {
+    report:x.op==='view'&&typeof x.month==='string'?financialReport(p,x.month,item):undefined,
     counts,
     byAsset,
     purchases,

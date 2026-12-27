@@ -2309,9 +2309,14 @@ body,.desktopShell,.mobileShell{background:radial-gradient(ellipse at 68% 4%,#33
 #cloudSync:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
 #cloudSync[data-ok=true]{color:#67f2bc}
 @media(max-width:620px){#cloudSync{font-size:10px}}
-@media(max-width:375px){#cloudSync{font-size:0;gap:0}}
+@media(max-width:375px){#cloudSync{font-size:10px;gap:3px}.mobTopActions{gap:4px}.mobTopBar>div:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}}
 
 .authButtons[inert] button {cursor:wait}
 .authButtons[inert] + #authNote::before{content:"";display:inline-block;width:.65em;height:.65em;border-radius:50%;background:#5affbe;box-shadow:0 0 10px #56fabe88;margin-right:8px}
 .authBox #authNote{min-height:3em}
 @media(max-width:540px){.authViewport{gap:12px;padding-block: max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-bottom))}.authHeroPane{gap:16px}.authHeroCopy h1{font-size:clamp(26px,8vw,36px)}.authBox{padding:19px}.authButtons button{min-height:46px}}
+
+.earnNote{display:block;text-align:center;font-size:clamp(11px,2.9vw,13px);padding:6px 3px;background:#102341;color:#a6f7de;border-radius:8px}
+.modalSync{margin-left:auto;color:#ffcc76;font-size:11px}.modalSync[data-ok=true]{color:#67f2bc}
+.hubActions{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.hubActions button{padding:10px 3px;background:linear-gradient(150deg,#223969,#0d1936);color:#ffe6a9;border:1px solid #556caa;border-radius:12px;font-weight:650;font-size:13px}.hubActions button:hover{border-color:gold}summary{cursor:pointer;color:#ffd475;font-weight:700}
+@media(max-width:640px){.hubActions{grid-template-columns:1fr 1fr}.mobTopActions{gap:4px}.mobTopActions .iconBtn{width:32px;min-width:32px}.mobTopBar>div:first-child{min-width:0;overflow:hidden}}
