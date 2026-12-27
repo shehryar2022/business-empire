@@ -16,7 +16,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     return `<div class="workspaceShell exchange">
       <div class="sectorToolbar glassPanel">
         ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
-        <small class="mutedProse">Crypto principal returns in BC and gains settle in WC (+2.5% Buy Tax · -1.25% Sell Fee)</small>
+        <small class="mutedProse">Crypto principal returns in BC and gains settle in WC · Crypto tax 8% · Shares 2.5%</small>
       </div>
       <div class="glassPanel">
         <div class="panelHead">
@@ -71,6 +71,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     </div>`;
   }
 
+  const pct=tab===1?"8%":"2.5%";
   const targetCur = tab === 1 ? "BC" : "WC";
   const instruments = d.q.filter((a) => a.c === targetCur);
   const active =
@@ -121,8 +122,8 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
               ${row("Position Value", `<span class="num">${money(active.quote * h.qty)} ${active.c}</span>`)}
               ${row("Unrealized P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
               <div class="actionCluster">
-                ${button(icon("TrendingUp") + `Buy ${active.id} (+2.5%)`, "Buy:" + active.id, "btnPrimary")}
-                ${h.qty ? button(`Sell ${active.id} (-1.25%)`, "Sell:" + active.id, "btnAccent") : ""}
+                ${button(icon("TrendingUp") + `Buy ${active.id} (+${pct})`, "Buy:" + active.id, "btnPrimary")}
+                ${h.qty ? button(`Sell ${active.id} (-${pct})`, "Sell:" + active.id, "btnAccent") : ""}
               </div>
             </section>`
           : ""
@@ -133,7 +134,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
   return `<div class="workspaceShell exchange">
     <div class="sectorToolbar glassPanel">
       ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
-      <small class="mutedProse">Live minute quotes · +2.5% Buy Tax · -1.25% Sell Brokerage Fee</small>
+      <small class="mutedProse">Live minute quotes · ${pct} tax per trade</small>
     </div>
 
     <div class="terminalGrid">
@@ -181,11 +182,11 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
               ${row("Units held", `<span class="num">${h.qty}</span>`)}
               ${row("Average Basis", `<span class="num">${money(h.qty ? h.basis / h.qty : 0)} ${active.c}</span>`)}
               ${row("Unrealized P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
-              ${row("Buy Purchase Tax", "2.5%")}
-              ${row("Sell Brokerage Fee", "1.25%")}
+              ${row("Buy tax",pct)}
+              ${row("Sell tax",pct)}
               <div class="orderBtns">
-                ${button(icon("TrendingUp") + `Buy ${active.id} (+2.5% Tax)`, "Buy:" + active.id, "btnPrimary fullWidth")}
-                ${h.qty ? button(`Sell ${active.id} (-1.25% Fee)`, "Sell:" + active.id, "btnAccent fullWidth") : ""}
+                ${button(icon("TrendingUp") + `Buy ${active.id} (+${pct} Tax)`, "Buy:" + active.id, "btnPrimary fullWidth")}
+                ${h.qty ? button(`Sell ${active.id} (-${pct} Fee)`, "Sell:" + active.id, "btnAccent fullWidth") : ""}
               </div>
             </div>`
           : ""

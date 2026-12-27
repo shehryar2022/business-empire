@@ -11,7 +11,7 @@ import {
   CURRENCIES,
   getPurchaseTaxRate,
   getTransferTaxRate,
-  computeDailyAssetTax, fxQuote,resale,saleBreakdown,
+  computeDailyAssetTax, fxQuote,resale,saleBreakdown,marketRate,maintenance,
 } from "./economy.config.js";
 import * as voice from "./voice.js";
 import {
@@ -325,6 +325,28 @@ async function checkVersionUpdate(manual = false) {
     if (manual) reportError(e, "Update", "Could not reach /version.json");
     return false;
   }
+}
+
+async function showSale(cmd,title,body){
+  pending=null;
+  dialog(title,"Checking sale with server…");
+  const marker=modal.querySelector(".modalBody");
+  if(!await sync({op:"prepareSale",ref:cmd.ref,qty:cmd.qty,quote:cmd.quote}))return;
+  if(!modal.open || !marker.isConnected || p.saleOffer?.ref!==cmd.ref)return;
+  const offer=p.saleOffer;
+  const summary=body();
+  dialog(title,summary+'<button type="button" class="btnAccent fullWidth" data-act="commit" disabled>Confirm sale · 5s</button>');
+  const btn=modal.querySelector('[data-act="commit"]');
+  const start=performance.now();
+  const timer=setInterval(()=>{
+    if(!modal.open||!btn.isConnected){clearInterval(timer);return}
+    const left=Math.ceil((ECONOMY_CONFIG.saleDelayMs-performance.now()+start)/1000);
+    if(left>0){btn.textContent="Confirm sale · "+left+"s";return}
+    clearInterval(timer);
+    pending={...cmd,offer:offer.id};
+    btn.disabled=false;
+    btn.textContent="Confirm sale";
+  },100);
 }
 
 function dialog(title, s) {
@@ -1071,7 +1093,7 @@ function wallet(op) {
         ? "Bank Withdraw (BC)"
         : op === "exchange"
           ? "Currency Conversion (5% Tax)"
-          : "P2P Transfer (2%–5% Slab Tax)";
+          : "P2P Transfer (2.5% tax)";
 
   dialog(
     title,
@@ -1087,7 +1109,7 @@ function wallet(op) {
                   `<option value="${dirId(u)}">${esc(u.name)} · UID ${dirId(u)}${u.simId ? " · SIM " + u.simId : ""}</option>`,
               )
               .join("") +
-            '</select><input name="toManual" type="text" inputmode="numeric" pattern="\\d{9}" maxlength="9" placeholder="Or enter 9-digit UID / SIM number (optional)" aria-label="9-digit UID or SIM number"><select name="c"><option value="BC">Black Cash (BC)</option><option value="WC">White Cash (WC)</option></select><p class="mutedProse">Slab tax: 2% (&le;10k BC eq), 3% (&le;50k), 4% (&le;250k), 5% (&gt;250k). Earned limit: ' +
+            '</select><input name="toManual" type="text" inputmode="numeric" pattern="\\d{9}" maxlength="9" placeholder="Or enter 9-digit UID / SIM number (optional)" aria-label="9-digit UID or SIM number"><select name="c"><option value="BC">Black Cash (BC)</option><option value="WC">White Cash (WC)</option></select><p class="mutedProse">Cash transfer tax 2.5%. Earned limit: ' +
             money(p.earned) +
             " BC eq.</p>"
           : op === "exchange"
@@ -1133,6 +1155,7 @@ function detail(id) {
       row(`Purchase tax (${Number((pTax.rate * 100).toFixed(2))}%)`, `<span class="num">${money(taxPriceCents)} ${cur}</span>`) +
       row("Total checkout price", `<strong class="num goldText">${money(a.price * 100 + taxPriceCents)} ${cur}</strong>`) +
       (cur==="WC"&&(a.driver||a.rent)?row("Ownership bonus",o?.rewardAt?"1 BE on "+date(o.rewardAt):"1 BE every 24 hours"):"")+
+      (a.c==="BE"?row("Resale","Permanent · cannot sell"):"")+
       (dailyStr ? row("24h Daily Ownership Tax", `<span class="num">${dailyStr}</span>`) : "") +
       (a.driver
         ? row("Demand driver", esc(a.driver)) +
@@ -1163,7 +1186,9 @@ function detail(id) {
               (a.driver || a.rent
                 ? row("Lifetime net", `<span class="num">${money(o.profit || 0)} WC</span>`) +
                   row("Arrears", `<span class="num">${money(o.arrears || 0)} WC</span>`) +
-                  (a.rent ? row("Condition", `<span class="num">${Math.round(o.condition ?? 100)}%</span>`) : "")
+                  row("Condition", `${o.condition??100}% · lower condition reduces earnings`) +
+                  (a.driver&&(o.condition??100)<100?button("Maintain business","repairBusiness:"+id,"btnGhost"):"")+
+                  (resale(a,o)?button("Review sale","reviewSale:"+id,"btnAccent"):"")
                 : "") +
               (a.driver
                 ? row("Level", `<span class="num">${o.level} / 10</span>`) +
@@ -1197,7 +1222,7 @@ function detail(id) {
                     row("Condition", `<span class="num">${Math.round(o.condition ?? 100)}%</span>`) +
                     `<div class="actionCluster" style="margin:8px 0;">` +
                     ((o.condition ?? 100) < 100 ? button(icon("Wrench") + "Service & Repair", "repairVehicle:" + id, "btnGhost") : "") +
-                    button("Sell / Trade-In to Dealership", "confirmSellVehicle:" + id, "btnAccent") +
+                    (resale(a,o)?button("Sell / Trade-In", "reviewSale:" + id, "btnAccent"):"") +
                     `</div>`) +
               history(d.byAsset[id] || [])
             : a.legacy
@@ -1620,47 +1645,35 @@ async function act(action) {
     }
     return;
   }
-  if (op === "repairProperty" || op === "repairVehicle") {
+  if (["repairProperty","repairVehicle","repairBusiness"].includes(op)) {
     const a = find(id);
     const o = p.own[id];
-    const wear = Math.max(0, 100 - (o?.condition ?? 100));
-    const ratio =
-      op === "repairProperty"
-        ? ECONOMY_CONFIG.propertyRepairCostRatio * (wear / 50)
-        : ECONOMY_CONFIG.vehicleRepairCostRatio * (wear / 10);
-    const baseCents = Math.max(a.c==="BE"?1:100, Math.round((a?.price || 0) * 100 * ratio));
-    const taxCents = Math.round(
-      baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate,
-    );
+    const {base:baseCents,tax:taxCents}=maintenance(a,o);
     pending = { op, ref: id };
     return dialog(
-      op === "repairProperty" ? "Confirm Property Repair" : "Confirm Garage Service",
+      "Confirm "+a.kind+" maintenance",
       row("Asset", esc(a?.name || id)) +
-        row("Condition", `${Math.round(o?.condition ?? 100)}% → 100%`) +
+        row("Condition", `${o?.condition ?? 100}% → 100%`) +
         row("Service Base Cost", money(baseCents) + " "+a.c) +
         row("Purchase Tax (2.5%)", money(taxCents) + " "+a.c) +
         row("Total Payable", `<strong class="num goldText">${money(baseCents + taxCents)} ${a.c}</strong>`) +
         button("Confirm Repair", "commit", "btnPrimary fullWidth"),
     );
   }
-  if (op === "confirmSellVehicle") {
-    const a = find(id);
-    const o = p.own[id];
-    if (!a || !o) return;
-    const {c:resaleCur,gross:grossCents}=resale(a,o);
-    const taxCents = Math.round(
-      grossCents * ECONOMY_CONFIG.normalPurchaseTaxRate,
-    );
-    const netCents = grossCents - taxCents;
-    pending = { op: "sellVehicle", ref: id };
-    return dialog(
-      "Dealership Trade-In · " + esc(a.name),
-      row("Vehicle Condition", Math.round(o.condition ?? 100) + "%") +
-        row("Dealership Gross Valuation", money(grossCents) + " "+resaleCur) +
-        row("Transaction Tax (2.5%)", "-" + money(taxCents) + " "+resaleCur) +
-        row("Net Payout to Wallet", `<strong class="num pos">+${money(netCents)} ${resaleCur}</strong>`) +
-        button("Confirm Trade-In", "commit", "btnPrimary fullWidth"),
-    );
+  if(op==="reviewSale"){
+    const a=find(id);
+    return showSale({op:"sellAsset",ref:id},"Sell · "+esc(a.name),()=>{
+      const own=p.own[id];
+      const {paid,c,rate,net,tax,gross}=resale(a,own);
+      const wc=(own.uncollected||0)-(own.arrears||0);
+      return row("Original price",paid.toLocaleString()+" "+c)+
+        row("Condition",(own.condition??100)+"%")+
+        row("Dealer offer",money(gross)+" "+c)+
+        row("Trade tax (2.5%)","−"+money(tax)+" "+c)+
+        row("Net sale ("+Number((rate*100).toFixed(3))+"%)",money(net)+" "+c)+
+        (wc?row("Final operating balance",money(wc)+" WC"):"")+
+        '<p class="mutedProse">Ownership and upgrades end on sale. Outstanding taxes remain payable.</p>';
+    });
   }
   if (op === "claimFreePack") {
     if (await sync({ op: "claimFreePack" })) {
@@ -1712,7 +1725,7 @@ async function act(action) {
   }
   if (["Buy", "Sell"].includes(op)) {
     const a = d.q.find((m) => m.id === id);
-    const feeLabel = op === "Buy" ? "+ 2.5% Purchase Tax" : "- 1.25% Sell Fee";
+    const feeLabel = (op==="Buy"?"+ ":"− ")+marketRate(a)*100+"% tax";
     return dialog(
       op + " " + id,
       form(
@@ -1955,7 +1968,7 @@ document.onsubmit = async (e) => {
         "Confirm P2P Transfer",
         row("Recipient", `${playerName(d, x.to)} (${esc(x.to)})`) +
           row("Amount Deducted", `${money(grossCents)} ${cur}`) +
-          row(`Transfer Tax (${Math.round(rate * 100)}%)`, `${money(taxCents)} ${cur}`) +
+          row(`Transfer Tax (${rate * 100}%)`, `${money(taxCents)} ${cur}`) +
           row("Recipient Receives", `<strong class="num pos">${money(netCents)} ${cur}</strong>`) +
           button("Send Transfer", "commit", "btnPrimary fullWidth"),
       );
@@ -1983,23 +1996,18 @@ document.onsubmit = async (e) => {
           ? money(Math.max(0, p.bank - x.qty * 100)) + " BC"
           : "";
     const tradeMeta = x.quote ? d.q.find((m) => m.id === x.ref) : null;
-    const tradeRate =
-      x.side === "Buy"
-        ? ECONOMY_CONFIG.normalPurchaseTaxRate
-        : ECONOMY_CONFIG.marketSellFeeRate;
+    const tradeRate = marketRate(tradeMeta);
     const feeCents = x.quote ? Math.ceil(x.qty * x.quote * tradeRate) : 0;
     const totalCents = x.quote
       ? x.qty * x.quote + (x.side === "Buy" ? feeCents : -feeCents)
       : 0;
 
     const sale=x.side==="Sell"&&tradeMeta?.c==="BC"?saleBreakdown(p.hold[x.ref],x.qty,totalCents,"BC"):null;
-    return dialog(
-      "Confirm " + x.op,
-      row(x.side || x.c || "BC", x.qty.toLocaleString() + " " + (x.ref || "")) +
+    const summary= row(x.side || x.c || "BC", x.qty.toLocaleString() + " " + (x.ref || "")) +
         (nextBank ? row("New Bank Vault Balance", nextBank) : "") +
         (x.quote && tradeMeta
           ? row(
-              x.side === "Buy" ? "Purchase Tax (2.5%)" : "Brokerage Fee (1.25%)",
+              "Trade tax ("+tradeRate*100+"%)",
               money(feeCents) + " " + tradeMeta.c,
             ) +
             row(
@@ -2007,8 +2015,9 @@ document.onsubmit = async (e) => {
               sale ? money(sale.principal)+" BC + "+money(sale.profitWC+Math.floor(((p.fxDust||0)+sale.remainder)/4))+" WC" : money(Math.max(0, totalCents)) + " " + tradeMeta.c,
             )
           : "") +
-        button("Confirm", "commit", "btnPrimary fullWidth"),
-    );
+        "";
+    if(x.side==="Sell")return showSale(x,"Sell · "+esc(x.ref),()=>summary);
+    return dialog("Confirm "+x.op,summary+button("Confirm","commit","btnPrimary fullWidth"));
   }
 
   if (x.op === "customSim") {

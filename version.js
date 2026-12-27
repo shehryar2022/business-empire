@@ -1,5 +1,5 @@
-export const APP_VERSION = "4.5.0";
-export const UPDATE_NOTES = "Earn WC profits and rent, unlock rare BE after 24 hours, and exchange 100 BC for 25 WC.";
+export const APP_VERSION = "4.6.0";
+export const UPDATE_NOTES = "Maintain your assets, review taxes and confirm sales after five seconds.";
 export function getMinVersion() {
   return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
 }

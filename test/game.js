@@ -13,7 +13,7 @@ import {
   FREE_EXEC_PACK,
   upgrade,
 } from "../catalog.js";
-import { ECONOMY_CONFIG } from "../economy.config.js";
+import { resale, maintenance, getPurchaseTaxRate, marketRate, ECONOMY_CONFIG } from "../economy.config.js";
 
 const A = "player001",
   B = "player002",
@@ -137,7 +137,7 @@ test("4. Properties: occupancy, manual rent collection in WC, wear & repairPrope
   advance(10);
   const beforeCollect = act();
   assert.ok(beforeCollect.me.own.P0.uncollected > 0);
-  assert.equal(beforeCollect.me.own.P0.condition, 99.8);
+  assert.equal(beforeCollect.me.own.P0.condition, 99.92);
   const bcBefore = beforeCollect.me.BC;
   const wcBefore = beforeCollect.me.WC;
 
@@ -157,7 +157,7 @@ test("4. Properties: occupancy, manual rent collection in WC, wear & repairPrope
   assert.ok(repaired.me.BC < repairPreBC);
 });
 
-test("5. Vehicles: Motorcycles/Cars purchase taxes (8-15%), daily wear, repairVehicle, dealership sellVehicle trade-in", () => {
+test("5. Vehicles: Motorcycles/Cars purchase taxes (8-12%), daily wear, repairVehicle, dealership sellVehicle trade-in", () => {
   let { act, buy, p, advance } = fixture();
   // V11 (Honda CD 70 Standard, Motorcycles, 1,200 BC + 8% tax = 1,296 BC)
   buy("V11");
@@ -172,13 +172,12 @@ test("5. Vehicles: Motorcycles/Cars purchase taxes (8-15%), daily wear, repairVe
   const repaired = act("repairVehicle", { ref: "V11" });
   assert.equal(repaired.me.own.V11.condition, 100);
 
-  // Sell vehicle back to dealership: 75% resale - 2.5% tax
-  const preSell = repaired.me.BC;
-  const sold = act("sellVehicle", { ref: "V11" });
-  assert.equal(sold.me.own.V11, undefined);
-  const expectedGross = Math.round(1200 * 100 * 0.75 * 1.0);
-  const expectedTax = Math.round(expectedGross * ECONOMY_CONFIG.normalPurchaseTaxRate);
-  assert.equal(sold.me.BC, preSell + (expectedGross - expectedTax));
+  const offer=act("prepareSale",{ref:"V11"}).me.saleOffer.id;
+  advance(5/60);
+  const preSell=p().BC;
+  const sold=act("sellVehicle",{ref:"V11",offer});
+  assert.equal(sold.me.own.V11,undefined);
+  assert.equal(sold.me.BC,preSell+48000);
 });
 
 test("6. Daily 24h ownership tax across BC/WC/BE, +5%/day capped 50% penalty, 7-day freeze & auto-unfreeze on payTax", () => {
@@ -253,7 +252,7 @@ test("7. Currency conversion engine: 5% FX tax and earned-only BE + daily 500k B
   assert.throws(() => act("exchange", { from: "BC", to: "WC", qty: 550000 }));
 });
 
-test("8. P2P transfer 2%-5% slabs, earned cap, Google verification, and frozen-receiver allowance", () => {
+test("8. P2P transfer 2.5% tax, earned cap, Google verification, and frozen-receiver allowance", () => {
   let { act, buy, p, advance } = fixture();
   const x = { to: B, c: "BC", qty: 100 };
   assert.throws(() => act("transfer", x), /earned/i);
@@ -270,25 +269,25 @@ test("8. P2P transfer 2%-5% slabs, earned cap, Google verification, and frozen-r
   assert.throws(() => act("transfer", { ...x, c: "BE" }));
   assert.throws(() => act("transfer", { ...x, to: "invalid" }));
 
-  // Make B frozen, confirm A can STILL send transfer to B, and B receives net after 2% slab tax
+  // Make B frozen, confirm A can STILL send transfer to B, and B receives net after 2.5% tax
   p(B).tax.frozen = true;
   const bBefore = p(B).BC;
   act("transfer", { to: B, c: "BC", qty: 100 }); // 100 BC <= 10,000 BC -> 2% slab tax (2 BC)
-  assert.equal(p(B).BC, bBefore + 9800);
+  assert.equal(p(B).BC, bBefore + 9750);
 
-  // Test 5% slab (>250,000 BC)
+  // Large sends use the same rate
   p().BC = 100000000;
   p().earned = 100000000;
   const bMid = p(B).BC;
-  act("transfer", { to: B, c: "BC", qty: 300000 }); // 5% tax -> 285,000 BC delivered
-  assert.equal(p(B).BC, bMid + 28500000);
+  act("transfer", { to: B, c: "BC", qty: 300000 }); // 2.5% tax -> 292,500 BC delivered
+  assert.equal(p(B).BC, bMid + 29250000);
 });
 
-test("9. Shared market: +2.5% buy purchase tax, -1.25% sell fee, no round-trip profit", () => {
+test("9. Shared market: 8% crypto and 2.5% shares, no round-trip profit", () => {
   let { act, p, advance } = fixture();
   p().WC = 5000000;
   p().BC = 5000000;
-  for (let {id} of act().q) { advance(2);const a=act().q.find(v=>v.id===id);
+  for (let {id} of act().q) { advance(2-5/60);const a=act().q.find(v=>v.id===id);
     let x = { ref: a.id, quote: a.quote, qty: 1, side: "Buy" };
     assert.equal(
       act("view", {}, B).q.find((s) => s.id === a.id).quote,
@@ -300,6 +299,8 @@ test("9. Shared market: +2.5% buy purchase tax, -1.25% sell fee, no round-trip p
     assert.throws(() => act("trade", { ...x, quote: 1 }));
     act("trade", x);
     x.side = "Sell";
+    x.offer=act("prepareSale",x).me.saleOffer.id;
+    advance(5/60);
     let after = act("trade", x).me;
     assert.ok(after[a.c] < before[a.c]);
     assert.equal(
@@ -847,22 +848,102 @@ test("Old balances migrate once and original BC vehicle cannot release BE",()=>{
  assert.equal(first.own.B0.uncollected,100);
  assert.equal(first.BC,1000001);
  assert.equal(act().me.own.B0.uncollected,100);
- const sale=act("sellVehicle",{ref:"V36"}).me;
- assert.equal(sale.BE,0);
- assert.ok(sale.BC>first.BC);
+ assert.throws(()=>act("prepareSale",{ref:"V36"}),/cannot be sold/);
+ assert.throws(()=>act("sellVehicle",{ref:"V36"}));
+ assert.equal(p().BE,0);
 });
 
 test("Crypto partial sales return basis and convert only after-fee profit to WC",()=>{
- const {act,p}=fixture();
+ const {act,p,advance}=fixture();
  const {id,quote}=act().q.find(a=>a.c==="BC");
  p().hold[id]={qty:2,basis:200};
  const cash=p().BC;
  for(let i=1;i<=2;i++){
-  const m=act("trade",{ref:id,quote,side:"Sell",qty:1}).me;
+  const offer=act("prepareSale",{ref:id,quote,qty:1}).me.saleOffer.id;
+  advance(5/60);
+  const m=act("trade",{ref:id,quote,side:"Sell",qty:1,offer}).me;
   assert.equal(m.BC,cash+i*100);
-  assert.equal(m.WC*4+m.fxDust,i*(quote-Math.ceil(quote*0.0125)-100));
+  assert.equal(m.WC*4+m.fxDust,i*(quote-Math.ceil(quote*0.08)-100));
   assert.equal(m.hold[id].basis,200-100*i);
  }
  p().BC=1e9;
  assert.throws(()=>act("trade",{ref:id,quote,side:"Buy",qty:5000}),/limit/);
+});
+
+test("99 purchases: native refund, 5s server approval, duplicate suppression, no BE liquidation",()=>{
+ for(const a of [...businesses,...houses,...vehicles]){
+  const {act,p,advance,buy}=fixture();
+  p()[a.c]=1e10;
+  const rate=getPurchaseTaxRate(a).rate;
+  assert.ok(rate>=.08 && rate<=.12);
+  buy(a.id);
+  const ref=a.id;
+  assert.throws(()=>act("sellAsset",{ref}));
+  if(a.c==="BE"){
+   assert.throws(()=>act("prepareSale",{ref}),/cannot be sold/);
+   continue;
+  }
+  const paid=a.price*100;
+  assert.equal(resale(a,p().own[ref]).net,Math.round(paid*.4));
+  p().own[ref].condition=50;
+  const offer=act("prepareSale",{ref}).me.saleOffer.id;
+  const cmd={ref,offer,id:randomUUID(),price:1e12,c:"BE"};
+  advance(4999/60000);
+  assert.throws(()=>act("sellAsset",cmd),/five seconds/);
+  advance(1/60000);
+  const before=p()[a.c];
+  for(let retry=0;retry<2;retry++){
+    const m=act("sellAsset",cmd).me;
+    assert.equal(m[a.c],before+Math.round(paid*.35));
+    assert.equal(m.own[ref],undefined);
+  }
+  assert.throws(()=>act("sellAsset",{ref,offer}));
+ }
+});
+
+test("Business and property wear reduce margins, service restores output, expired quotes fail",()=>{
+ for(const ref of ["B0","P0"]){
+  const a=assets.find(x=>x.id===ref);
+  const run=condition=>{
+   const {act,p,advance,buy}=fixture();
+   p().WC=p().BC=1e8;
+   buy(ref);
+   p().own[ref].condition=condition;
+   advance(1440);
+   const o=act().me.own[ref];
+   const cost=maintenance(a,o);
+   const before=p()[a.c];
+   const fixed=act("repair"+a.kind,{ref}).me;
+   assert.equal(fixed[a.c],before-cost.base-cost.tax);
+   assert.equal(fixed.own[ref].condition,100);
+   assert.throws(()=>act("repair"+a.kind,{ref}));
+   const offer=act("prepareSale",{ref}).me.saleOffer.id;
+   advance(2);
+   assert.throws(()=>act("sellAsset",{ref,offer}),/expired/);
+   return o.profit;
+  };
+  assert.ok(run(100)>run(50));
+ }
+});
+
+test("FX cap exactly 500k and daily reset, early stock sales fail and crypto losses stay in BC",()=>{
+ const {act,p,advance}=fixture();
+ p().BC=1e9;
+ act("exchange",{from:"BC",c:"WC",qty:500000});
+ assert.throws(()=>act("exchange",{from:"BC",c:"WC",qty:1}),/limit/);
+ advance(1440);
+ act("exchange",{from:"BC",c:"WC",qty:1});
+ for(const c of ["BC","WC"]){
+  const m=act().q.find(q=>q.c===c),ref=m.id,quote=m.quote;
+  assert.equal(marketRate(m),c==="BC"?.08:.025);
+  act("trade",{side:"Buy",ref,qty:1,quote});
+  const offer=act("prepareSale",{ref,qty:1,quote}).me.saleOffer.id;
+  const sale={side:"Sell",ref,qty:1,quote,offer};
+  assert.throws(()=>act("trade",sale),/five seconds/);
+  advance(5/60);
+  const before=act().me,after=act("trade",sale).me;
+  assert.equal(after[c]-before[c],quote-Math.ceil(quote*marketRate(m)));
+  const other=c==="BC"?"WC":"BC";
+  assert.equal(after[other],before[other]);
+ }
 });

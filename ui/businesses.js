@@ -64,13 +64,14 @@ function businessStageHtml(d, p, a) {
                 `${a.price.toLocaleString()} ${a.c} (+${Math.round(pTax.rate * 100)}% Tax)`,
               )
         }
+        ${o?row("Condition",(o.condition??100)+"% · affects net earnings"):""}
         ${row("24h Ownership Tax", `${money(dailyTax[a.c])} ${a.c}`)}
       </div>
     </div>
 
     <div class="blueprintBand">
       <div class="panelHead">
-        <small class="kicker">10m Shift Revenue vs Operating Cost</small>
+        <small class="kicker">Base 10m Shift Revenue vs Operating Cost</small>
         <span class="num">+${projGross.toFixed(2)} WC / -${projCost.toFixed(2)} WC</span>
       </div>
       <div class="ratioTrack">
@@ -100,6 +101,8 @@ function businessStageHtml(d, p, a) {
             ${ready > 0 ? button(icon("Coins") + `Collect Profit (+${money(ready)} WC)`, "collectProfit:" + a.id, "btnPrimary") : ""}
             ${button(o.paused ? "Resume Operations" : "Pause Operations", "pause:" + a.id, "btnGhost")}
             ${!o.end && o.level < 10 ? button(`Upgrade → L${o.level + 1}`, "upgrade:" + a.id, "btnAccent") : ""}
+            ${(o.condition??100)<100?button("Maintain","repairBusiness:"+a.id,"btnGhost"):""}
+            ${a.c!=="BE"&&!a.legacy&&!o.end?button("Sell business","reviewSale:"+a.id,"btnAccent"):""}
             ${button("Full Dossier & Deed", "detail:" + a.id, "btnGhost")}
           </div>`
         : `<div class="actionCluster">

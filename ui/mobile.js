@@ -87,7 +87,7 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
 
   const sendFxBody = `<div class="splitPair">
     ${box(
-      "P2P Transfer (2%–5% Slab Tax)",
+      "P2P Transfer (2.5% tax)",
       `<p class="mutedProse">Send BC or WC to any player by Directory, 9-digit UID, or SIM number. Earned cap left: <strong class="num">${money(p.earned)} BC eq</strong>.</p>` +
         button(icon("Send") + "Send Money", "wallet:transfer", "btnPrimary"),
     )}

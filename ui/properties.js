@@ -20,9 +20,9 @@ function renderSpotlight(a, p, now) {
   if (!a) return "";
   const o = p.own[a.id];
   const ready = o ? accruedRent(a, o, now) : 0;
-  const cond = Math.round(o?.condition ?? 100);
+  const cond = (o?.condition ?? 100);
   const pTax = getPurchaseTaxRate(a);
-  const net10m = (a.rent - a.cost).toFixed(2);
+  const net10m = ((a.rent - a.cost)*cond/100).toFixed(2);
 
   return `<section class="glassPanel propSpotlight">
     <div class="propSpotMedia">${art(a)}</div>
@@ -65,7 +65,7 @@ function renderSpotlight(a, p, now) {
                 ? button(icon("Coins") + "Collect Rent", "collectRent:" + a.id, "btnPrimary")
                 : o.tenant ? "<small>Next 10-minute shift pending</small>" : button(icon("User") + "Find Tenant", "lease:" + a.id, "btnPrimary")) +
               (cond < 100 ? button(icon("Wrench") + "Repair", "repairProperty:" + a.id, "btnGhost") : "") +
-              button("Property Dossier", "detail:" + a.id, "btnGhost")
+              button("Sell property","reviewSale:"+a.id,"btnAccent")+button("Property Dossier", "detail:" + a.id, "btnGhost")
             : button(icon("ArrowUpRight") + "Inspect & Acquire", "detail:" + a.id, "btnPrimary")
         }
       </div>
@@ -76,9 +76,9 @@ function renderSpotlight(a, p, now) {
 function renderPropertyCard(a, p, now, isSelected) {
   const o = p.own[a.id];
   const ready = o ? accruedRent(a, o, now) : 0;
-  const cond = Math.round(o?.condition ?? 100);
+  const cond = (o?.condition ?? 100);
   const pTax = getPurchaseTaxRate(a);
-  const net10m = (a.rent - a.cost).toFixed(2);
+  const net10m = ((a.rent - a.cost)*cond/100).toFixed(2);
 
   return `<article data-price="${a.sortBC}" data-listing="${esc(a.name+" "+a.area+" "+a.category)}" class="glassPanel propCard ${isSelected ? "selected" : ""}">
     <div class="propCardMedia">${art(a)}<b>${o?"Owned":a.price.toLocaleString()+" "+a.c}</b></div>
@@ -100,6 +100,7 @@ function renderPropertyCard(a, p, now, isSelected) {
               )}
               <div class="actionCluster">
                 ${ready ? button("Collect Rent", "collectRent:" + a.id, "btnPrimary") : o.tenant ? "" : button("Find Tenant", "lease:" + a.id, "btnPrimary")}
+                ${button("Sell","reviewSale:"+a.id,"btnAccent")}
                 ${cond < 100 ? button("Repair", "repairProperty:" + a.id, "btnGhost") : button("Inspect", "detail:" + a.id, "btnGhost")}
               </div>
             </div>`

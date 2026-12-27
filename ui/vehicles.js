@@ -59,7 +59,7 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
             ownVeh
               ? button("Registration & Valuation", "detail:" + a.id, "btnPrimary") +
                 (cond < 100 ? button(icon("Wrench") + "Repair", "repairVehicle:" + a.id, "btnGhost") : "") +
-                button("Dealership Trade-In", "confirmSellVehicle:" + a.id, "btnAccent")
+                (a.c==="BE"?"<small>Permanent ownership</small>":button("Sell vehicle", "reviewSale:" + a.id, "btnAccent"))
               : button(`${a.price.toLocaleString()} ${a.c} · Inspect & Buy`, "detail:" + a.id, "btnPrimary")
           }
         </div>

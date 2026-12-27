@@ -50,6 +50,19 @@ with sync_playwright() as pw:
         pg.wait_for_selector('dialog:has-text("Settled")')
         click(pg, "close")
 
+    def sell(pg,ref):
+        click(pg,"reviewSale:"+ref)
+        btn=pg.locator("dialog [data-act=commit]")
+        btn.wait_for()
+        assert btn.is_disabled()
+        assert "40%" in pg.locator("dialog").inner_text()
+        pg.screenshot(path=f"/tmp/sell{ref}.jpg")
+        pg.wait_for_selector("dialog [data-act=commit]:enabled")
+        click(pg,"commit")
+        pg.wait_for_selector('dialog:has-text("Settled")')
+        click(pg,"close")
+        print("PASS sale",ref)
+
     A = open_player(1366)
     B = open_player(390)
 
@@ -221,6 +234,7 @@ with sync_playwright() as pw:
     click(A, "tab:1")
     A.get_by_text("Registered",exact=False).first.wait_for()
 
+    sell(A,"V11")
     pg2 = open_player(390)
     click(pg2, "nav:2")
     click(pg2, "tab:0")
@@ -228,6 +242,7 @@ with sync_playwright() as pw:
     click(pg2, "tab:1")
     pg2.get_by_text("Vacant",exact=False).first.wait_for()
 
+    sell(pg2,"P0")
     click(A, "logout")
     click(A, "confirmLogout")
     A.get_by_text("Continue as Guest").wait_for()

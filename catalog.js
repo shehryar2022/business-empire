@@ -4,7 +4,8 @@ const specialPrices={B8:120,B9:240,B25:360,V36:95,V38:45,V41:270,V74:360,V75:465
 function ticket(id,bc,standard){
  const c=specialPrices[id]?"BE":standard?"BC":"WC";
  const compressed=bc<=100000?bc:Math.round(100000+2*(Math.sqrt(bc/100000)-1)*100000);
- const price=specialPrices[id]??(standard?bc:Math.ceil(compressed/4));
+ const wc=compressed/4;
+ const price=specialPrices[id]??(standard?bc:Math.ceil(id.startsWith("V")&&wc>100000?100000+100000*Math.log(wc/100000):wc));
  return {price,c,oldBC:bc,sortBC:price*ECONOMY_CONFIG.currencyInBC[c]};
 }
 const roundMoney=x=>Math.round(x*100)/100;

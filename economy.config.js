@@ -22,19 +22,14 @@ export const ECONOMY_CONFIG = {
   // Property wear & occupancy
   propertyOccupancyRate: 0.28,
   propertyTurnoverRate: 0.065,
-  propertyWearPerShift: 0.25,
-  propertyRepairCostRatio: 0.004, // 0.4% of price to restore full 100% condition
-
-  // Vehicle wear, maintenance & trading
+  propertyWearPerShift: 0.08,
+  businessWearPerShift: 0.06,
   vehicleWearPerDay: 2.5,
-  vehicleRepairCostRatio: 0.015, // 1.5% of value scaled by wear
-  vehicleResaleRatio: 0.75, // 75% dealership buyback * condition factor
+  normalPurchaseTaxRate: 0.025,
+  cryptoTaxRate: 0.08,
+  saleDelayMs: 5000,
+  saleExpiryMs: 90000,
 
-  // Universal purchase tax policy
-  normalPurchaseTaxRate: 0.025, // 2.5% for normal game purchases (SIM, load, packages, repairs, market buys)
-  marketSellFeeRate: 0.0125, // 1.25% market brokerage fee on sells
-
-  // Special asset purchase taxes (8%-15%, REPLACES normal 2.5% — never stacks)
   businessPurchaseTaxById: {
     B0: 0.08,
     B1: 0.08,
@@ -43,25 +38,25 @@ export const ECONOMY_CONFIG = {
     B4: 0.11,
     B5: 0.12,
     B6: 0.12,
-    B7: 0.13,
-    B8: 0.14,
-    B9: 0.15,
+    B7: 0.12,
+    B8: 0.12,
+    B9: 0.12,
   },
   propertyPurchaseTaxByCategory: {
     "Budget Houses": 0.08,
     Apartments: 0.09,
     "Standard Houses": 0.10,
     "Premium Houses": 0.12,
-    "Commercial Properties": 0.13,
-    "Luxury Houses": 0.15,
+    "Commercial Properties": 0.12,
+    "Luxury Houses": 0.12,
   },
   vehiclePurchaseTaxByCategory: {
     Motorcycles: 0.08,
     "Budget Cars": 0.09,
     "Standard Cars": 0.10,
     "Premium Cars": 0.12,
-    "Luxury Cars": 0.14,
-    Airplanes: 0.15,
+    "Luxury Cars": 0.12,
+    Airplanes: 0.12,
   },
 
   dailyRates: {Business:[0.006,0.006,0.006],Property:[0.004,0.006,0.008],Vehicle:[0.003,0.005,0.0075]},
@@ -81,14 +76,6 @@ export const ECONOMY_CONFIG = {
     WC: 4,
     BE: 800,
   },
-
-  // Player-to-player transfer slabs (2%-5% configurable by BC-equivalent size)
-  transferSlabs: [
-    { maxEquivBC: 10000, rate: 0.02 },
-    { maxEquivBC: 50000, rate: 0.03 },
-    { maxEquivBC: 250000, rate: 0.04 },
-    { maxEquivBC: Infinity, rate: 0.05 },
-  ],
 
   // Prepaid SIM system & configurable package/transfer/offer parameters
   simLoadMinWC: 1000,
@@ -119,7 +106,7 @@ export const ECONOMY_CONFIG = {
 
 export function getPurchaseTaxRate(asset) {
   if (!asset) return { rate: ECONOMY_CONFIG.normalPurchaseTaxRate, special: false };
-  if(asset.c==="BE") return {rate:0.01,special:true};
+  if(asset.c==="BE") return {rate:0.12,special:true};
   if (asset.kind === "Business") {
     const rate =
       ECONOMY_CONFIG.businessPurchaseTaxById[asset.id] ?? 0.1;
@@ -138,12 +125,14 @@ export function getPurchaseTaxRate(asset) {
   return { rate: ECONOMY_CONFIG.normalPurchaseTaxRate, special: false };
 }
 
-export function getTransferTaxRate(currency, qty) {
-  const equivBC = qty * (ECONOMY_CONFIG.currencyInBC[currency] || 1);
-  for (const slab of ECONOMY_CONFIG.transferSlabs) {
-    if (equivBC <= slab.maxEquivBC) return slab.rate;
-  }
-  return 0.05;
+export const getTransferTaxRate=()=>ECONOMY_CONFIG.normalPurchaseTaxRate;
+export const marketRate=m=>m?.c==="BC"?ECONOMY_CONFIG.cryptoTaxRate:ECONOMY_CONFIG.normalPurchaseTaxRate;
+export const conditionFactor=o=>Math.max(.5,Math.min(1,(o?.condition??100)/100));
+export function maintenance(a,o){
+ const wear=1-conditionFactor(o);
+ const base=Math.max(1,Math.ceil(a.price*Math.round(wear*10000)/(a.c==="BE"?10000:1000)));
+ const tax=Math.max(1,Math.round(base*ECONOMY_CONFIG.normalPurchaseTaxRate));
+ return {base,tax};
 }
 
 export function computeDailyAssetTax(asset, ownedState) {
@@ -164,8 +153,13 @@ export function saleBreakdown(holding,qty,net,currency){
 }
 export function resale(asset,own){
  const c=own.paidCurrency||"BC";
+ if(c==="BE"||asset.c==="BE"||asset.legacy)return null;
  const paid=own.paidPrice??asset.oldBC??asset.price;
- return {c,gross:Math.round(paid*100*ECONOMY_CONFIG.vehicleResaleRatio*Math.max(.5,(own.condition??100)/100))};
+ const rate=.30+.1*conditionFactor(own);
+ const net=Math.round(paid*(30000+Math.round(conditionFactor(own)*10000))/1000);
+ // The promised 35–40% is the amount credited after the transaction levy.
+ const gross=Math.round(net/(1-ECONOMY_CONFIG.normalPurchaseTaxRate));
+ return {c,paid,rate,net,gross,tax:gross-net};
 }
 
 export function fxQuote(qty,from) {

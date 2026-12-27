@@ -5,7 +5,7 @@ import {
   CURRENCIES,
   getPurchaseTaxRate,
   getTransferTaxRate,
-  computeDailyAssetTax, resale, saleBreakdown, fxQuote,
+  computeDailyAssetTax, resale, saleBreakdown, fxQuote, conditionFactor, maintenance, marketRate,
 } from "./economy.config.js";
 import {
   assets,
@@ -80,7 +80,7 @@ export function quotes(t) {
           100 *
           (1 +
             buf.slice(i + 1, i + 21).reduce((x, y) => x + y, 0) *
-              (a.c === "WC" ? 0.01 : 0.022)),
+              (a.c === "WC" ? 0.01 : 0.04)),
       ),
     );
     return {
@@ -558,6 +558,7 @@ function settle(p, t) {
           delete o.end;
         }
         let r = random(p.uid + id + at);
+        const priorGross=gross, priorExpense=expense;
         if (a.driver) {
           let cycle =
             1 +
@@ -596,11 +597,13 @@ function settle(p, t) {
             gross += a.rent;
           }
           expense += a.cost;
-          o.condition = Math.max(
-            50,
-            Math.round(((o.condition ?? 100) - ECONOMY_CONFIG.propertyWearPerShift) * 10) / 10,
-          );
         }
+        // Only positive margins shrink. Vacancies and loss shifts still cost the full amount.
+        const marginCents=Math.max(0,Math.round((gross-priorGross-(expense-priorExpense))*100));
+        const wearBps=Math.round(10000*(1-conditionFactor(o)));
+        gross-=Math.round(marginCents*wearBps/10000)/100;
+        const wear=a.driver?ECONOMY_CONFIG.businessWearPerShift:ECONOMY_CONFIG.propertyWearPerShift;
+        o.condition=Math.max(50,Math.round(((o.condition??100)-wear)*100)/100);
       }
       gross = Math.round(gross * 100) / 100;
       expense = Math.round(expense * 100) / 100;
@@ -896,7 +899,7 @@ const FROZEN_BLOCKED_OPS = new Set([
   "buy",
   "upgrade",
   "trade",
-  "sellVehicle",
+  "sellVehicle","prepareSale","sellAsset","repairBusiness",
   "repairVehicle",
   "repairProperty",
   "transfer",
@@ -1046,7 +1049,37 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       const post = (label, c, d, f = 0, extra = {}) =>
         journal(p, id, t, label, c, d, a ? ref : "", f, extra);
 
+      function confirmSale(kind){
+        const offer=p.saleOffer;
+        check(offer && offer.kind===kind && offer.ref===ref && x.offer===offer.id,"Review the sale again");
+        check(t>=offer.ready,"Wait five seconds before confirming");
+        check(t<=offer.expires,"Sale expired. Review again");
+        if(kind==="market"){
+          check(offer.qty===x.qty && offer.quote===x.quote && offer.held===p.hold[ref]?.qty,"Position changed. Review again");
+        }else{
+          check(offer.receipt===o?.receipt && offer.net===resale(a,o)?.net &&
+            offer.reserve===(o.uncollected||0) && offer.debt===(o.arrears||0),"Asset changed. Review again");
+        }
+        delete p.saleOffer;
+      }
       switch (op) {
+        case "prepareSale":{
+          const offer={id:randomUUID(),ref,ready:t+ECONOMY_CONFIG.saleDelayMs,expires:t+ECONOMY_CONFIG.saleExpiryMs};
+          if(a){
+            check(o&&!a.legacy&&["Business","Property","Vehicle"].includes(a.kind),"Asset unavailable");
+            check(!o.end,"Complete the upgrade first");
+            const value=resale(a,o);
+            check(value,"BE assets cannot be sold");
+            Object.assign(offer,{kind:"asset",receipt:o.receipt,net:value.net,reserve:o.uncollected||0,debt:o.arrears||0});
+          }else{
+            const m=q.find(s=>s.id===ref);
+            check(m&&m.quote===x.quote,"Quote changed. Review again");
+            check(amount()<=(p.hold[ref]?.qty||0),"Invalid sale");
+            Object.assign(offer,{kind:"market",qty:x.qty,quote:m.quote,held:p.hold[ref].qty});
+          }
+          p.saleOffer=offer;
+          break;
+        }
         case "bgLeave": {
           if (!p.security.awaySince) p.security.awaySince = t;
           break;
@@ -1648,53 +1681,33 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           p.stats.collectedRent += collected;
           break;
         }
-        case "repairProperty": {
-          check(a?.rent && o, "Property not owned");
-          const wear = Math.max(0, 100 - (o.condition ?? 100));
-          check(wear > 0, "Property is already at 100% condition");
-          const baseCents = Math.max(
-            100,
-            Math.round(a.price * 100 * ECONOMY_CONFIG.propertyRepairCostRatio * (wear / 50)),
-          );
-          const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
-          post(`Property Maintenance · ${a.name}`, a.c, -(baseCents + taxCents), taxCents, {
-            baseCents,
-            taxCents,
-            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
-            isTaxReceipt: true,
-          });
-          o.condition = 100;
-          break;
-        }
+        case "repairProperty":
+        case "repairBusiness":
         case "repairVehicle": {
-          check(a?.kind === "Vehicle" && o, "Vehicle not owned");
-          const wear = Math.max(0, 100 - (o.condition ?? 100));
-          check(wear > 0, "Vehicle is already in mint condition");
-          const baseCents = Math.max(
-            a.c==="BE"?1:100,
-            Math.round(a.price * 100 * ECONOMY_CONFIG.vehicleRepairCostRatio * (wear / 10)),
-          );
-          const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
-          post(`Garage Service · ${a.name}`, a.c, -(baseCents + taxCents), taxCents, {
-            baseCents,
-            taxCents,
-            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
-            isTaxReceipt: true,
-          });
-          o.condition = 100;
+          check(o && op==="repair"+a.kind,"Asset not owned");
+          check(conditionFactor(o)<1,"Already in mint condition");
+          const {base,tax}=maintenance(a,o);
+          post("Maintenance · "+a.name,a.c,-base-tax,tax,{baseCents:base,taxCents:tax,taxRate:ECONOMY_CONFIG.normalPurchaseTaxRate,isTaxReceipt:true});
+          o.condition=100;
           break;
         }
-        case "sellVehicle": {
-          check(a?.kind === "Vehicle" && o, "Vehicle not owned");
-          const {c:resaleCur,gross:grossCents}=resale(a,o);
-          const taxCents = Math.round(grossCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
-          const netCents = grossCents - taxCents;
-          post(`Dealership Trade-In · ${a.name}`, resaleCur, netCents, taxCents, {
-            baseCents: grossCents,
-            taxCents,
-            taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
-            isTaxReceipt: true,
-          });
+        case "sellVehicle":
+        case "sellAsset": {
+          check(o && a && !o.end && !a.legacy,"Asset not available");
+          const value=resale(a,o);
+          check(value,"BE assets cannot be sold");
+          confirmSale("asset");
+          const {net,c:currency,gross,tax}=value;
+          const settlement=(o.uncollected||0)-(o.arrears||0);
+          check(p.WC+settlement+(currency==="WC"?net:0)>=0,"Cover outstanding WC losses first");
+          post("Sale · "+a.name,currency,net,tax,{baseCents:gross,taxCents:tax,taxRate:ECONOMY_CONFIG.normalPurchaseTaxRate,isTaxReceipt:true});
+          if(settlement){
+            journal(p,id+"income",t,"Final operating balance · "+a.name,"WC",settlement,ref);
+            if(settlement>0){
+              p.earned+=settlement*4;
+              p.stats[a.driver?"collectedProfit":"collectedRent"]+=settlement;
+            }
+          }
           delete p.own[ref];
           break;
         }
@@ -1714,9 +1727,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               p.tax.paidByCur.BC = (p.tax.paidByCur.BC || 0) + mDue;
               p.stats.taxPaidTotal += mDue;
               paidAny += mDue;
-              for (const [assetId, own] of Object.entries(p.own)) {
-                if (item(assetId)?.rent) own.condition = 100;
-              }
+
             }
           }
           const curs = target === "all" ? CURRENCIES : CURRENCIES.includes(target) ? [target] : [];
@@ -1816,7 +1827,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             taxRate,
             recipientNet: netCents,
             isTaxReceipt: true,
-            taxType: `Transfer Slab Tax (${Math.round(taxRate * 100)}%)`,
+            taxType: `Cash transfer tax (2.5%)`,
           });
           journal(r, "in" + uid + id, t, "Transfer from " + uid, c, netCents, "", 0, {
             grossSent: v,
@@ -1835,7 +1846,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           let n = amount(),
             v = n * m.quote,
             buy = x.side === "Buy",
-            rate = buy ? ECONOMY_CONFIG.normalPurchaseTaxRate : ECONOMY_CONFIG.marketSellFeeRate,
+            rate = marketRate(m),
             f = Math.ceil(v * rate),
             h = (p.hold[ref] ??= { qty: 0, basis: 0 });
           check(
@@ -1847,6 +1858,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             check(p.tradeVolume+volume<=ECONOMY_CONFIG.dailyMarketCapBC*100,"Daily market purchase limit reached");
             p.tradeVolume+=volume;
           }
+          if(!buy)confirmSale("market");
           const sale=buy?null:saleBreakdown(h,n,v-f,m.c);
           if(sale&&m.c==="BC"){
             const carry=(p.fxDust||0)+sale.remainder;

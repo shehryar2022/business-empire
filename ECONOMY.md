@@ -7,7 +7,7 @@ All currency values are virtual game units (`BC` Black Cash, `WC` White Cash, `B
 - FX debits include 5% tax. 100 BC debits 100 BC, books 5 BC of tax and delivers 25 WC. The reverse direction debits 25 WC, books 1.25 WC tax and delivers 95 BC. Daily volume limit is 500,000 BC equivalent.
 - BE cannot be traded through FX or sent to a player. Each WC business and each WC property independently credits 1 BE per completed 24 hours of ownership. Vehicles and BE-priced assets do not qualify. Existing WC listings owned before the update begin their reward clock on the first settlement after migration.
 - For reporting, 1 BE contributes 800 BC to net worth. This valuation is not redeemable.
-- Purchases of shares and crypto share a daily 12,500 BC equivalent limit. Sales are unrestricted by this limit. Buy tax is 2.5%, sale fee is 1.25%. Shares settle in WC. Crypto returns the recovered cost basis in BC, including the original purchase tax. Positive gains after fees convert to WC at 4 to 1. Fractional WC cents carry forward.
+- Purchases of shares and crypto share a daily 12,500 BC equivalent limit. Sales are unrestricted by this limit. Crypto trades cost 8% per side. Share trades cost 2.5% per side. Shares settle in WC. Crypto returns the recovered cost basis in BC, including the original purchase tax. Positive gains after fees convert to WC at 4 to 1. Fractional WC cents carry forward.
 
 ## 2. Businesses (18 businesses, B0–B9 and B18–B25)
 - 18 businesses across approved categories, each with 10 upgrade levels (`1..10`).
@@ -23,13 +23,18 @@ All currency values are virtual game units (`BC` Black Cash, `WC` White Cash, `B
 
 ## 4. Vehicles (6 Approved Categories, V0–V17 and V31–V76, 21 cars, 22 bikes and 21 planes)
 - Categories: `Budget Cars`, `Standard Cars`, `Premium Cars`, `Luxury Cars`, `Motorcycles`, `Airplanes` with `Normal`, `Premium`, and `Luxury` tiers.
-- Includes garage condition tracking, paid maintenance/repair (listing currency + 2.5% tax), and dealership resale/trade-in (`75% × condition`).
+- Includes garage condition tracking, paid maintenance/repair (listing currency + 2.5% tax), and resale based on the original purchase price.
 
 ## 5. Universal Tax System & 7-Day Freeze
 ### Purchase Taxes (never stacked)
-- **Normal game purchases** (SIM cards, SIM load, SIM packages, repairs, market buys): **2.5%**.
-- Business, property and vehicle purchases pay 8% to 15% in the listing currency. Special BE purchases pay 1% instead.
-- P2P transfers pay 2% to 5% based on amount. The FX tax is included as described above.
+- **Normal game purchases** (SIM cards, SIM load, SIM packages, repairs, shares): **2.5%**.
+- Business, property and vehicle purchases pay 8% to 12% in the listing currency, including 12% on BE listings.
+- P2P transfers pay 2.5%. The FX tax is included as described above.
+
+### Maintenance and resale
+Business and property condition declines each active shift. Vehicle wear accrues daily. Condition bottoms out at 50%. Positive margins scale with condition while losses remain payable. Paid maintenance restores 100%.
+
+For eligible businesses, vehicles and properties, the original currency receives 35% at minimum condition through 40% at mint condition, net of the 2.5% transaction levy. Upgrades and purchase taxes are excluded. BE and retired listings cannot be sold. Asset and market sales require a server offer with a five-second wait. Expired or changed offers require a fresh review.
 
 ### Daily ownership
 Each asset has its own anniversary. Pausing operations stops shift income and expenses while ownership bills and rewards continue. Previously purchased vehicles preserve the original price and currency for resale.
