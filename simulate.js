@@ -10,6 +10,7 @@ for (let strategy of ["Grocery", "Coffee", "Rental", "Reinvest"]) {
       uid = "founder-" + i;
     let act = (op = "view", ref, level, extra = {}) =>
       execute(db, uid, { id: randomUUID(), op, ref, level, ...extra }, t);
+    if(strategy!=="Rental")act("exchange",undefined,undefined,{from:"BC",to:"WC",qty:9000});
     act(
       "buy",
       strategy === "Rental" ? "P0" : strategy === "Coffee" ? "B1" : "B0",
@@ -26,19 +27,14 @@ for (let strategy of ["Grocery", "Coffee", "Rental", "Reinvest"]) {
       if (strategy === "Reinvest") {
         for (let a of businesses) {
           let o = v.me.own[a.id];
-          if (!o && v.me.BC >= (a.price * 1.15 + 1000) * 100) {
+          if (!o && v.me[a.c] >= (a.price * 1.15 + (a.c==="BE"?1:100)) * 100) {
             v = act("buy", a.id);
           }
           if (o && !o.end && o.level < 10) {
             let u = upgrade(a, o.level);
             if (u.c === "WC" && v.me.WC < u.price * 105 && v.me.BC > u.price * 500) {
               try {
-                v = act("exchange", "", undefined, { from: "BC", to: "WC", qty: u.price * 5 });
-              } catch {}
-            }
-            if (u.c === "BE" && v.me.BE < u.price * 105 && v.me.BC > u.price * 90000) {
-              try {
-                v = act("exchange", "", undefined, { from: "BC", to: "BE", qty: u.price * 900 });
+                v = act("exchange",undefined, undefined, { from: "BC", to: "WC", qty: u.price * 5 });
               } catch {}
             }
             if (v.me[u.c] >= u.price * 103) {
@@ -50,7 +46,7 @@ for (let strategy of ["Grocery", "Coffee", "Rental", "Reinvest"]) {
         }
       }
       if ([1, 7, 30].includes(day))
-        results.push([day, v.worth, Object.keys(v.me.own).length]);
+        results.push([day, v.worth, Object.keys(v.me.own).length, (v.me.WC+v.me.BC/4)/100, v.me.BE/100]);
     }
   }
   for (let day of [1, 7, 30]) {
@@ -61,7 +57,8 @@ for (let strategy of ["Grocery", "Coffee", "Rental", "Reinvest"]) {
       rows[0][1],
       rows[5][1],
       rows.at(-1)[1],
-      rows[5][2],
+      rows[5][2], rows[5][3],rows[5][4],
     );
   }
 }
+

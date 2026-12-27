@@ -48,7 +48,7 @@ function businessStageHtml(d, p, a) {
           <span>${esc(a.id)}</span>
         </div>
         <h2>${esc(a.name)}</h2>
-        <p class="mutedProse">Demand driver: ${esc(a.driver)}. Profits accrue every 10 minutes and settle in BC upon manual collection.</p>
+        <p class="mutedProse">Demand driver: ${esc(a.driver)}. Profits accrue every 10 minutes and settle in WC upon manual collection.</p>
         ${
           o
             ? row(
@@ -61,17 +61,17 @@ function businessStageHtml(d, p, a) {
               )
             : row(
                 "Acquisition Cost",
-                `${a.price.toLocaleString()} BC (+${Math.round(pTax.rate * 100)}% Tax)`,
+                `${a.price.toLocaleString()} ${a.c} (+${Math.round(pTax.rate * 100)}% Tax)`,
               )
         }
-        ${row("24h Ownership Tax", `${money(dailyTax.BC)} BC${dailyTax.WC ? " + " + money(dailyTax.WC) + " WC" : ""}${dailyTax.BE ? " + " + money(dailyTax.BE) + " BE" : ""}`)}
+        ${row("24h Ownership Tax", `${money(dailyTax[a.c])} ${a.c}`)}
       </div>
     </div>
 
     <div class="blueprintBand">
       <div class="panelHead">
         <small class="kicker">10m Shift Revenue vs Operating Cost</small>
-        <span class="num">+${projGross.toFixed(2)} BC / -${projCost.toFixed(2)} BC</span>
+        <span class="num">+${projGross.toFixed(2)} WC / -${projCost.toFixed(2)} WC</span>
       </div>
       <div class="ratioTrack">
         <div class="ratioRev" style="width:${revPct}%"></div>
@@ -97,7 +97,7 @@ function businessStageHtml(d, p, a) {
     ${
       o
         ? `<div class="actionCluster">
-            ${ready > 0 ? button(icon("Coins") + `Collect Profit (+${money(ready)} BC)`, "collectProfit:" + a.id, "btnPrimary") : ""}
+            ${ready > 0 ? button(icon("Coins") + `Collect Profit (+${money(ready)} WC)`, "collectProfit:" + a.id, "btnPrimary") : ""}
             ${button(o.paused ? "Resume Operations" : "Pause Operations", "pause:" + a.id, "btnGhost")}
             ${!o.end && o.level < 10 ? button(`Upgrade → L${o.level + 1}`, "upgrade:" + a.id, "btnAccent") : ""}
             ${button("Full Dossier & Deed", "detail:" + a.id, "btnGhost")}
@@ -120,9 +120,9 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
   if(!tab) return `<div class="${isMobile?"mobSectionStack":"workspaceShell"} ventures">
  ${tabs(["Marketplace · "+list.length,"My stores · "+ownBiz.length],tab)}
  ${discover("Venture Market","Search stores or sectors",list.length)}
- <div class="shopGrid">${list.map(a=>`<button class="shopItem" data-price="${a.price}" data-listing="${esc(a.name+" "+a.category)}" data-act="detail:${a.id}">
+ <div class="shopGrid">${list.map(a=>`<button class="shopItem" data-price="${a.sortBC}" data-listing="${esc(a.name+" "+a.category)}" data-act="detail:${a.id}">
  ${art(a)}<small>${esc(a.category)} · ${a.tierLabel}</small><strong>${esc(a.name)}</strong>
- <b>${a.price.toLocaleString()} BC</b><small>Base net / 10m</small><span>+${(a.gross-a.cost).toFixed(2)} BC</span><em>${p.own[a.id]?"Manage":"View deal"} ↗</em></button>`).join("")}</div>
+ <b>${a.price.toLocaleString()} ${a.c}</b><small>Base net / 10m</small><span>+${(a.gross-a.cost).toFixed(2)} WC</span>${a.c==="WC"?"<small>+1 BE / day</small>":""}<em>${p.own[a.id]?"Manage":"View deal"} ↗</em></button>`).join("")}</div>
  </div>`;
   if (isMobile) {
     return `<div class="mobSectionStack ventures">
@@ -130,7 +130,7 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
       ${
         readyProfit > 0
           ? button(
-              icon("Coins") + `Collect All Profit (+${money(readyProfit)} BC)`,
+              icon("Coins") + `Collect All Profit (+${money(readyProfit)} WC)`,
               "collectProfit:all",
               "btnPrimary fullWidth",
             )
@@ -164,8 +164,8 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
       ${tabs(["Business Market · " + businesses.length, "My Businesses · " + ownBiz.length], tab)}
       <div class="kpiStrip">
         <div><small>Operating Units</small><strong class="num">${operating} / ${ownBiz.length}</strong></div>
-        <div><small>Uncollected BC</small><strong class="num pos">${money(readyProfit)} BC</strong></div>
-        <div><small>Lifetime Net</small><strong class="num">${money(lifetime)} BC</strong></div>
+        <div><small>Uncollected</small><strong class="num pos">${money(readyProfit)} WC</strong></div>
+        <div><small>Lifetime Net</small><strong class="num">${money(lifetime)} WC</strong></div>
       </div>
       <div class="actionCluster">
         ${readyProfit > 0 ? button(icon("Coins") + "Collect All Profit", "collectProfit:all", "btnPrimary") : ""}
@@ -182,8 +182,8 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
                   const o = p.own[a.id];
                   const ready = o?.uncollected || 0;
                   return button(
-                    `<div class="rosterMeta"><strong>${String(idx + 1).padStart(2, "0")}. ${esc(a.name)}</strong><small>${o ? `Lv ${o.level} · ${o.paused ? "Paused" : "Active"}` : `${a.price.toLocaleString()} BC · ${esc(a.category)}`}</small></div>` +
-                      `<span class="num ${ready > 0 ? "pos" : ""}">${ready > 0 ? "+" + money(ready) + " BC" : o ? "Owned" : "Inspect"}</span>`,
+                    `<div class="rosterMeta"><strong>${String(idx + 1).padStart(2, "0")}. ${esc(a.name)}</strong><small>${o ? `Lv ${o.level} · ${o.paused ? "Paused" : "Active"}` : `${a.price.toLocaleString()} ${a.c} · ${esc(a.category)}`}</small></div>` +
+                      `<span class="num ${ready > 0 ? "pos" : ""}">${ready > 0 ? "+" + money(ready) + " WC" : o ? "Owned" : "Inspect"}</span>`,
                     "selectBiz:" + a.id,
                     `rosterRow ${active?.id === a.id ? "selected" : ""}`,
                   );

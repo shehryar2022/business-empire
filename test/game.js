@@ -49,7 +49,7 @@ test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negativ
   assert.equal(initial.me.BE, 0);
   assert.equal(initial.total, 1);
 
-  // B0 costs 4,200 BC + 8% special business tax (336 BC) = 4,536 BC -> 5,464 BC left
+  act("exchange",{from:"BC",to:"WC",qty:4536});
   for (let i = 0; i < 2; i++) {
     assert.equal(act("buy", { ref: "B0", id }).me.BC, 1000000 - 453600);
   }
@@ -64,7 +64,7 @@ test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negativ
   }
   assert.throws(() => act("exchange", { from: "BC", to: "WC", qty: 6000 }));
   assert.equal(p().BC, bcBeforeFail);
-  assert.equal(act().me.used, undefined);
+  assert.equal(act().me.used, 4536);
 
   assert.equal(act("deposit", { qty: 200 }).me.bank, 20000);
   assert.equal(act("withdraw", { qty: 200 }).me.bank, 0);
@@ -82,8 +82,9 @@ test("2. Catalog verification: 18 businesses, 6 property categories, 6 vehicle c
   assert.equal(vehicles.length, 64);
 });
 
-test("3. Business shifts accrue uncollected profit; manual collectProfit pays strictly in BC; 1..10 upgrades (no XP/Rank)", () => {
+test("3. Business shifts accrue uncollected profit; manual collectProfit pays strictly in WC; 1..10 upgrades (no XP/Rank)", () => {
   let { act, buy, p, advance } = fixture();
+  act("exchange",{from:"BC",to:"WC",qty:4536});
   buy("B0");
   const bcAfterBuy = p().BC;
   advance(1440); // 1 day -> 144 shifts
@@ -93,9 +94,9 @@ test("3. Business shifts accrue uncollected profit; manual collectProfit pays st
 
   const collected = act("collectProfit", { ref: "B0" });
   assert.equal(collected.me.own.B0.uncollected, 0);
-  assert.equal(collected.me.BC, bcAfterBuy + mid.me.own.B0.uncollected);
-  assert.equal(collected.me.WC, 0, "Business profits strictly paid in BC only");
-  assert.equal(collected.me.BE, 0, "Business profits strictly paid in BC only");
+  assert.equal(collected.me.BC, bcAfterBuy);
+  assert.equal(collected.me.WC, mid.me.own.B0.uncollected, "Business profits strictly paid in WC only");
+  assert.equal(collected.me.BE, 100, "one full day of ownership");
   assert.equal(collected.me.tycoonTier, undefined);
   assert.equal(collected.me.own.B0.stars, undefined);
 
@@ -122,7 +123,7 @@ test("3. Business shifts accrue uncollected profit; manual collectProfit pays st
   assert.throws(() => act("upgrade", { ref: "B0", level: 10 }));
 });
 
-test("4. Properties: occupancy, manual rent collection in BC, wear & repairProperty (+2.5% tax)", () => {
+test("4. Properties: occupancy, manual rent collection in WC, wear & repairProperty (+2.5% tax)", () => {
   let { act, buy, p, advance } = fixture();
   // P0 price 5700 + 8% tax (456) = 6156 BC -> leaves 3844 BC
   buy("P0");
@@ -142,11 +143,11 @@ test("4. Properties: occupancy, manual rent collection in BC, wear & repairPrope
 
   const afterCollect = act("collectRent", { ref: "P0" });
   assert.equal(
-    afterCollect.me.BC,
-    bcBefore + beforeCollect.me.own.P0.uncollected,
-    "Rent paid strictly in configured BC currency",
+    afterCollect.me.WC,
+    wcBefore + beforeCollect.me.own.P0.uncollected,
+    "Rent paid strictly in configured WC currency",
   );
-  assert.equal(afterCollect.me.WC, wcBefore);
+  assert.equal(afterCollect.me.BC, bcBefore);
   assert.equal(afterCollect.me.own.P0.uncollected, 0);
 
   // Repair property charges base + 2.5% purchase tax and restores 100% condition
@@ -185,7 +186,7 @@ test("6. Daily 24h ownership tax across BC/WC/BE, +5%/day capped 50% penalty, 7-
   p().BC = 200000000;
   p().WC = 5000000;
   p().BE = 100000;
-  buy("B8"); // Mega business triggers BC + WC + BE daily taxes
+  buy("B8"); buy("P0"); buy("V31");
 
   // Day 1 (24h): principal assessed, not frozen yet
   advance(1440);
@@ -229,29 +230,24 @@ test("6. Daily 24h ownership tax across BC/WC/BE, +5%/day capped 50% penalty, 7-
   assert.equal(unfrozen.me.tax.principal.WC, 0);
   assert.equal(unfrozen.me.tax.principal.BE, 0);
   // Can now buy again
+  act("exchange",{from:"BC",to:"WC",qty:4536});
   buy("B0");
   assert.ok(p().own.B0);
 });
 
-test("7. Currency conversion engine: 5% tax across BC <-> WC <-> BE + daily 500k BC cap", () => {
+test("7. Currency conversion engine: 5% FX tax and earned-only BE + daily 500k BC cap", () => {
   let { act, p } = fixture();
-  // 100 BC -> 25 WC gross, -5% tax = 23.75 WC (2375 WC cents)
-  const fx1 = act("exchange", { from: "BC", to: "WC", qty: 100 });
-  assert.equal(fx1.me.BC, 1000000 - 10000);
-  assert.equal(fx1.me.WC, 2375);
-
-  // Bidirectional WC -> BE: 200 WC -> 1 BE gross, -5% = 0.95 BE (95 BE cents)
-  p().WC = 50000; // 500 WC
-  const fx2 = act("exchange", { from: "WC", to: "BE", qty: 200 });
-  assert.equal(fx2.me.WC, 30000);
-  assert.equal(fx2.me.BE, 95);
-
-  // Bidirectional BE -> BC: 1 BE -> 800 BC gross, -5% = 760 BC (76000 BC cents)
-  const bcNow = fx2.me.BC;
-  p().BE = 200; // 2 BE
-  const fx3 = act("exchange", { from: "BE", to: "BC", qty: 1 });
-  assert.equal(fx3.me.BC, bcNow + 76000);
-
+  const fx=act("exchange",{from:"BC",to:"WC",qty:100});
+  assert.equal(fx.me.BC,990000);
+  assert.equal(fx.me.WC,2500);
+  assert.equal(fx.me.tax.paidByCur.BC,500);
+  assert.equal(act("exchange",{from:"WC",to:"BC",qty:25}).me.BC,999500);
+  assert.equal(p().tax.paidByCur.WC,125);
+  p().BE=1000;
+  for(const c of ["WC","BC"]){
+    assert.throws(()=>act("exchange",{from:c,to:"BE",qty:1}),/earned/);
+    assert.throws(()=>act("exchange",{from:"BE",to:c,qty:1}),/earned/);
+  }
   // Exceeding 500,000 BC/day conversion cap rejected
   p().BC = 100000000;
   assert.throws(() => act("exchange", { from: "BC", to: "WC", qty: 550000 }));
@@ -262,10 +258,11 @@ test("8. P2P transfer 2%-5% slabs, earned cap, Google verification, and frozen-r
   const x = { to: B, c: "BC", qty: 100 };
   assert.throws(() => act("transfer", x), /earned/i);
 
+  act("exchange",{from:"BC",to:"WC",qty:4536});
   buy("B0");
   advance(1440);
   act();
-  act("collectProfit", { ref: "B0" }); // Earns real operating BC
+  act("collectProfit", { ref: "B0" }); // Earns real operating WC
 
   // Unverified guest blocked from transferring
   assert.throws(() => act("transfer", x, A, false));
@@ -509,7 +506,7 @@ test("12. Security: Background inactivity verification, One-Active-Tab lock, Rat
   const realCode = p().security.challenge.serverCode;
   const resumed = act("bgVerify", { code: realCode });
   assert.equal(resumed.me.security.challenge, null);
-  act("buy", { ref: "B0" }); // Now allowed
+  act("buy", { ref: "P0" }); // Now allowed
 
   // One Active Tab Lock
   act("view", { tabId: "tab-alpha" });
@@ -722,10 +719,10 @@ test("All listed assets have local artwork and a server-priced purchase",async()
     const art=readFileSync("public/art/"+a.image+".webp");
     assert.equal(art.toString("ascii",8,12),"WEBP");
     const {p,buy}=fixture();
-    p().BC=2e10;
+    p()[a.c]=2e10;
     const cents=a.price*100;
     const paid=buy(a.id,{price:1,tax:0}).me;
-    assert.equal(paid.BC,2e10-cents-Math.round(cents*getPurchaseTaxRate(a).rate));
+    assert.equal(paid[a.c],2e10-cents-Math.round(cents*getPurchaseTaxRate(a).rate));
     assert.ok(paid.own[a.id]);
     assert.throws(()=>buy(a.id));
   }
@@ -735,7 +732,7 @@ test("All listed assets have local artwork and a server-priced purchase",async()
 test("Repeated reads and daily settlement agree to the cent",()=>{
   const run=frequent=>{
     const {act,buy,p,advance}=fixture();
-    p().BC=1e9;
+    p().BC=p().WC=1e9;
     for(const ref of ["B0","B3","B18","P0","P17"])buy(ref);
     for(let i=0;i<(frequent?144:1);i++){advance(frequent?10:1440);act()}
     const a=p();
@@ -746,13 +743,14 @@ test("Repeated reads and daily settlement agree to the cent",()=>{
 
 test("No active shift tax escape at midnight, expired FX caps reset",()=>{
   const {act,buy,advance}=fixture();
+  act("exchange",{from:"BC",to:"WC",qty:4536});
   buy("B0");
   act("exchange",{from:"BC",to:"WC",qty:100});
   advance(1439);
   act("pause",{ref:"B0"});
   advance(1);
   const me=act().me;
-  assert.ok(me.tax.principal.BC>0);
+  assert.ok(me.tax.principal.WC>0);
   assert.equal(me.used,0);
   assert.throws(()=>act("exchange",{from:"FAKE",to:"WC",qty:1}),/currency/i);
 });
@@ -778,4 +776,93 @@ test("Repeated payment acknowledgement does not spend again or consume rate quot
 test("Fleet sizes and BC-only package repricing",()=>{
   assert.deepEqual(["Cars","Motorcycles","Airplanes"].map(x=>vehicles.filter(v=>v.category.endsWith(x)).length),[21,22,21]);
   for(const [id,amount] of Object.entries({W00:22500,W01:37500,M00:75000,WR_BC:33000,MR_BC:102000,RW_BC:27000,RM_BC:112500,D00:3000,W02:500,M01:2000,M02:4000,WR_WC:650,MR_WC:3000}))assert.equal(assets.find(a=>a.id===id).price,amount,id);
+});
+
+test("Two unverified guests, all 99 listings each, exact charges, independent clocks, ledger and WC collection",()=>{
+ const {act,p,advance,db}=fixture();
+ for(const uid of [A,B]){
+   const guest=(op,detail={})=>act(op,detail,uid,false);
+   // Isolated test funds only, enough to purchase the entire catalog.
+   p(uid).WC=p(uid).BC=p(uid).BE=1e10;
+   for(const a of [...businesses,...houses,...vehicles]){
+     if(Object.keys(p(uid).own).length%25===24)advance(11/60);
+     const before=p(uid)[a.c], base=a.price*100;
+     const out=guest("buy",{ref:a.id,price:1,c:"BAD"});
+     const receipt=out.logs.find(r=>r.ref===a.id);
+     assert.equal(receipt.baseCents,base);
+     assert.equal(receipt.c,a.c);
+     assert.equal(before-out.me[a.c],base+Math.round(base*receipt.taxRate));
+     assert.ok(receipt.taxCents>0);
+   }
+   assert.equal(Object.keys(p(uid).own).length,99);
+   if(uid===A)advance(30-33/60);
+ }
+ const eligible=[...businesses,...houses].filter(a=>a.c==="WC").length;
+ const before=[p(A).BE,p(B).BE];
+ advance(1409);
+ assert.equal(act("view",{},A,false).me.BE,before[0]);
+ advance(1);
+ for(const [idx,uid] of [A,B].entries()){
+   const guest=(op,detail={})=>act(op,detail,uid,false);
+   if(idx){
+     assert.equal(guest("view").me.BE,before[idx]);
+     advance(30);
+   }
+   const m=guest("view").me;
+   assert.equal(m.BE,before[idx]+100*eligible);
+   assert.equal(guest("view").me.BE,m.BE);
+   assert.equal(m.tax.principal.BE,15);
+   for(const [op,list] of [["collectProfit",businesses],["collectRent",houses]]){
+     let sum=0;
+     for(const a of list){
+       const o=m.own[a.id],rows=Object.values(db().users[uid].log).filter(r=>r.ref===a.id&&r.shifts);
+       assert.ok(rows.length&&rows.every(r=>r.c==="WC"));
+       assert.equal(o.uncollected-o.arrears,rows.reduce((sum,r)=>sum+Math.round((r.gross-r.expense)*100),0));
+       sum+=o.uncollected;
+     }
+     const wc=p(uid).WC,bc=p(uid).BC;
+     const paid=guest(op,{ref:"all"}).me;
+     assert.equal(paid.WC-wc,sum);
+     assert.equal(paid.BC,bc);
+     assert.throws(()=>guest(op,{ref:"all"}));
+   }
+   const tax=p(uid).tax.principal;
+   const paid=guest("payTax",{ref:"all"}).me;
+   assert.equal(paid.BE,m.BE-tax.BE);
+   assert.equal(paid.BC,m.BC-tax.BC);
+ }
+ advance(1440);
+ for(const uid of [A,B]){
+   const start=p(uid).BE;
+   assert.equal(act("view",{},uid,false).me.BE,start+100*eligible);
+ }
+});
+
+test("Old balances migrate once and original BC vehicle cannot release BE",()=>{
+ const {act,p}=fixture();
+ delete p().wcSettlement;
+ p().own.B0={id:"B0",level:1,uncollected:401,profit:401};
+ p().own.V36={id:"V36",condition:100};
+ const first=act().me;
+ assert.equal(first.own.B0.uncollected,100);
+ assert.equal(first.BC,1000001);
+ assert.equal(act().me.own.B0.uncollected,100);
+ const sale=act("sellVehicle",{ref:"V36"}).me;
+ assert.equal(sale.BE,0);
+ assert.ok(sale.BC>first.BC);
+});
+
+test("Crypto partial sales return basis and convert only after-fee profit to WC",()=>{
+ const {act,p}=fixture();
+ const {id,quote}=act().q.find(a=>a.c==="BC");
+ p().hold[id]={qty:2,basis:200};
+ const cash=p().BC;
+ for(let i=1;i<=2;i++){
+  const m=act("trade",{ref:id,quote,side:"Sell",qty:1}).me;
+  assert.equal(m.BC,cash+i*100);
+  assert.equal(m.WC*4+m.fxDust,i*(quote-Math.ceil(quote*0.0125)-100));
+  assert.equal(m.hold[id].basis,200-100*i);
+ }
+ p().BC=1e9;
+ assert.throws(()=>act("trade",{ref:id,quote,side:"Buy",qty:5000}),/limit/);
 });

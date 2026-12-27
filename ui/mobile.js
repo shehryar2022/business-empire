@@ -92,8 +92,8 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
         button(icon("Send") + "Send Money", "wallet:transfer", "btnPrimary"),
     )}
     ${box(
-      "FX Desk (BC · WC · BE · 5% Tax)",
-      `<p class="mutedProse">1 WC = 4 BC · 1 BE = 200 WC = 800 BC. Daily FX cap left: <strong class="num">${Math.max(0, ECONOMY_CONFIG.dailyConversionCapBC - (p.used || 0)).toLocaleString()} BC</strong>.</p>` +
+      "FX Desk · 5% tax included",
+      `<p class="mutedProse">100 BC → 25 WC · 25 WC → 95 BC. Each WC business or WC property earns 1 BE per 24h. Daily FX cap left: <strong class="num">${Math.max(0, ECONOMY_CONFIG.dailyConversionCapBC - (p.used || 0)).toLocaleString()} BC</strong>.</p>` +
         button(
           icon("ArrowLeftRight") + "Convert Currency",
           "wallet:exchange",

@@ -4,41 +4,40 @@ All currency values are virtual game units (`BC` Black Cash, `WC` White Cash, `B
 
 ## 1. Currencies & Conversion Engine
 - Starting capital: **10,000 BC** once per new account (`WC = 0`, `BE = 0`, `Bank = 0`).
-- Configurable conversion equivalences (pending final stakeholder sign-off):
-  - `1 WC = 4 BC`
-  - `1 BE = 200 WC = 800 BC`
-- Supported conversions: any pair across `BC`, `WC`, `BE` through one authoritative conversion engine.
-- **Conversion Tax**: **5%** flat conversion tax on all conversions, capped at `500,000 BC` equivalent per UTC day.
+- FX debits include 5% tax. 100 BC debits 100 BC, books 5 BC of tax and delivers 25 WC. The reverse direction debits 25 WC, books 1.25 WC tax and delivers 95 BC. Daily volume limit is 500,000 BC equivalent.
+- BE cannot be traded through FX or sent to a player. Each WC business and each WC property independently credits 1 BE per completed 24 hours of ownership. Vehicles and BE-priced assets do not qualify. Existing WC listings owned before the update begin their reward clock on the first settlement after migration.
+- For reporting, 1 BE contributes 800 BC to net worth. This valuation is not redeemable.
+- Purchases of shares and crypto share a daily 12,500 BC equivalent limit. Sales are unrestricted by this limit. Buy tax is 2.5%, sale fee is 1.25%. Shares settle in WC. Crypto returns the recovered cost basis in BC, including the original purchase tax. Positive gains after fees convert to WC at 4 to 1. Fractional WC cents carry forward.
 
 ## 2. Businesses (18 businesses, B0–B9 and B18–B25)
 - 18 businesses across approved categories, each with 10 upgrade levels (`1..10`).
 - Unlock purely by purchase price (+ purchase tax) — no Player Rank, XP, or Level unlock gates.
-- 10-minute shift income accrues as **manually collectable BC profit** (`o.uncollected`). Never auto-deposited into wallet.
-- All business profits are paid strictly in **BC only** (all automatic WC profit-sharing and BE milestone auto-minting removed).
-- Revenue scales +14% per level above 1; expenses scale +10% per level; upgrade delay `10 × L²` minutes.
+- Most businesses cost WC. The arena, mall and solar business cost BE. Every 10 minutes, revenue and operating expenses settle against a WC reserve. Arrears must be recovered before further profit can be collected.
+- Revenue scales by 7.5% and expenses by 6% per level above level one. Early upgrades charge WC. Later upgrades require earned BE. Duration is 10 minutes times the current level squared.
 
 ## 3. Properties (6 Approved Categories, P0–P8 and P17–P24)
 - Categories: `Budget Houses`, `Standard Houses`, `Premium Houses`, `Luxury Houses`, `Apartments`, `Commercial Properties` with `Normal`, `Premium`, and `Luxury` tiers.
-- Configured rent currency: **`BC`** (`ECONOMY_CONFIG.rentCurrency`).
+- Configured rent currency: **`WC`** (`ECONOMY_CONFIG.rentCurrency`).
 - 10-minute shift rent accrues as **manually collectable rent** (`o.uncollected`). Never auto-deposited into wallet.
 - Maintenance wear applies per shift; owners can maintain/repair properties back to 100% condition.
 
 ## 4. Vehicles (6 Approved Categories, V0–V17 and V31–V76, 21 cars, 22 bikes and 21 planes)
 - Categories: `Budget Cars`, `Standard Cars`, `Premium Cars`, `Luxury Cars`, `Motorcycles`, `Airplanes` with `Normal`, `Premium`, and `Luxury` tiers.
-- Includes garage condition tracking, paid maintenance/repair (`BC` + 2.5% tax), and dealership resale/trade-in (`75% × condition`).
+- Includes garage condition tracking, paid maintenance/repair (listing currency + 2.5% tax), and dealership resale/trade-in (`75% × condition`).
 
 ## 5. Universal Tax System & 7-Day Freeze
 ### Purchase Taxes (never stacked)
 - **Normal game purchases** (SIM cards, SIM load, SIM packages, repairs, market buys): **2.5%**.
-- **Business, Property & Vehicle purchases**: category/tier-specific **8%–15%** (replaces 2.5%).
-- **Currency conversions**: **5%**.
-- **Player-to-player transfers**: **2%–5%** slab based on transfer size.
+- Business, property and vehicle purchases pay 8% to 15% in the listing currency. Special BE purchases pay 1% instead.
+- P2P transfers pay 2% to 5% based on amount. The FX tax is included as described above.
 
-### 24-Hour Daily Ownership Tax (Provisional Configurable Rates)
-Assessed every 24 hours regardless of uncollected profit/rent:
-- **Businesses**: `0.60%` daily in BC (scaled +5% per upgrade level), plus `0.05%` WC equiv on Enterprise (`B6+`) and `0.25 BE/day` on Mega tier (`B8–B9`).
-- **Properties**: Normal `0.40%` BC/day; Premium `0.60%` BC + `0.03%` WC/day; Luxury `0.80%` BC + `0.06%` WC + `0.20 BE/day`.
-- **Vehicles**: Normal `0.30%` BC/day; Premium `0.50%` BC + `0.02%` WC/day; Luxury `0.75%` BC + `0.05%` WC + `0.15 BE/day`.
+### Daily ownership
+Each asset has its own anniversary. Pausing operations stops shift income and expenses while ownership bills and rewards continue. Previously purchased vehicles preserve the original price and currency for resale.
+
+- Businesses pay 0.60% per day with 5% scaling per upgrade level.
+- Properties pay 0.40%, 0.60% or 0.80% according to tier.
+- Vehicles pay 0.30%, 0.50% or 0.75% according to tier.
+- Rates apply in the listing currency. BE businesses instead pay 0.03 BE daily, and BE vehicles pay 0.01 BE daily.
 - **Late Penalty & Freeze**: Day 1 due -> Days 2–6 accrue `+5%/day` late penalty (strictly **capped at 50%** of principal) -> Day 7+ unpaid freezes account (`buy`, `upgrade`, `trade`, `sell`, outgoing `transfer` blocked; `EMPIRE PAY`, tax payment, incoming cash, messages & support remain active). Full payment automatically restores `Active` status.
 
 ## 6. Complete SIM Package & Transfer System (Configurable Tariffs)
@@ -56,6 +55,5 @@ Assessed every 24 hours regardless of uncollected profit/rent:
 ## Sync and settlement in 4.2
 
 - A completed shift updates the asset reserve in cents. Losses reduce uncollected earnings before accruing arrears against future income. A partial shift is never withdrawable.
-- Businesses that operated during an assessment day remain liable even if paused just before the deadline. Whole idle days while paused remain exempt. Overdue charges use the principal outstanding on each assessment day.
 - Google players share one earned-income allowance across wallet and SIM bank sends. The SIM route consumes the BC credit amount from that allowance and still applies the original SIM fees and package limits.
 - New automatic shift entries older than two days are summarized per asset and UTC day. Purchase receipts, manual transactions and prior-version records remain intact.

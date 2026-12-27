@@ -65,6 +65,7 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
     assert.equal(g1.status, 200);
     assert.equal(g1.data.me.BC, 1000000);
     const guestUid = g1.data.me.publicId;
+    assert.equal((await callApi({op:"exchange",from:"BC",c:"WC",qty:4536},g1.sid,"tab-1")).status,200);
     const bought = await callApi({ op: "buy", ref: "B0" }, g1.sid, "tab-1");
     assert.equal(bought.status, 200);
     assert.equal(bought.data.me.BC, 546400);

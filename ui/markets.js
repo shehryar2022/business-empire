@@ -16,7 +16,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     return `<div class="workspaceShell exchange">
       <div class="sectorToolbar glassPanel">
         ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
-        <small class="mutedProse">Holdings settle in native quote currency (+2.5% Buy Tax · -1.25% Sell Fee)</small>
+        <small class="mutedProse">Crypto principal returns in BC and gains settle in WC (+2.5% Buy Tax · -1.25% Sell Fee)</small>
       </div>
       <div class="glassPanel">
         <div class="panelHead">

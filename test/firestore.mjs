@@ -54,6 +54,7 @@ const id = randomUUID();
 const purchase = () =>
   store.runTransaction(async (tx) => {
     const world = JSON.parse((await tx.get(ref)).data()?.state || "{}");
+    if(!world.users?.[a.localId])execute(world,a.localId,{op:"exchange",from:"BC",c:"WC",qty:4536,id:randomUUID()});
     const out = execute(world, a.localId, { op: "buy", id, ref: "B0" });
     tx.set(ref, { state: JSON.stringify(world) });
     return out;
@@ -92,6 +93,7 @@ const run = (u, cmd = { op: "view" }) =>
   });
 assert.equal((await run(a)).me.BC, 1000000);
 assert.equal((await run(b)).directory.length, 2);
+await run(a,{op:"exchange",from:"BC",c:"WC",qty:4536});
 const buy = { op: "buy", ref: "B0", id: randomUUID() };
 await Promise.all([run(a, buy), run(a, buy)]);
 assert.equal((await run(a)).me.BC, 546400);
@@ -124,6 +126,7 @@ const signGoogle=async()=> {
 };
 const guestPlayer=await guest(),googlePlayer=await signGoogle();
 const play=(u,google,cmd={op:"view"})=>runWorld({project:"demo-business",token:server.idToken,uid:u.localId,google,host:"http://127.0.0.1:8080",cmd:{id:randomUUID(),...cmd}});
+await play(guestPlayer,false,{op:"exchange",from:"BC",c:"WC",qty:3412});
 assert.ok((await play(guestPlayer,false,{op:"buy",ref:"B18"})).me.own.B18);
 assert.match((await play(guestPlayer,true)).error,/separate/);
 assert.equal((await play(googlePlayer,true)).me.own.B18,undefined);

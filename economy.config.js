@@ -11,13 +11,13 @@ export const ECONOMY_CONFIG = {
   dayHours: 24,
 
   // Property rent currency is explicitly configured here (do not assume silently).
-  rentCurrency: "BC",
+  rentCurrency: "WC",
 
   // Business scaling (10 levels): controlled growth without economy spikes
-  businessLevelRevenueBonus: 0.14, // +14% gross per level above 1
-  businessLevelExpenseGrowth: 0.10, // +10% cost per level above 1
-  // Business profits are paid strictly in BC only (no automatic WC or BE shares).
-  businessProfitCurrency: "BC",
+  businessLevelRevenueBonus: 0.075, // +7.5% gross per level above 1
+  businessLevelExpenseGrowth: 0.06, // +6% cost per level above 1
+
+  businessProfitCurrency: "WC",
 
   // Property wear & occupancy
   propertyOccupancyRate: 0.28,
@@ -64,38 +64,18 @@ export const ECONOMY_CONFIG = {
     Airplanes: 0.15,
   },
 
-  // Daily 24-hour ownership tax rates (provisional configurable rates)
-  // Supports BC, WC, and BE tax liabilities per tier/category.
-  dailyOwnershipTax: {
-    business: {
-      bcRate: 0.006, // 0.60% of price in BC per 24h
-      wcMinPrice: 200000, // Luxury/Enterprise tier B6+
-      wcRate: 0.0005, // 0.05% of value in WC equiv
-      beMinPrice: 700000, // Mega tier B8-B9
-      beFlat: 0.25, // 0.25 BE/day
-    },
-    property: {
-      normal: { bcRate: 0.004, wcRate: 0, beFlat: 0 },
-      premium: { bcRate: 0.006, wcRate: 0.0003, beFlat: 0 },
-      luxury: { bcRate: 0.008, wcRate: 0.0006, beFlat: 0.2 },
-    },
-    vehicle: {
-      normal: { bcRate: 0.003, wcRate: 0, beFlat: 0 },
-      premium: { bcRate: 0.005, wcRate: 0.0002, beFlat: 0 },
-      luxury: { bcRate: 0.0075, wcRate: 0.0005, beFlat: 0.15 },
-    },
-  },
-
+  dailyRates: {Business:[0.006,0.006,0.006],Property:[0.004,0.006,0.008],Vehicle:[0.003,0.005,0.0075]},
   // Late penalty & 7-day freeze configuration
   taxDueGraceDays: 1, // First 24h becomes due; days 2..6 accrue daily penalty
   taxLatePenaltyDailyRate: 0.05, // +5% of unpaid principal per overdue day
   taxMaxPenaltyRatio: 0.5, // Capped at 50% of principal to avoid runaway debt
   taxFreezeAfterDays: 7, // Account frozen after 7 days unpaid
 
-  // Currency Conversion Engine (5% flat conversion tax across BC, WC, BE)
+  // Currency Conversion Engine (BC and WC only)
   conversionTaxRate: 0.05,
+  dailyMarketCapBC: 12500,
   dailyConversionCapBC: 500000,
-  // Equivalence values in BC units: 1 BC = 1, 1 WC = 4 BC, 1 BE = 800 BC (200 WC)
+  // Leaderboard valuation only. BE is earned, never exchanged.
   currencyInBC: {
     BC: 1,
     WC: 4,
@@ -139,6 +119,7 @@ export const ECONOMY_CONFIG = {
 
 export function getPurchaseTaxRate(asset) {
   if (!asset) return { rate: ECONOMY_CONFIG.normalPurchaseTaxRate, special: false };
+  if(asset.c==="BE") return {rate:0.01,special:true};
   if (asset.kind === "Business") {
     const rate =
       ECONOMY_CONFIG.businessPurchaseTaxById[asset.id] ?? 0.1;
@@ -166,43 +147,30 @@ export function getTransferTaxRate(currency, qty) {
 }
 
 export function computeDailyAssetTax(asset, ownedState) {
-  if (!asset || !ownedState) return { BC: 0, WC: 0, BE: 0 };
-  if (asset.kind === "Business") {
-    if (ownedState.paused) return { BC: 0, WC: 0, BE: 0 };
-    const cfg = ECONOMY_CONFIG.dailyOwnershipTax.business;
-    const scale = 1 + 0.05 * Math.max(0, (ownedState.level || 1) - 1);
-    const bc = Math.max(100, Math.round(asset.price * cfg.bcRate * scale * 100));
-    const wc =
-      asset.price >= cfg.wcMinPrice
-        ? Math.round((asset.price * cfg.wcRate * 100) / ECONOMY_CONFIG.currencyInBC.WC)
-        : 0;
-    const be =
-      asset.price >= cfg.beMinPrice ? Math.round(cfg.beFlat * 100) : 0;
-    return { BC: bc, WC: wc, BE: be };
-  }
-  if (asset.kind === "Property") {
-    const tier = asset.tier || "normal";
-    const cfg =
-      ECONOMY_CONFIG.dailyOwnershipTax.property[tier] ||
-      ECONOMY_CONFIG.dailyOwnershipTax.property.normal;
-    const bc = Math.max(100, Math.round(asset.price * cfg.bcRate * 100));
-    const wc = cfg.wcRate
-      ? Math.round((asset.price * cfg.wcRate * 100) / ECONOMY_CONFIG.currencyInBC.WC)
-      : 0;
-    const be = cfg.beFlat ? Math.round(cfg.beFlat * 100) : 0;
-    return { BC: bc, WC: wc, BE: be };
-  }
-  if (asset.kind === "Vehicle") {
-    const tier = asset.tier || "normal";
-    const cfg =
-      ECONOMY_CONFIG.dailyOwnershipTax.vehicle[tier] ||
-      ECONOMY_CONFIG.dailyOwnershipTax.vehicle.normal;
-    const bc = Math.max(100, Math.round(asset.price * cfg.bcRate * 100));
-    const wc = cfg.wcRate
-      ? Math.round((asset.price * cfg.wcRate * 100) / ECONOMY_CONFIG.currencyInBC.WC)
-      : 0;
-    const be = cfg.beFlat ? Math.round(cfg.beFlat * 100) : 0;
-    return { BC: bc, WC: wc, BE: be };
-  }
-  return { BC: 0, WC: 0, BE: 0 };
+ const result={BC:0,WC:0,BE:0};
+ const rate=ECONOMY_CONFIG.dailyRates[asset?.kind]?.[asset?.tier==="luxury"?2:asset?.tier==="premium"?1:0];
+ if(!ownedState || !rate)return result;
+ const scale=asset.driver ? 1+0.05*Math.max(0,(ownedState.level||1)-1):1;
+ result[asset.c]=asset.c==="BE" ? (asset.driver ? 3 : 1) : Math.max(1,Math.round(asset.price*100*rate*scale));
+ return result;
+}
+
+// Return principal in the original quote currency. Only realized crypto gains settle in WC.
+export function saleBreakdown(holding,qty,net,currency){
+ const basis=holding?.basis||0;
+ const remaining=holding?.qty ? Math.round(basis*(holding.qty-qty)/holding.qty) : 0;
+ const gain=currency==="BC"?Math.max(0,net-(basis-remaining)):0;
+ return {remaining,principal:net-gain,profitWC:Math.floor(gain/4),remainder:gain%4};
+}
+export function resale(asset,own){
+ const c=own.paidCurrency||"BC";
+ const paid=own.paidPrice??asset.oldBC??asset.price;
+ return {c,gross:Math.round(paid*100*ECONOMY_CONFIG.vehicleResaleRatio*Math.max(.5,(own.condition??100)/100))};
+}
+
+export function fxQuote(qty,from) {
+ const debit=qty*100;
+ const tax=Math.round(debit*ECONOMY_CONFIG.conversionTaxRate);
+ // Forward price includes the levy. The reverse desk deducts it before conversion.
+ return {debit,tax,credit:from==="BC"?debit/4:(debit-tax)*4};
 }

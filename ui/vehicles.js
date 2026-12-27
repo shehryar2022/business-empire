@@ -49,7 +49,7 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
           <p class="mutedProse">${esc(a.desc)} · ${ownVeh ? `Condition ${cond}%` : esc(a.status)}</p>
         </div>
         <div>
-          ${row("Asking price", `<span class="num">${a.price.toLocaleString()} BC</span>`)}
+          ${row("Asking price", `<span class="num">${a.price.toLocaleString()} ${a.c}</span>`)}
           ${row("Purchase tax", `<span class="num">${+(pTax.rate * 100).toFixed(2)}%</span>`)}
           ${ownVeh ? row("Status", `<span class="pos">Registered · BE-${esc((ownVeh.receipt || a.id).slice(-8))}</span>`) : ""}
           ${ownVeh ? row("Condition Wear", `<span class="num">${cond}%</span>`) : ""}
@@ -60,7 +60,7 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
               ? button("Registration & Valuation", "detail:" + a.id, "btnPrimary") +
                 (cond < 100 ? button(icon("Wrench") + "Repair", "repairVehicle:" + a.id, "btnGhost") : "") +
                 button("Dealership Trade-In", "confirmSellVehicle:" + a.id, "btnAccent")
-              : button(`${a.price.toLocaleString()} BC · Inspect & Buy`, "detail:" + a.id, "btnPrimary")
+              : button(`${a.price.toLocaleString()} ${a.c} · Inspect & Buy`, "detail:" + a.id, "btnPrimary")
           }
         </div>
       </div>
@@ -70,7 +70,7 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
       ${chosen
         .map(
           (v) =>
-            `<button data-listing="${esc(v.name+" "+v.desc+" "+v.category)}" data-price="${v.price}" type="button" class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<strong>${esc(v.name)}</strong><small>${esc(v.desc)}</small><span class="num goldText">${p.own[v.id] ? "Owned · " + Math.round(p.own[v.id].condition ?? 100) + "%" : v.price.toLocaleString() + " BC"}</span></button>`,
+            `<button data-listing="${esc(v.name+" "+v.desc+" "+v.category)}" data-price="${v.sortBC}" type="button" class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<strong>${esc(v.name)}</strong><small>${esc(v.desc)}</small><span class="num goldText">${p.own[v.id] ? "Owned · " + Math.round(p.own[v.id].condition ?? 100) + "%" : v.price.toLocaleString() + " "+v.c}</span></button>`,
         )
         .join("")}
     </div>

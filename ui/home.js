@@ -86,18 +86,18 @@ export function renderHome({ d, p, now, isMobile }) {
   return `<div class="night">
     <section class="panorama">
      <div><small>WELCOME BACK</small><h1>${esc(p.name)}</h1>
-     ${button(m.readyProfit?"Collect "+money(m.readyProfit)+" BC":"Grow my empire  →",m.readyProfit?"collectProfit:all":m.primaryAction,"btnPrimary")}</div>
+     ${button(m.readyProfit?"Collect "+money(m.readyProfit)+" WC":"Grow my empire  →",m.readyProfit?"collectProfit:all":m.primaryAction,"btnPrimary")}</div>
      <button class="fortune" data-act="nav:7">${gem(13)}<span>Net worth<b>${d.worth.toLocaleString()} BC</b></span></button>
     </section>
     <div class="prisms">
     ${tile(1,"Empire Pay","Open wallet ↗","app:0")}
     ${tile(2,"Businesses",m.ownBiz.length+" / "+businesses.length,"bizTab:1")}
     ${tile(3,"Properties",m.ownProp.length+" / "+houses.length,"propTab:1")}
-    ${tile(4,"Profit ready",money(m.readyProfit)+" BC","reportSheet")}
+    ${tile(4,"Profit ready",money(m.readyProfit)+" WC","reportSheet")}
     </div>
     <div class="nightGrid">
       <section class="glassPanel"><h3>⚡ Quick access</h3><div class="launch">${picks.map(([n,title,op])=>button(gem(n)+title,op,"launcher")).join("")}</div></section>
-      <section class="glassPanel"><h3>My businesses</h3><div class="firstBiz">${gem(11)}<b>${lead?esc(lead.name):"Your first store awaits"}</b><small>${lead?m.active.length+" operating · Next shift <span "+countdownAttr+">"+countdownText+"</span>":"Grocery Store · 4,200 BC + tax"}</small>${button(lead?"Manage businesses":"Buy first business",lead?"bizTab:1":"detail:B0","btnPrimary")}</div></section>
+      <section class="glassPanel"><h3>My businesses</h3><div class="firstBiz">${gem(11)}<b>${lead?esc(lead.name):"Your first store awaits"}</b><small>${lead?m.active.length+" operating · Next shift <span "+countdownAttr+">"+countdownText+"</span>":"Grocery Store · 1,050 WC + tax"}</small>${button(lead?"Manage businesses":"Buy first business",lead?"bizTab:1":"detail:B0","btnPrimary")}</div></section>
       <section class="glassPanel"><h3>Notifications</h3><div class="signals">
       ${button(gem(12)+(d.unread?d.unread+" unread":"Inbox clear"),"app:4","signal")}
       ${button(gem(9)+"Tax · "+esc(m.taxInfo.label),"openPayTax","signal")}

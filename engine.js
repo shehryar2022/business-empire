@@ -5,7 +5,7 @@ import {
   CURRENCIES,
   getPurchaseTaxRate,
   getTransferTaxRate,
-  computeDailyAssetTax,
+  computeDailyAssetTax, resale, saleBreakdown, fxQuote,
 } from "./economy.config.js";
 import {
   assets,
@@ -80,7 +80,7 @@ export function quotes(t) {
           100 *
           (1 +
             buf.slice(i + 1, i + 21).reduce((x, y) => x + y, 0) *
-              (a.c === "WC" ? 0.012 : 0.055)),
+              (a.c === "WC" ? 0.01 : 0.022)),
       ),
     );
     return {
@@ -99,11 +99,17 @@ export function quotes(t) {
   return structuredClone(rows);
 }
 
+function recordTax(p,c,fee){
+  p.tax.paidByCur[c]=(p.tax.paidByCur[c]||0)+fee;
+  p.stats.taxPaidTotal+=fee*ECONOMY_CONFIG.currencyInBC[c];
+}
+
 function journal(p, id, t, label, c, delta, ref = "", fee = 0, details = {}) {
   check(CURRENCIES.includes(c), "Invalid currency");
   let next = p[c] + delta;
   check(Number.isSafeInteger(next) && next >= 0, "Insufficient " + c);
   p[c] = next;
+  if(fee && details.isTaxReceipt)recordTax(p,c,fee);
   p.log[id] = { id, t, label, c, delta, ref, fee, ...details };
 }
 
@@ -475,9 +481,41 @@ function demand(id, at, r) {
   }
 }
 
-// 10-minute shifts calculate collectable BC profit and collectable Rent separately.
+// Convert pre-4.5 balances exactly once. Historical receipts keep their currency.
+function migrateSettlement(p,t){
+ if(p.wcSettlement)return;
+ for(const k of ["collectedProfit","collectedRent"]) p.stats[k]=Math.round((p.stats[k]||0)/4);
+ let residual=0;
+ for(const o of Object.values(p.own)){
+  const a=item(o.id);
+  if(!a)continue;
+  o.paidCurrency??="BC";
+  o.paidPrice??=a.oldBC??a.price;
+  if(!a.rent&&!a.driver) continue;
+  residual+=(o.uncollected||0)%4;
+  o.uncollected=Math.floor((o.uncollected||0)/4);
+  o.arrears=Math.ceil((o.arrears||0)/4);
+  o.profit=Math.round((o.profit||0)/4);
+  if(a.c==="WC")o.rewardAt=t+day;
+ }
+ if(residual)journal(p,"wcCarry",t,"Legacy shift remainder","BC",residual);
+ p.wcSettlement=true;
+}
+
 // Neither business profits nor property rent are auto-deposited into the wallet.
 function settle(p, t) {
+  migrateSettlement(p,t);
+  let rewards=0;
+  for(const o of Object.values(p.own)){
+    if(!o.rewardAt || t<o.rewardAt)continue;
+    const a=item(o.id);
+    if(a?.c!=="WC"||(!a.driver&&!a.rent))continue;
+    const periods=1+Math.floor((t-o.rewardAt)/day);
+    o.rewardAt+=periods*day;
+    rewards+=periods;
+  }
+  if(rewards)journal(p,"ownership"+t,t,"24h WC ownership · "+rewards+" asset days","BE",100*rewards);
+
   for (let [id, o] of Object.entries(p.own)) {
     let a = item(id);
     if (!a) continue;
@@ -570,14 +608,14 @@ function settle(p, t) {
       // whether the player checked every five seconds or once after a full day.
       const delta = Math.round((gross - expense)*100);
       const balance = (o.uncollected || 0) - (o.arrears || 0) + delta;
-      if(a.driver)o.operated=true;
+
       const previous = o.uncollected || 0;
       o.uncollected = Math.max(0,balance);
       o.arrears = Math.max(0,-balance);
       o.profit = (o.profit || 0) + delta;
       const key = "shift" + id + o.last;
       p.log[key] = {id:key,t,automatic:true,label:(delta<0?"Operating loss":a.driver?"Shift Ready":"Rent Ready")+" · "+a.name,
-        c:"BC",delta:0,collectableDelta:o.uncollected-previous,ref:id,fee:0,gross,expense,
+        c:"WC",delta:0,collectableDelta:o.uncollected-previous,ref:id,fee:0,gross,expense,
         occupied,changes:changes.join(", "),shifts:count,arrears:o.arrears};
     }
     if (o.end && t >= o.end) {
@@ -585,13 +623,25 @@ function settle(p, t) {
       delete o.end;
     }
   }
-  // Apply each due day's penalty to the principal outstanding on that day.
-  if (p.tax.lastAssess && t-p.tax.lastAssess>=day) {
-    const days = Math.floor((t-p.tax.lastAssess)/day);
-    if(days>30) p.tax.lastAssess+=(days-30)*day;
-    while(t-p.tax.lastAssess>=day) assessTax(p,p.tax.lastAssess+day);
+  // Ownership bills follow purchase anniversaries, not the player registration clock.
+  const bills=new Map();
+  for(const [id,o] of Object.entries(p.own)){
+    const asset=item(id);
+    if(!asset)continue;
+    o.taxAt??=Math.max(o.t||0,p.tax.lastAssess||t)+day;
+    if(t<o.taxAt)continue;
+    const periods=1+Math.floor((t-o.taxAt)/day);
+    o.taxAt+=periods*day;
+    const daily=computeDailyAssetTax(asset,o);
+    for(let i=Math.min(30,periods);i>=1;i--){
+      const at=o.taxAt-i*day;
+      const bill=bills.get(at)||{BC:0,WC:0,BE:0};
+      for(const c of CURRENCIES)bill[c]+=daily[c];
+      bills.set(at,bill);
+    }
   }
-  assessTax(p, t);
+  for(const at of [...bills.keys()].sort((a,b)=>a-b))assessTax(p,at,bills.get(at));
+  assessTax(p,t);
   // Keep recent detailed shifts for charts. Roll older automatic entries into
   // daily asset statements without touching purchases or transaction receipts.
   const lastBucket=Math.floor(t/day);
@@ -599,7 +649,7 @@ function settle(p, t) {
     p.shiftBucket=lastBucket;
     for(const [key,row] of Object.entries(p.log)){
       if(!row.automatic || !key.startsWith("shift") || !row.shifts || row.delta!==0 || row.t>=t-2*day)continue;
-      const bucket="daily-"+row.ref+"-"+Math.floor(row.t/day);
+      const bucket="daily-"+row.c+"-"+row.ref+"-"+Math.floor(row.t/day);
       const group=p.log[bucket]??={id:bucket,label:"Daily operations · "+(item(row.ref)?.name||row.ref),t:row.t,ref:row.ref,c:row.c,delta:0,fee:0};
       for(const field of ["gross","expense","occupied","shifts","collectableDelta"])
         group[field]=Math.round(((group[field]||0)+(row[field]||0))*100)/100;
@@ -623,35 +673,17 @@ function totalTaxDebtBCEquiv(tax) {
 }
 
 // 24-hour daily ownership tax assessment + capped late penalty + 7-day freeze
-function assessTax(p, t) {
-  if (!p.tax.lastAssess) {
-    p.tax.lastAssess = t;
-    return;
-  }
-  const daysElapsed = Math.floor((t - p.tax.lastAssess) / day);
-  if (daysElapsed > 0) {
-    const assessDays = Math.min(30, daysElapsed);
-    p.tax.lastAssess += daysElapsed * day;
-    let added = { BC: 0, WC: 0, BE: 0 };
-    for (const [id, o] of Object.entries(p.own)) {
-      const a = item(id);
-      if (!a) continue;
-      const daily = computeDailyAssetTax(a, o.operated ? {...o,paused:false}:o);
-      delete o.operated;
-      for (const c of CURRENCIES) {
-        if (daily[c] > 0) {
-          added[c] += daily[c] * assessDays;
-        }
-      }
-    }
+function assessTax(p, t, added) {
+  if(added){
+    p.tax.lastAssess=t;
     for (const c of CURRENCIES) {
       p.tax.principal[c] = (p.tax.principal[c] || 0) + added[c];
     }
     if (added.BC + added.WC + added.BE > 0) {
-      if (!p.tax.dueSince) p.tax.dueSince = t - (daysElapsed - 1) * day;
+      if (!p.tax.dueSince) p.tax.dueSince = t;
       p.tax.history.unshift({
         t,
-        days: assessDays,
+        days: 1,
         BC: added.BC,
         WC: added.WC,
         BE: added.BE,
@@ -721,7 +753,7 @@ function worth(p, q) {
       p.WC * ECONOMY_CONFIG.currencyInBC.WC +
       p.BE * ECONOMY_CONFIG.currencyInBC.BE +
       Object.values(p.own).reduce(
-        (n, o) => n + (item(o.id)?.price || 0) * 100 - (o.arrears || 0),
+        (n, o) => n + (item(o.id)?.sortBC ?? item(o.id)?.price ?? 0) * 100 - (o.arrears || 0)*4,
         0,
       ) +
       q.reduce(
@@ -868,7 +900,6 @@ const FROZEN_BLOCKED_OPS = new Set([
   "repairVehicle",
   "repairProperty",
   "transfer",
-  "exchange",
   "simLoad",
   "simTransfer",
   "useData",
@@ -887,6 +918,8 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   normalize(p, db, t);
   if (p.sim) ensureRareOfferRolls(p.sim, t);
   let q = quotes(t);
+  if(p.tradeDay!==Math.floor(t/day)){p.tradeDay=Math.floor(t/day);p.tradeVolume=0;}
+
   if(p.day !== undefined && p.day !== Math.floor(t/day)){p.day=Math.floor(t/day);p.used=0;}
   let { op, id, ref, c, qty, to } = x;
 
@@ -1105,8 +1138,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               isTaxReceipt: true,
               taxType: "Normal Purchase Tax (2.5%)",
             });
-            p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + taxCents;
-            p.stats.taxPaidTotal += taxCents;
+
 
             if (customNum) {
               const feeCents = CUSTOM_SIM_FEE_WC * 100;
@@ -1211,9 +1243,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               isTaxReceipt: true,
               taxType: "SIM Package Tax (2.5%)",
             });
-            p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + packTaxCents;
-            p.stats.taxPaidTotal +=
-              packTaxCents * (ECONOMY_CONFIG.currencyInBC[cur] || 1);
+
 
             if (a.id === RARE_BC_OFFERS.Weekly.id) {
               p.sim.offerRolls.weeklyClaimed = true;
@@ -1269,14 +1299,15 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               isTaxReceipt: true,
               taxType: `${a.kind} Asset Tax (${Math.round(taxInfo.rate * 100)}%)`,
             });
-            p.tax.paidByCur[cur] = (p.tax.paidByCur[cur] || 0) + taxCents;
-            p.stats.taxPaidTotal += taxCents;
+
             p.own[ref] = {
               id: ref,
               t,
               last: t,
               level: 1,
               receipt: id,
+              taxAt:t+day,paidCurrency:cur,paidPrice:a.price,
+              ...(cur==="WC" && (a.driver||a.rent) ? {rewardAt:t+day}:{}),
               uncollected: 0,
               condition: 100,
             };
@@ -1301,8 +1332,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             taxType: "SIM Load Purchase Tax (2.5%)",
           });
           p.sim.balance = (p.sim.balance || 0) + baseCents;
-          p.tax.paidByCur.WC = (p.tax.paidByCur.WC || 0) + taxCents;
-          p.stats.taxPaidTotal += taxCents;
+
           pushSimUsage(
             p.sim,
             t,
@@ -1345,6 +1375,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           check(Number.isSafeInteger(p.earned) && p.earned >= baseCents, "SIM sends share the earned operating income limit");
           check(Number.isSafeInteger((r.bank || 0)+baseCents), "Recipient bank limit reached");
           p.earned -= baseCents;
+          recordTax(p,"WC",feeCents);
           p.sim.balance -= totalCents;
           r.bank = (r.bank || 0) + baseCents;
           p.sim.dailyTransfer.count += 1;
@@ -1561,11 +1592,11 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             targets.length === 1
               ? "Profit Collected · " + targets[0][1].name
               : `Business Profit Collected (${targets.length})`,
-            "BC",
+            ECONOMY_CONFIG.businessProfitCurrency,
             collected,
             targets.length === 1 ? targets[0][0] : "",
           );
-          p.earned += collected;
+          p.earned += collected*ECONOMY_CONFIG.currencyInBC.WC;
           p.stats.collectedProfit += collected;
           break;
         }
@@ -1626,7 +1657,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             Math.round(a.price * 100 * ECONOMY_CONFIG.propertyRepairCostRatio * (wear / 50)),
           );
           const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
-          post(`Property Maintenance · ${a.name}`, "BC", -(baseCents + taxCents), taxCents, {
+          post(`Property Maintenance · ${a.name}`, a.c, -(baseCents + taxCents), taxCents, {
             baseCents,
             taxCents,
             taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
@@ -1640,11 +1671,11 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           const wear = Math.max(0, 100 - (o.condition ?? 100));
           check(wear > 0, "Vehicle is already in mint condition");
           const baseCents = Math.max(
-            100,
+            a.c==="BE"?1:100,
             Math.round(a.price * 100 * ECONOMY_CONFIG.vehicleRepairCostRatio * (wear / 10)),
           );
           const taxCents = Math.round(baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
-          post(`Garage Service · ${a.name}`, "BC", -(baseCents + taxCents), taxCents, {
+          post(`Garage Service · ${a.name}`, a.c, -(baseCents + taxCents), taxCents, {
             baseCents,
             taxCents,
             taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
@@ -1655,13 +1686,10 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         }
         case "sellVehicle": {
           check(a?.kind === "Vehicle" && o, "Vehicle not owned");
-          const condFactor = Math.max(0.5, (o.condition ?? 100) / 100);
-          const grossCents = Math.round(
-            a.price * 100 * ECONOMY_CONFIG.vehicleResaleRatio * condFactor,
-          );
+          const {c:resaleCur,gross:grossCents}=resale(a,o);
           const taxCents = Math.round(grossCents * ECONOMY_CONFIG.normalPurchaseTaxRate);
           const netCents = grossCents - taxCents;
-          post(`Dealership Trade-In · ${a.name}`, "BC", netCents, taxCents, {
+          post(`Dealership Trade-In · ${a.name}`, resaleCur, netCents, taxCents, {
             baseCents: grossCents,
             taxCents,
             taxRate: ECONOMY_CONFIG.normalPurchaseTaxRate,
@@ -1734,6 +1762,8 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           const fromCur = x.from ?? "BC";
           const toCur = c ?? x.to ?? "WC";
           check(CURRENCIES.includes(fromCur) && CURRENCIES.includes(toCur), "Invalid currency");
+          check(fromCur!=="BE" && toCur!=="BE","BE is earned through WC ownership only");
+          if(p.tax.frozen)check(taxTotalForCurrency(p.tax,toCur)>p[toCur] && fxQuote(qty,fromCur).credit<=taxTotalForCurrency(p.tax,toCur)-p[toCur]+400,"Account frozen. Convert only to cover unpaid taxes");
           check(fromCur !== toCur, "Select two different currencies to convert");
           let v = amount();
           const equivBC = v * ECONOMY_CONFIG.currencyInBC[fromCur];
@@ -1746,35 +1776,12 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             p.used + equivBC <= ECONOMY_CONFIG.dailyConversionCapBC,
             "Daily conversion limit reached",
           );
-          const fromVal = ECONOMY_CONFIG.currencyInBC[fromCur];
-          const toVal = ECONOMY_CONFIG.currencyInBC[toCur];
-          const grossToCents = Math.floor((v * 100 * fromVal) / toVal);
-          const taxToCents = Math.round(grossToCents * ECONOMY_CONFIG.conversionTaxRate);
-          const netToCents = grossToCents - taxToCents;
-          check(netToCents >= 1, "Conversion amount too small after 5% tax");
-
-          post(`FX Out (${fromCur} → ${toCur})`, fromCur, -v * 100, 0, {
-            conversionPair: `${fromCur}->${toCur}`,
+          const {debit,tax,credit}=fxQuote(v,fromCur);
+          post(`FX Out (${fromCur} → ${toCur})`,fromCur,-debit,tax,{
+            conversionPair:`${fromCur}->${toCur}`,taxRate:ECONOMY_CONFIG.conversionTaxRate,
+            taxCents:tax,baseCents:debit,isTaxReceipt:true,taxType:"5% included in debit",credit,toCur
           });
-          journal(
-            p,
-            id + "w",
-            t,
-            `FX Credit (${fromCur} → ${toCur})`,
-            toCur,
-            netToCents,
-            "",
-            taxToCents,
-            {
-              baseCents: grossToCents,
-              taxCents: taxToCents,
-              taxRate: ECONOMY_CONFIG.conversionTaxRate,
-              isTaxReceipt: true,
-              taxType: "Currency Conversion Tax (5%)",
-            },
-          );
-          p.tax.paidByCur[toCur] = (p.tax.paidByCur[toCur] || 0) + taxToCents;
-          p.stats.taxPaidTotal += taxToCents * (ECONOMY_CONFIG.currencyInBC[toCur] || 1);
+          journal(p,id+"w",t,`FX Credit (${fromCur} → ${toCur})`,toCur,credit);
           p.stats.conversions += 1;
           p.used += equivBC;
           break;
@@ -1815,8 +1822,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             grossSent: v,
             taxDeducted: taxCents,
           });
-          p.tax.paidByCur[c] = (p.tax.paidByCur[c] || 0) + taxCents;
-          p.stats.taxPaidTotal += taxCents * (ECONOMY_CONFIG.currencyInBC[c] || 1);
+
           p.stats.transfers += 1;
           break;
         }
@@ -1836,18 +1842,31 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             buy || (x.side === "Sell" && n <= h.qty),
             "Invalid sale",
           );
-          post(x.side + " " + n + " " + ref, m.c, (buy ? -v : v) - f, f, {
+          if(buy){
+            const volume=v*ECONOMY_CONFIG.currencyInBC[m.c];
+            check(p.tradeVolume+volume<=ECONOMY_CONFIG.dailyMarketCapBC*100,"Daily market purchase limit reached");
+            p.tradeVolume+=volume;
+          }
+          const sale=buy?null:saleBreakdown(h,n,v-f,m.c);
+          if(sale&&m.c==="BC"){
+            const carry=(p.fxDust||0)+sale.remainder;
+            sale.profitWC+=Math.floor(carry/4);
+            p.fxDust=carry%4;
+            if(sale.profitWC)journal(p,id+"gain",t,"Crypto gain · "+ref,"WC",sale.profitWC,ref);
+          }
+          post(x.side + " " + n + " " + ref, m.c, buy ? -v-f : sale.principal, f, {
+            profitWC:sale?.profitWC||0,
             ref,
             quantity: n,
             unit: m.quote,
             baseCents: v,
             taxCents: f,
             taxRate: rate,
-            isTaxReceipt: buy,
+            isTaxReceipt: true,
           });
           h.basis = buy
             ? h.basis + v + f
-            : Math.round((h.basis * (h.qty - n)) / h.qty);
+            : sale.remaining;
           h.qty += buy ? n : -n;
           p.stats.trades += 1;
           break;

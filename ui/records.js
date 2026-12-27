@@ -23,8 +23,8 @@ export function renderRecords({ d, p, tab, page, isMobile }) {
     () => `<div class="recordsStatsSplit">
       <div class="glassSubCard">
         <small class="kicker">Cumulative Telemetry</small>
-        ${row("Business Profit Collected", `<span class="num pos">${money(stats.collectedProfit || 0)} BC</span>`)}
-        ${row("Property Rent Collected", `<span class="num pos">${money(stats.collectedRent || 0)} BC</span>`)}
+        ${row("Business Profit Collected", `<span class="num pos">${money(stats.collectedProfit || 0)} WC</span>`)}
+        ${row("Property Rent Collected", `<span class="num pos">${money(stats.collectedRent || 0)} WC</span>`)}
         ${row("Total Taxes Paid (BC eq)", `<span class="num">${money(stats.taxPaidTotal || 0)} BC</span>`)}
         ${row("Market Trades Executed", `<span class="num">${stats.trades || 0}</span>`)}
         ${row("P2P Transfers Completed", `<span class="num">${stats.transfers || 0}</span>`)}
@@ -73,3 +73,4 @@ export function renderRecords({ d, p, tab, page, isMobile }) {
     </section>
   </div>`;
 }
+

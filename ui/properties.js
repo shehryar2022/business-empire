@@ -46,9 +46,9 @@ function renderSpotlight(a, p, now) {
             ? o.tenant
               ? `Leased to ${esc(o.tenant)}`
               : '<span class="warn">Vacant</span>'
-            : `<span class="num">${a.price.toLocaleString()} BC (+${Math.round(pTax.rate * 100)}% Tax)</span>`,
+            : `<span class="num">${a.price.toLocaleString()} ${a.c} (+${Math.round(pTax.rate * 100)}% Tax)</span>`,
         )}
-        ${o ? row("Accrued Rent Ready", `<span data-rent="${a.id}" class="num pos">+${money(ready)} BC</span>`) : ""}
+        ${o ? row("Accrued Rent Ready", `<span data-rent="${a.id}" class="num pos">+${money(ready)} WC</span>`) : ""}
         ${
           o
             ? `<div class="condMeterWrap">
@@ -80,14 +80,14 @@ function renderPropertyCard(a, p, now, isSelected) {
   const pTax = getPurchaseTaxRate(a);
   const net10m = (a.rent - a.cost).toFixed(2);
 
-  return `<article data-price="${a.price}" data-listing="${esc(a.name+" "+a.area+" "+a.category)}" class="glassPanel propCard ${isSelected ? "selected" : ""}">
-    <div class="propCardMedia">${art(a)}<b>${o?"Owned":a.price.toLocaleString()+" BC"}</b></div>
+  return `<article data-price="${a.sortBC}" data-listing="${esc(a.name+" "+a.area+" "+a.category)}" class="glassPanel propCard ${isSelected ? "selected" : ""}">
+    <div class="propCardMedia">${art(a)}<b>${o?"Owned":a.price.toLocaleString()+" "+a.c}</b></div>
     <div class="propCardBody">
       <div class="propCardHead">
         <div>
           <small class="kicker">${esc(a.category)} · ${esc(a.tierLabel)}</small>
           <h3>${esc(a.name)}</h3>
-          <small>${esc(a.area)} · +${net10m} BC / 10m</small>
+          <small>${esc(a.area)} · +${net10m} WC / 10m${a.c==="WC"?" · +1 BE / day":""}</small>
         </div>
         ${o ? button("Focus", "selectProp:" + a.id, "btnText") : ""}
       </div>
@@ -96,7 +96,7 @@ function renderPropertyCard(a, p, now, isSelected) {
           ? `<div class="propCardFoot">
               ${row(
                 o.tenant ? esc(o.tenant) : '<span class="warn">Vacant</span>',
-                `<span class="num pos" ${ready ? `data-rent="${a.id}"` : ""}>${ready ? "+" + money(ready) + " BC" : "Cond " + cond + "%"}</span>`,
+                `<span class="num pos" ${ready ? `data-rent="${a.id}"` : ""}>${ready ? "+" + money(ready) + " WC" : "Cond " + cond + "%"}</span>`,
               )}
               <div class="actionCluster">
                 ${ready ? button("Collect Rent", "collectRent:" + a.id, "btnPrimary") : o.tenant ? "" : button("Find Tenant", "lease:" + a.id, "btnPrimary")}
@@ -125,7 +125,7 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
     ${tabs(["Property Market · " + houses.length, "My Properties · " + ownProp.length], tab)}
     <div class="kpiStrip">
       <div><small>Occupied</small><strong class="num">${occupied} / ${ownProp.length}</strong></div>
-      <div><small>Rent Ready</small><strong class="num pos" data-rent="all">+${money(ready)} BC</strong></div>
+      <div><small>Rent Ready</small><strong class="num pos" data-rent="all">+${money(ready)} WC</strong></div>
     </div>
     <div class="actionCluster">
       ${ready ? button(icon("Coins") + "Collect All Rent", "collectRent:all", "btnPrimary") : ""}
@@ -146,7 +146,7 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
             `<div class="mobPropList">${filtered.map((a) => renderPropertyCard(a, p, now, spotlight?.id === a.id)).join("")}</div>`
           : box(
               "No Properties Yet",
-              blank("Acquire real estate to collect 10-minute BC rent settlements.") +
+              blank("Acquire real estate to collect 10-minute WC rent settlements.") +
                 button("Browse Property Market", "tab:0", "btnPrimary"),
             )
       }
@@ -161,7 +161,7 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
           `<div class="propCatalogGrid">${filtered.map((a) => renderPropertyCard(a, p, now, spotlight?.id === a.id)).join("")}</div>`
         : box(
             "No Properties Yet",
-            blank("Acquire a property to start earning 10-minute BC rents.") +
+            blank("Acquire a property to start earning 10-minute WC rents.") +
               button("Browse Property Market", "tab:0", "btnPrimary"),
           )
     }

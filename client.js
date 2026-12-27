@@ -11,7 +11,7 @@ import {
   CURRENCIES,
   getPurchaseTaxRate,
   getTransferTaxRate,
-  computeDailyAssetTax,
+  computeDailyAssetTax, fxQuote,resale,saleBreakdown,
 } from "./economy.config.js";
 import * as voice from "./voice.js";
 import {
@@ -735,7 +735,7 @@ function ensureAppShell(taxStatus, readyProfit, totalAssets, isGuestAccount) {
         subEl.textContent = `${nav[section]} · ${p.name} · UID ${myId(p)} · ${isGuestAccount ? "Guest" : "Verified"}`;
       }
       if (statEl) {
-        statEl.textContent = `${totalAssets} Assets · ${money(readyProfit)} BC Ready`;
+        statEl.textContent = `${totalAssets} Assets · ${money(readyProfit)} WC Ready`;
       }
       if (taxBtn) {
         taxBtn.textContent = "Tax: " + taxStatus.label;
@@ -810,7 +810,7 @@ function ensureAppShell(taxStatus, readyProfit, totalAssets, isGuestAccount) {
           <span id="cmdTopMeta" class="cmdTopSectionLabel">${esc(nav[section])} · ${esc(p.name)} · UID ${esc(myId(p))} · ${isGuestAccount ? "Guest" : "Verified"}</span>
         </div>
         <div class="cmdTopRight">
-          <span id="cmdTopStats" class="cmdTopSectionLabel num">${totalAssets} Assets · ${money(readyProfit)} BC Ready</span>
+          <span id="cmdTopStats" class="cmdTopSectionLabel num">${totalAssets} Assets · ${money(readyProfit)} WC Ready</span>
           <button id="cmdTaxBtn" type="button" class="cmdTaxBtn ${taxStatus.tone}" data-act="openPayTax">Tax: ${esc(taxStatus.label)}</button>
           ${button(icon("Wallet") + "Empire Pay", "app:0", "btnPrimary")}
           <button type="button" class="iconBtn" data-act="app:4">${icon("Mail")}<em id="cmdMailBadge" ${d.unread ? "" : "hidden"}>${d.unread || ""}</em></button>
@@ -1026,7 +1026,7 @@ function updateClock() {
         ref === "all"
           ? totalAccruedRent(p, now)
           : accruedRent(find(ref), p.own[ref], now);
-      node.textContent = "+" + money(cents) + " BC";
+      node.textContent = "+" + money(cents) + " WC";
     });
   }
 }
@@ -1035,15 +1035,15 @@ setInterval(updateClock, 1000);
 function reportSheet() {
   return `<div class="splitPair">${box(
     "Operating Performance",
-    `<small class="kicker">Net BC per 10-minute shift statement</small>` +
-      chart(d.trend.map((l) => l.gross - l.expense)) +
+    `<small class="kicker">Net WC per shift statement</small>` +
+      chart(d.trend.map((l) => (l.gross - l.expense)/(l.c==="BC"?4:1))) +
       d.trend
         .slice(-3)
         .reverse()
         .map((l) =>
           row(
             find(l.ref)?.name || l.ref,
-            `<span class="num">${Math.round((l.gross - l.expense) * 100) / 100} BC</span>`,
+            `<span class="num">${Math.round((l.gross - l.expense) * 100) / 100} ${l.c}</span>`,
           ),
         )
         .join(""),
@@ -1092,10 +1092,10 @@ function wallet(op) {
             " BC eq.</p>"
           : op === "exchange"
             ? `<div class="fxRow">
-                <label>From<select name="from"><option value="BC">BC</option><option value="WC">WC</option><option value="BE">BE</option></select></label>
-                <label>To<select name="c"><option value="WC">WC</option><option value="BC">BC</option><option value="BE">BE</option></select></label>
+                <label>From<select name="from"><option value="BC">BC</option><option value="WC">WC</option></select></label>
+                <label>To<select name="c"><option value="WC">WC</option><option value="BC">BC</option></select></label>
               </div>
-              <p class="mutedProse">Rates: 1 WC = 4 BC · 1 BE = 200 WC = 800 BC. 5% conversion tax applies. Daily cap: ${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq.</p>`
+              <p class="mutedProse">100 BC → 25 WC including tax. 25 WC → 95 BC after tax. BE is earned only. Daily cap: ${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq.</p>`
             : op === "deposit"
               ? '<p class="mutedProse">Move Black Cash (BC) into your Personal BC Bank Vault.</p>'
               : '<p class="mutedProse">Withdraw Black Cash (BC) from your Personal BC Bank Vault.</p>') +
@@ -1132,16 +1132,17 @@ function detail(id) {
       row("Base price", `<span class="num">${a.price.toLocaleString()} ${cur}</span>`) +
       row(`Purchase tax (${Number((pTax.rate * 100).toFixed(2))}%)`, `<span class="num">${money(taxPriceCents)} ${cur}</span>`) +
       row("Total checkout price", `<strong class="num goldText">${money(a.price * 100 + taxPriceCents)} ${cur}</strong>`) +
+      (cur==="WC"&&(a.driver||a.rent)?row("Ownership bonus",o?.rewardAt?"1 BE on "+date(o.rewardAt):"1 BE every 24 hours"):"")+
       (dailyStr ? row("24h Daily Ownership Tax", `<span class="num">${dailyStr}</span>`) : "") +
       (a.driver
         ? row("Demand driver", esc(a.driver)) +
-          row("Base sales / costs per 10 min", `<span class="num">${a.gross.toFixed(2)} / ${a.cost.toFixed(2)} BC</span>`) +
-          row("Profit Settlement", "Manual Collect (BC only)") +
-          '<p class="mutedProse">Variable demand applies. Profits accumulate every 10 minutes until manually collected in BC.</p>'
+          row("Base sales / costs per 10 min", `<span class="num">${a.gross.toFixed(2)} / ${a.cost.toFixed(2)} WC</span>`) +
+          row("Profit Settlement", "Manual Collect (WC only)") +
+          '<p class="mutedProse">Variable demand applies. Profits accumulate every 10 minutes until manually collected in WC.</p>'
         : a.rent
           ? row(esc(a.area), esc(a.size)) +
             row("Rent / upkeep per 10 min", `<span class="num">${a.rent.toFixed(2)} / ${a.cost.toFixed(2)} ${ECONOMY_CONFIG.rentCurrency}</span>`) +
-            '<p class="mutedProse">Occupied properties accrue BC rent per 10-minute shift. Collect anytime manually.</p>'
+            '<p class="mutedProse">Occupied properties accrue WC rent per 10-minute shift. Collect anytime manually.</p>'
           : "") +
       (a.desc ? `<p class="mutedProse">${esc(a.desc)}${a.status ? " · " + esc(a.status) : ""}</p>` : "") +
       (a.minutes || a.sms || a.dataMb
@@ -1160,13 +1161,13 @@ function detail(id) {
             ? row("Owned since", date(o.t)) +
               (o.receipt ? `<div style="margin:6px 0;">${button("Ownership Document", "receipt:" + o.receipt, "btnGhost")}</div>` : "") +
               (a.driver || a.rent
-                ? row("Lifetime net", `<span class="num">${money(o.profit || 0)} BC</span>`) +
-                  row("Arrears", `<span class="num">${money(o.arrears || 0)} BC</span>`) +
+                ? row("Lifetime net", `<span class="num">${money(o.profit || 0)} WC</span>`) +
+                  row("Arrears", `<span class="num">${money(o.arrears || 0)} WC</span>`) +
                   (a.rent ? row("Condition", `<span class="num">${Math.round(o.condition ?? 100)}%</span>`) : "")
                 : "") +
               (a.driver
                 ? row("Level", `<span class="num">${o.level} / 10</span>`) +
-                  row("Profit Ready", `<span class="num pos">${money(readyProfit)} BC</span>`) +
+                  row("Profit Ready", `<span class="num pos">${money(readyProfit)} WC</span>`) +
                   `<div class="actionCluster" style="margin:8px 0;">` +
                   (readyProfit > 0 ? button(icon("Coins") + "Collect Profit", "collectProfit:" + id, "btnPrimary") : "") +
                   button(o.paused ? "Resume Operations" : "Pause Operations", "pause:" + id, "btnGhost") +
@@ -1190,7 +1191,7 @@ function detail(id) {
                       : o.tenant ? "" : button(icon("User") + "Find Tenant", "lease:" + id, "btnPrimary")) +
                     `</div>` +
                     (readyRent || o.tenant
-                      ? row("Accrued Rent Ready", `<span data-rent="${id}" class="num pos">+${money(readyRent)} BC</span>`)
+                      ? row("Accrued Rent Ready", `<span data-rent="${id}" class="num pos">+${money(readyRent)} WC</span>`)
                       : "")
                   : row("Registration", "BE-" + esc((o.receipt || id).slice(-8))) +
                     row("Condition", `<span class="num">${Math.round(o.condition ?? 100)}%</span>`) +
@@ -1201,7 +1202,7 @@ function detail(id) {
               history(d.byAsset[id] || [])
             : a.legacy
               ? '<p class="mutedProse">Legacy item — preserved read-only.</p>'
-              : button("Review & Sign Agreement", "buy:" + id, "btnPrimary fullWidth")),
+              : cur==="WC" && p.WC<a.price*100+taxPriceCents ? button("Exchange BC for WC","wallet:exchange","btnPrimary fullWidth") : button("Review & Sign Agreement", "buy:" + id, "btnPrimary fullWidth")),
   );
 }
 
@@ -1277,6 +1278,8 @@ function receipt(id) {
         ? (l.simDelta ? row("Sender SIM Debit", `<span class="num neg">${money(l.simDelta)} WC</span>`) : "") +
           (l.bankDelta ? row("Recipient BC Bank Credit", `<span class="num pos">+${money(l.bankDelta)} BC</span>`) : "")
         : row("Wallet Net Change", `<span class="num">${l.delta > 0 ? "+" : ""}${money(l.delta)} ${esc(l.c)}</span>`)) +
+      (l.credit ? row("Received",money(l.credit)+" "+l.toCur):"")+
+      (l.profitWC ? row("Realized gain",money(l.profitWC)+" WC"):"")+
       (l.taxType ? row("Tax Classification", esc(l.taxType)) : "") +
       (a?.kind === "Vehicle" ? row("Plate", "BE-" + id.slice(-8)) : "") +
       (l.shifts
@@ -1609,10 +1612,10 @@ async function act(action) {
   }
   if (op === "collectProfit") {
     const wasOpen = modal.open;
-    const before = p.BC;
+    const before = p.WC;
     if (await sync({ op: "collectProfit", ref: id || "all" })) {
-      const gained = Math.max(0, p.BC - before);
-      toast(`Collected +${money(gained)} BC business profit!`);
+      const gained = Math.max(0, p.WC - before);
+      toast(`Collected +${money(gained)} WC business profit!`);
       if (wasOpen && id && id !== "all") detail(id);
     }
     return;
@@ -1625,7 +1628,7 @@ async function act(action) {
       op === "repairProperty"
         ? ECONOMY_CONFIG.propertyRepairCostRatio * (wear / 50)
         : ECONOMY_CONFIG.vehicleRepairCostRatio * (wear / 10);
-    const baseCents = Math.max(100, Math.round((a?.price || 0) * 100 * ratio));
+    const baseCents = Math.max(a.c==="BE"?1:100, Math.round((a?.price || 0) * 100 * ratio));
     const taxCents = Math.round(
       baseCents * ECONOMY_CONFIG.normalPurchaseTaxRate,
     );
@@ -1634,9 +1637,9 @@ async function act(action) {
       op === "repairProperty" ? "Confirm Property Repair" : "Confirm Garage Service",
       row("Asset", esc(a?.name || id)) +
         row("Condition", `${Math.round(o?.condition ?? 100)}% → 100%`) +
-        row("Service Base Cost", money(baseCents) + " BC") +
-        row("Purchase Tax (2.5%)", money(taxCents) + " BC") +
-        row("Total Payable", `<strong class="num goldText">${money(baseCents + taxCents)} BC</strong>`) +
+        row("Service Base Cost", money(baseCents) + " "+a.c) +
+        row("Purchase Tax (2.5%)", money(taxCents) + " "+a.c) +
+        row("Total Payable", `<strong class="num goldText">${money(baseCents + taxCents)} ${a.c}</strong>`) +
         button("Confirm Repair", "commit", "btnPrimary fullWidth"),
     );
   }
@@ -1644,10 +1647,7 @@ async function act(action) {
     const a = find(id);
     const o = p.own[id];
     if (!a || !o) return;
-    const condFactor = Math.max(0.5, (o.condition ?? 100) / 100);
-    const grossCents = Math.round(
-      a.price * 100 * ECONOMY_CONFIG.vehicleResaleRatio * condFactor,
-    );
+    const {c:resaleCur,gross:grossCents}=resale(a,o);
     const taxCents = Math.round(
       grossCents * ECONOMY_CONFIG.normalPurchaseTaxRate,
     );
@@ -1656,9 +1656,9 @@ async function act(action) {
     return dialog(
       "Dealership Trade-In · " + esc(a.name),
       row("Vehicle Condition", Math.round(o.condition ?? 100) + "%") +
-        row("Dealership Gross Valuation", money(grossCents) + " BC") +
-        row("Transaction Tax (2.5%)", "-" + money(taxCents) + " BC") +
-        row("Net Payout to Wallet", `<strong class="num pos">+${money(netCents)} BC</strong>`) +
+        row("Dealership Gross Valuation", money(grossCents) + " "+resaleCur) +
+        row("Transaction Tax (2.5%)", "-" + money(taxCents) + " "+resaleCur) +
+        row("Net Payout to Wallet", `<strong class="num pos">+${money(netCents)} ${resaleCur}</strong>`) +
         button("Confirm Trade-In", "commit", "btnPrimary fullWidth"),
     );
   }
@@ -1702,9 +1702,9 @@ async function act(action) {
       return render(true);
     }
     const wasOpen = modal.open;
-    const before = p.BC;
+    const before = p.WC;
     if (await sync({ op: "collectRent", ref: id || "all" })) {
-      const gained = Math.max(0, p.BC - before);
+      const gained = Math.max(0, p.WC - before);
       toast(`Collected +${money(gained)} ${ECONOMY_CONFIG.rentCurrency} rent!`);
       if (wasOpen && id && id !== "all") detail(id);
     }
@@ -1717,7 +1717,7 @@ async function act(action) {
       op + " " + id,
       form(
         "trade",
-        `<input type="hidden" name="ref" value="${id}"><input type="hidden" name="quote" value="${a.quote}"><input type="hidden" name="side" value="${op}"><p class="mutedProse">${money(a.quote)} ${a.c} each (${feeLabel})</p>` +
+        `<input type="hidden" name="ref" value="${id}"><input type="hidden" name="quote" value="${a.quote}"><input type="hidden" name="side" value="${op}"><p class="mutedProse">${money(a.quote)} ${a.c} each (${feeLabel})</p>${op==="Buy"?`<p>Daily buy limit left · ${money(ECONOMY_CONFIG.dailyMarketCapBC*100-(p.tradeVolume||0))} BC equivalent</p>`:a.c==="BC"?"<p>Principal returns in BC. Net gains settle in WC.</p>":""}` +
           input("qty", "Quantity", "number"),
         "Review Order",
       ),
@@ -1935,18 +1935,12 @@ document.onsubmit = async (e) => {
       if (fromCur === toCur) {
         return reportError("Choose two different currencies to convert", "Validation");
       }
-      const baseTo = Math.floor(
-        (x.qty * 100 * ECONOMY_CONFIG.currencyInBC[fromCur]) /
-          ECONOMY_CONFIG.currencyInBC[toCur],
-      );
-      const taxTo = Math.round(baseTo * ECONOMY_CONFIG.conversionTaxRate);
-      const netTo = Math.max(0, baseTo - taxTo);
+      const {tax,credit}=fxQuote(x.qty,fromCur);
       return dialog(
         "Confirm Currency Conversion",
-        row("Converting", `${x.qty.toLocaleString()} ${fromCur} → ${toCur}`) +
-          row("Gross Target Amount", `${money(baseTo)} ${toCur}`) +
-          row("Conversion Tax (5%)", `-${money(taxTo)} ${toCur}`) +
-          row("Net Credited", `<strong class="num pos">+${money(netTo)} ${toCur}</strong>`) +
+        row("Total debit", `${x.qty.toLocaleString()} ${fromCur}`) +
+          row("Included tax (5%)", `${money(tax)} ${fromCur}`) +
+          row("Net credited", `<strong class="num goldText">+${money(credit)} ${toCur}</strong>`) +
           button("Confirm Conversion", "commit", "btnPrimary fullWidth"),
       );
     }
@@ -1998,6 +1992,7 @@ document.onsubmit = async (e) => {
       ? x.qty * x.quote + (x.side === "Buy" ? feeCents : -feeCents)
       : 0;
 
+    const sale=x.side==="Sell"&&tradeMeta?.c==="BC"?saleBreakdown(p.hold[x.ref],x.qty,totalCents,"BC"):null;
     return dialog(
       "Confirm " + x.op,
       row(x.side || x.c || "BC", x.qty.toLocaleString() + " " + (x.ref || "")) +
@@ -2009,7 +2004,7 @@ document.onsubmit = async (e) => {
             ) +
             row(
               x.side === "Buy" ? "Total Cost" : "Net Proceeds",
-              money(Math.max(0, totalCents)) + " " + tradeMeta.c,
+              sale ? money(sale.principal)+" BC + "+money(sale.profitWC+Math.floor(((p.fxDust||0)+sale.remainder)/4))+" WC" : money(Math.max(0, totalCents)) + " " + tradeMeta.c,
             )
           : "") +
         button("Confirm", "commit", "btnPrimary fullWidth"),

@@ -1,5 +1,13 @@
 import { ECONOMY_CONFIG } from "./economy.config.js";
 
+const specialPrices={B8:120,B9:240,B25:360,V36:95,V38:45,V41:270,V74:360,V75:465,V76:600};
+function ticket(id,bc,standard){
+ const c=specialPrices[id]?"BE":standard?"BC":"WC";
+ const compressed=bc<=100000?bc:Math.round(100000+2*(Math.sqrt(bc/100000)-1)*100000);
+ const price=specialPrices[id]??(standard?bc:Math.ceil(compressed/4));
+ return {price,c,oldBC:bc,sortBC:price*ECONOMY_CONFIG.currencyInBC[c]};
+}
+const roundMoney=x=>Math.round(x*100)/100;
 export const businesses = [
   ["Grocery Store", 4200, 52, 30, "Baskets", 3, "Retail", "Normal"],
   ["Coffee Shop", 6800, 85, 51, "Cups", 5, "Hospitality", "Normal"],
@@ -21,19 +29,20 @@ export const businesses = [
   ["Sunbelt Solar", 2100000, 21600, 12600, "Grid supply", 5, "Energy", "Luxury"],
 ].map(([name, price, gross, cost, driver, risk, category, tier], i) => {
   const id = "B" + (i < 10 ? i : i + 8);
+  const listing=ticket(id,price,false);
+  const scale=(listing.sortBC/4)*0.00034/(gross-cost);
   return {
     id,
     name,
     category,
     tier: tier.toLowerCase(),
     tierLabel: tier,
-    price,
-    gross: gross / 5,
-    cost: cost / 5,
+    ...listing,
+    gross: roundMoney(gross*scale),
+    cost: roundMoney(cost*scale),
     driver,
     risk,
     kind: "Business",
-    c: "BC",
     image: id,
   };
 });
@@ -148,6 +157,8 @@ export const houses = [
   ["Marina Arcade", "Commercial Properties", "Seaview", "9 shops", 1240000, 4154, 992, "Waterfront retail strip", "luxury"],
 ].map(([name, category, area, size, price, rent, cost, desc, tier], i) => {
   const id = "P" + (i < 9 ? i : i + 8);
+  const listing=ticket(id,price,tier==="normal");
+  const scale=(listing.sortBC/4)*0.00025/(rent-cost);
   return {
     name,
     category,
@@ -155,13 +166,12 @@ export const houses = [
     tierLabel: tier[0].toUpperCase() + tier.slice(1),
     area,
     size,
-    price,
-    rent: rent / 5,
-    cost: cost / 5,
+    ...listing,
+    rent: roundMoney(rent*scale),
+    cost: roundMoney(cost*scale),
     rentCurrency: ECONOMY_CONFIG.rentCurrency,
     desc,
     kind: "Property",
-    c: "BC",
     id,
     image: id,
   };
@@ -251,14 +261,13 @@ export const vehicles = [
   return {
     id,
     name,
-    price,
+    ...ticket(id,price,tier==="normal"),
     desc,
     status,
     category,
     tier,
     tierLabel: tier[0].toUpperCase() + tier.slice(1),
     kind: "Vehicle",
-    c: "BC",
     image: id,
   };
 });
@@ -721,8 +730,8 @@ export const markets = [
 
 export function upgrade(a, l) {
   return {
-    price: l < 3 ? Math.ceil(a.price * l * 0.04) : l - 2,
-    c: l < 3 ? "WC" : "BE",
+    price: l < 6 ? Math.ceil((a.sortBC??a.price) * l * 0.025) : (l-4)*4,
+    c: l < 6 ? "WC" : "BE",
     minutes: 10 * l * l,
   };
 }
