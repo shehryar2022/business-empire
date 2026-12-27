@@ -73,7 +73,7 @@ const mobileMedia = window.matchMedia("(max-width: 899px)");
 const reducedMotionMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
 let isMobileView = mobileMedia.matches;
 
-const logo = `<div class="brand"><div class="brandMark">${icon("Landmark")}</div><div class="brandCopy"><span>BUSINESS EMPIRE</span><small>BY DOWNFALL</small></div></div>`;
+import { loginScreen, logo } from "./ui/login.js";
 
 // Lazy-loaded section renderers so esbuild splits each game sector into an async chunk
 const loadedModules = { 0: renderHome };
@@ -361,43 +361,7 @@ function dialog(title, s) {
 function login(reason = "", isError = false) {
   if (updateState) return renderUpdateGate();
   const signed = !!user && !local;
-  root.innerHTML = `<section class="authViewport">
-    <div class="authHeroPane">
-      ${logo}
-      <div class="authHeroCopy">
-        <div class="authKicker">Online tycoon · v${esc(APP_VERSION)}</div>
-        <h1>Build your <span>empire</span></h1>
-        <p class="authLead">Acquire industrial companies, curate real estate holdings, trade live markets, assemble an exotic showroom, and command mobile banking inside Empire Pay.</p>
-        <div class="authPillars">
-          <div class="glassSubCard"><strong>18 Industries</strong><p>Scale operations from Grocery to Shopping Malls through 10 upgrade levels.</p></div>
-          <div class="glassSubCard"><strong>6 Asset Classes</strong><p>Real estate rentals, stock &amp; crypto terminals, vehicles, and aircraft.</p></div>
-          <div class="glassSubCard"><strong>Empire Pay &amp; SIM</strong><p>Multi-currency vault, FX desk, tax authority, SIM packages, and BC Bank transfers.</p></div>
-        </div>
-      </div>
-      <p class="authFoot">Separate Desktop Command &amp; Mobile Touch interfaces · Server-verified economy</p>
-    </div>
-    <div class="authActionPane">
-      <div class="glassPanel authBox">
-        <small class="kicker">Business Empire · By Downfall</small>
-        <h2>${signed ? "Session Ready" : "Start playing"}</h2>
-        <div class="authButtons">
-          ${
-            signed
-              ? button(icon("ArrowUpRight") + "Resume Empire", "resume", "btnPrimary fullWidth") +
-                button("Switch Account", "logout", "btnGhost fullWidth")
-              : button(icon("Store") + "Continue as Guest", "guest", "btnPrimary fullWidth") +
-                button(icon("ShieldCheck") + "Sign in with Google", "google", "btnGhost fullWidth")
-          }
-        </div>
-        <p id="authNote" role="status" class="${isError ? "errorNote" : "mutedProse"}">${esc(
-          reason ||
-            (signed
-              ? "Authenticated · Reconnect to your saved empire."
-              : "Start instantly as a Guest or sign in with Google. Guest saves stay separate. Signing out loses guest access."),
-        )}</p>
-      </div>
-    </div>
-  </section>`;
+  root.innerHTML = loginScreen(APP_VERSION,signed,reason,isError);
   paint(root);
 }
 
@@ -1081,7 +1045,7 @@ function reportSheet() {
  ${box("Recent Ledger Entries", history(d.logs.slice(0, 4)))}`;
 }
 
-function wallet(op) {
+function wallet(op, suggested=0) {
   const transfer = op === "transfer";
   if(transfer && !local && auth.isAnonymous()) return dialog("Send money",blank("Only Google players can send funds. Guest accounts stay separate."));
   if (transfer && !others(d, p).length)
@@ -1125,6 +1089,7 @@ function wallet(op) {
         "Preview Transaction",
       ),
   );
+  if(op==="exchange" && suggested>0) $("dialog input[name=qty]").value=suggested;
 }
 
 function detail(id) {
@@ -1143,6 +1108,7 @@ function detail(id) {
   const thisSimTier = isSim ? Number(id.slice(1)) : -1;
   const pTax = getPurchaseTaxRate(a);
   const taxPriceCents = Math.round(a.price * 100 * pTax.rate);
+  const bcNeeded=Math.max(0,Math.ceil((a.price*100+taxPriceCents-p.WC)/25));
   const dailyTax = computeDailyAssetTax(a, o || { level: 1 });
   const dailyStr = CURRENCIES.filter((c) => dailyTax[c] > 0)
     .map((c) => `${money(dailyTax[c])} ${c}`)
@@ -1155,17 +1121,17 @@ function detail(id) {
       row(`Purchase tax (${Number((pTax.rate * 100).toFixed(2))}%)`, `<span class="num">${money(taxPriceCents)} ${cur}</span>`) +
       row("Total checkout price", `<strong class="num goldText">${money(a.price * 100 + taxPriceCents)} ${cur}</strong>`) +
       (cur==="WC"&&(a.driver||a.rent)?row("Ownership bonus",o?.rewardAt?"1 BE on "+date(o.rewardAt):"1 BE every 24 hours"):"")+
-      (a.c==="BE"?row("Resale","Permanent · cannot sell"):"")+
+      (a.c==="BE"?row("Resale","Permanent · cannot sell"):!o&&(a.driver||a.rent||a.kind==="Vehicle")?row("Resale after tax","35–40% of base price in "+cur+" · depends on condition"):"")+
       (dailyStr ? row("24h Daily Ownership Tax", `<span class="num">${dailyStr}</span>`) : "") +
       (a.driver
         ? row("Demand driver", esc(a.driver)) +
           row("Base sales / costs per 10 min", `<span class="num">${a.gross.toFixed(2)} / ${a.cost.toFixed(2)} WC</span>`) +
           row("Profit Settlement", "Manual Collect (WC only)") +
-          '<p class="mutedProse">Variable demand applies. Profits accumulate every 10 minutes until manually collected in WC.</p>'
+          '<p class="mutedProse">Sales vary. Each 10-minute shift can earn WC or make a loss. Collect manually. Offline shifts cap at 24h.</p>'
         : a.rent
           ? row(esc(a.area), esc(a.size)) +
             row("Rent / upkeep per 10 min", `<span class="num">${a.rent.toFixed(2)} / ${a.cost.toFixed(2)} ${ECONOMY_CONFIG.rentCurrency}</span>`) +
-            '<p class="mutedProse">Occupied properties accrue WC rent per 10-minute shift. Collect anytime manually.</p>'
+            '<p class="mutedProse">Find a tenant to earn rent every 10 minutes. Upkeep continues during vacancies. Offline shifts cap at 24h.</p>'
           : "") +
       (a.desc ? `<p class="mutedProse">${esc(a.desc)}${a.status ? " · " + esc(a.status) : ""}</p>` : "") +
       (a.minutes || a.sms || a.dataMb
@@ -1209,7 +1175,7 @@ function detail(id) {
                   ? row("Tenant", esc(o.tenant || "Vacant")) +
                     `<div class="actionCluster" style="margin:8px 0;">` +
                     ((o.condition ?? 100) < 100
-                      ? button(icon("Wrench") + `Repair Property (${Math.round(o.condition)}%)`, "repairProperty:" + id, "btnGhost")
+                      ? button(icon("Wrench") + `Repair Property (${o.condition.toFixed(2)}%)`, "repairProperty:" + id, "btnGhost")
                       : "") +
                     (readyRent
                       ? button(icon("Coins") + "Collect Rent", "collectRent:" + id, "btnPrimary")
@@ -1227,7 +1193,7 @@ function detail(id) {
               history(d.byAsset[id] || [])
             : a.legacy
               ? '<p class="mutedProse">Legacy item — preserved read-only.</p>'
-              : cur==="WC" && p.WC<a.price*100+taxPriceCents ? button("Exchange BC for WC","wallet:exchange","btnPrimary fullWidth") : button("Review & Sign Agreement", "buy:" + id, "btnPrimary fullWidth")),
+              : cur==="WC" && p.WC<a.price*100+taxPriceCents ? `<button class="btnPrimary fullWidth" data-act="wallet:exchange" data-suggested="${bcNeeded}">Exchange ${money(bcNeeded*100)} BC for ${money(bcNeeded*25)} WC</button>` : button("Review & Sign Agreement", "buy:" + id, "btnPrimary fullWidth")),
   );
 }
 
@@ -1369,7 +1335,7 @@ function go(i) {
   window.scrollTo(0, 0);
 }
 
-async function act(action) {
+async function act(action, source) {
   const [op, id] = action.split(":"),
     i = Number(id);
   if (op === "close") {
@@ -1600,7 +1566,7 @@ async function act(action) {
   }
   if (op === "detail") return detail(id);
   if (op === "receipt") return receipt(id);
-  if (op === "wallet") return wallet(id);
+  if (op === "wallet") return wallet(id,Number(source?.dataset?.suggested)||0);
   if (op === "buy" || op === "upgrade") return checkout(op, id);
   if (op === "hold") return;
   if (op === "commit") {
@@ -1826,7 +1792,7 @@ document.onclick = (e) => {
   const a = e.target.closest("[data-act]");
   if(!a)return;
   const started=Date.now();
-  act(a.dataset.act).catch((err)=>reportError(err,"Action",a.dataset.act));
+  act(a.dataset.act,a).catch((err)=>reportError(err,"Action",a.dataset.act));
   // UI-only taps still refresh the player. Collapse rapid navigation, never payments.
   clearTimeout(clickTimer);
   clickTimer=setTimeout(()=>{
@@ -2205,12 +2171,8 @@ else
         user = u;
         if (u) {
           if (updateState) return renderUpdateGate();
-          root.innerHTML = `<section class="gateCenter"><div class="glassPanel gatePanel">
-            ${logo}
-            <h2>Initializing Empire Workspace</h2>
-            <p class="mutedProse">Verifying session credentials and financial ledger…</p>
-            <div class="loaderTrack"><div class="loaderBar"></div></div>
-          </div></section>`;
+          root.innerHTML = loginScreen(APP_VERSION,true,"Opening your saved empire…",false,true);
+          paint(root);
           m.readPrefs(u.uid)
             .then((values) => {
               if (values && u.uid === user?.uid) {

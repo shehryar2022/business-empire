@@ -2310,3 +2310,8 @@ body,.desktopShell,.mobileShell{background:radial-gradient(ellipse at 68% 4%,#33
 #cloudSync[data-ok=true]{color:#67f2bc}
 @media(max-width:620px){#cloudSync{font-size:10px}}
 @media(max-width:375px){#cloudSync{font-size:0;gap:0}}
+
+.authButtons[inert] button {cursor:wait}
+.authButtons[inert] + #authNote::before{content:"";display:inline-block;width:.65em;height:.65em;border-radius:50%;background:#5affbe;box-shadow:0 0 10px #56fabe88;margin-right:8px}
+.authBox #authNote{min-height:3em}
+@media(max-width:540px){.authViewport{gap:12px;padding-block: max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-bottom))}.authHeroPane{gap:16px}.authHeroCopy h1{font-size:clamp(26px,8vw,36px)}.authBox{padding:19px}.authButtons button{min-height:46px}}

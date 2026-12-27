@@ -31,6 +31,13 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
     const base = `http://127.0.0.1:${port}`;
     const distInfo = JSON.parse(fs.readFileSync("dist/version.json", "utf8"));
 
+    const initial = await (await fetch(base+"/")).text();
+    assert.match(initial,/class="authButtons" inert/);
+    assert.match(initial,/Continue as Guest/);
+    assert.match(initial,/Sign in with Google/);
+    assert.match(initial,/<svg /);
+    assert.ok(initial.includes("v"+APP_VERSION));
+    assert.doesNotMatch(initial,/Initializing Business Empire|<!--login-->/);
     // Verify dist static assets serve cleanly and no 3D city map files remain
     const distFiles = fs.readdirSync("dist");
     assert.equal(distFiles.some((f) => f.startsWith("scene3d-")), false, "scene3d bundle must not exist");

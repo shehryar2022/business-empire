@@ -1,3 +1,5 @@
+import {Landmark, Store, ShieldCheck} from "lucide";
+import {loginScreen} from "./ui/login.js";
 import { build } from "esbuild";
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -12,6 +14,18 @@ const minVersion = getMinVersion();
 
 fs.rmSync("dist", { recursive: true, force: true });
 fs.cpSync("public", "dist", { recursive: true });
+const startPage=fs.readFileSync("public/index.html","utf8");
+// Render the same icons before the browser receives the JS bundle.
+const loginIcons={Landmark,Store,ShieldCheck};
+const initial=loginScreen(APP_VERSION,false,"Connecting to your empire…",false,true)
+  .replace(/<i data-lucide="(Landmark|Store|ShieldCheck)" aria-hidden="true"><\/i>/g, (_,name)=>{
+    const shapes=loginIcons[name].map(([tag,attrs])=>{
+      const props=Object.entries(attrs).map(([k,v])=>`${k}="${v}"`).join(" ");
+      return `<${tag} ${props}/>`;
+    }).join("");
+    return `<svg aria-hidden="true" class="lucide" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">${shapes}</svg>`;
+  });
+fs.writeFileSync("dist/index.html", startPage.replace("<!--login-->",()=>initial));
 await build({
   entryPoints: ["client.js"],
   outdir: "dist",

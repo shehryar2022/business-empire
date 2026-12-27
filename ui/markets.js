@@ -16,7 +16,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     return `<div class="workspaceShell exchange">
       <div class="sectorToolbar glassPanel">
         ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
-        <small class="mutedProse">Crypto principal returns in BC and gains settle in WC · Crypto tax 8% · Shares 2.5%</small>
+        <small class="mutedProse">Crypto sales return the remaining value up to your cost in BC. Only net gains pay WC. Each buy and sell costs 8% for crypto or 2.5% for shares.</small>
       </div>
       <div class="glassPanel">
         <div class="panelHead">

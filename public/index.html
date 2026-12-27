@@ -17,16 +17,26 @@
       property="og:description"
       content="Futuristic Business Tycoon Simulation with live markets, empire economy, Empire Pay, and real-time voice/messaging."
     />
+    <link rel="preload" as="image" href="/art/night.webp" fetchpriority="high" />
+    <link rel="modulepreload" href="/client.js" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/phone.css" />
     <link rel="stylesheet" href="/markets.css" />
   </head>
   <body>
-    <div id="root">Initializing Business Empire…</div>
+    <div id="root"><!--login--></div>
     <dialog></dialog>
     <div id="toast" role="status"></div>
     <div id="ring"></div>
     <audio autoplay id="audio"></audio>
+    <noscript>Enable JavaScript to play Business Empire.</noscript>
+    <script>
+      setTimeout(function () {
+        if (document.querySelector(".authButtons[inert]")) {
+          document.getElementById("authNote").innerHTML='Still connecting. <a href="/" style="color:#ffd589">Retry</a>';
+        }
+      }, 15000);
+    </script>
     <script type="module" src="/client.js"></script>
   </body>
 </html>

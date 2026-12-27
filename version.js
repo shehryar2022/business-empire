@@ -1,5 +1,5 @@
-export const APP_VERSION = "4.6.0";
-export const UPDATE_NOTES = "Maintain your assets, review taxes and confirm sales after five seconds.";
+export const APP_VERSION = "4.6.1";
+export const UPDATE_NOTES = "Start directly at sign-in and see the exact exchange needed for your first store.";
 export function getMinVersion() {
   return String(process.env.MIN_APP_VERSION || APP_VERSION).trim() || APP_VERSION;
 }

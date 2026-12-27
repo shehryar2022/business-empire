@@ -1,5 +1,5 @@
 import { businesses, houses, vehicles } from "../catalog.js";
-import { ECONOMY_CONFIG } from "../economy.config.js";
+import { ECONOMY_CONFIG, getPurchaseTaxRate } from "../economy.config.js";
 import {
   icon,
   esc,
@@ -82,11 +82,16 @@ export function renderHome({ d, p, now, isMobile }) {
   const tile=(n,label,value,action)=>button(gem(n)+`<span>${label}<b>${value}</b></span>`,action,"prism");
   const picks=[[2,"Business","nav:1"],[3,"Property","nav:2"],[7,"Showroom","nav:4"],[8,"Mobile","nav:5"],[5,"Bank","app:0"],[4,"Stocks","marketTab:0"],[14,"Crypto","marketTab:1"],[6,"Exchange","wallet:exchange"],[9,"Records","nav:6"],[10,"Profile","nav:7"]];
   const lead=m.ownBiz[0];
+  const starter=businesses.find(a=>a.id==="B0");
+  const checkout=Math.round(starter.price*100*(1+getPurchaseTaxRate(starter).rate));
+  const shortfall=Math.max(0,Math.ceil((checkout-p.WC)/25));
+  const offer=shortfall && p.BC>=shortfall*100 ? "First store · Swap "+money(shortfall*100)+" BC" : "View Grocery Store";
+  const firstTip=starter.name+" · "+money(checkout)+" WC incl. tax · 10 min per shift";
   const movers=d.q.map(a=>({...a,change:100*(a.quote/a.history[0]-1)})).sort((a,b)=>Math.abs(b.change)-Math.abs(a.change)).slice(0,isMobile?3:6);
   return `<div class="night">
     <section class="panorama">
-     <div><small>WELCOME BACK</small><h1>${esc(p.name)}</h1>
-     ${button(m.readyProfit?"Collect "+money(m.readyProfit)+" WC":"Grow my empire  →",m.readyProfit?"collectProfit:all":m.primaryAction,"btnPrimary")}</div>
+     <div><small>${m.totalAssets?"WELCOME BACK":"START YOUR EMPIRE"}</small><h1>${esc(p.name)}</h1>
+     ${button(m.readyProfit?"Collect "+money(m.readyProfit)+" WC":m.readyRent?"Collect "+money(m.readyRent)+" WC":lead?"Grow my empire  →":offer,m.readyProfit?"collectProfit:all":m.readyRent?"collectRent:all":m.primaryAction,"btnPrimary")}</div>
      <button class="fortune" data-act="nav:7">${gem(13)}<span>Net worth<b>${d.worth.toLocaleString()} BC</b></span></button>
     </section>
     <div class="prisms">
@@ -97,13 +102,13 @@ export function renderHome({ d, p, now, isMobile }) {
     </div>
     <div class="nightGrid">
       <section class="glassPanel"><h3>⚡ Quick access</h3><div class="launch">${picks.map(([n,title,op])=>button(gem(n)+title,op,"launcher")).join("")}</div></section>
-      <section class="glassPanel"><h3>My businesses</h3><div class="firstBiz">${gem(11)}<b>${lead?esc(lead.name):"Your first store awaits"}</b><small>${lead?m.active.length+" operating · Next shift <span "+countdownAttr+">"+countdownText+"</span>":"Grocery Store · 1,050 WC + tax"}</small>${button(lead?"Manage businesses":"Buy first business",lead?"bizTab:1":"detail:B0","btnPrimary")}</div></section>
+      <section class="glassPanel"><h3>My businesses</h3><div class="firstBiz">${gem(11)}<b>${lead?esc(lead.name):"Your first store awaits"}</b><small>${lead?m.active.length+" operating · Next shift <span "+countdownAttr+">"+countdownText+"</span>":firstTip}</small>${button(lead?"Manage businesses":"View first business",lead?"bizTab:1":"detail:B0","btnPrimary")}</div></section>
       <section class="glassPanel"><h3>Notifications</h3><div class="signals">
       ${button(gem(12)+(d.unread?d.unread+" unread":"Inbox clear"),"app:4","signal")}
       ${button(gem(9)+"Tax · "+esc(m.taxInfo.label),"openPayTax","signal")}
       ${button(gem(3)+(m.readyRent?"Collect rent":m.occupiedCount+" tenants"),m.readyRent?"collectRent:all":"nav:2","signal")}
       </div></section>
     </div>
-    <section class="glassPanel tape"><h3>Market movers · 30m</h3>${movers.map(a=>button(esc(a.id)+"<b class='"+(a.change>=0?"pos":"neg")+"'>"+(a.change>=0?"+":"")+a.change.toFixed(1)+"%</b>","marketTab:"+(a.c==="BC"?1:0),"ticker")).join("")}</section>
+    <section class="glassPanel tape"><h3>Market movers · 29 min</h3>${movers.map(a=>button(esc(a.id)+"<b class='"+(a.change>=0?"pos":"neg")+"'>"+(a.change>=0?"+":"")+a.change.toFixed(1)+"%</b>","marketTab:"+(a.c==="BC"?1:0),"ticker")).join("")}</section>
   </div>`;
 }
