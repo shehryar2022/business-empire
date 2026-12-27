@@ -79,7 +79,7 @@ test("2. Catalog verification: 18 businesses, 6 property categories, 6 vehicle c
   assert.equal(propCats.size, 6);
   const vehCats = new Set(vehicles.map((v) => v.category));
   assert.equal(vehCats.size, 6);
-  assert.equal(vehicles.length, 30);
+  assert.equal(vehicles.length, 64);
 });
 
 test("3. Business shifts accrue uncollected profit; manual collectProfit pays strictly in BC; 1..10 upgrades (no XP/Rank)", () => {
@@ -696,7 +696,7 @@ test("16. Rare 1% BC offer security: mid-cycle stability, server-private rolls, 
   // Player A claims Rare Weekly BC once (18,000 BC + 2.5% = 18,450 BC) -> locked afterwards for remainder of cycle
   const bcBefore = p(A).BC;
   const claimed = act("buy", { ref: "RW_BC" }, A);
-  assert.equal(claimed.me.BC, bcBefore - Math.round(18000 * 100 * 1.025));
+  assert.equal(claimed.me.BC, bcBefore - Math.round(27000 * 100 * 1.025));
   assert.equal(claimed.me.sim.dataMb, 6000);
   assert.equal(claimed.me.sim.ms, 260 * m);
   assert.equal(claimed.simOffers.rare.length, 0);
@@ -729,7 +729,7 @@ test("All listed assets have local artwork and a server-priced purchase",async()
     assert.ok(paid.own[a.id]);
     assert.throws(()=>buy(a.id));
   }
-  assert.equal(ids.size,65);
+  assert.equal(ids.size,99);
 });
 
 test("Repeated reads and daily settlement agree to the cent",()=>{
@@ -773,4 +773,9 @@ test("Repeated payment acknowledgement does not spend again or consume rate quot
   const out=act("withdraw",{qty:100});
   assert.equal(out.me.BC,1000000);
   assert.equal(out.me.bank,0);
+});
+
+test("Fleet sizes and BC-only package repricing",()=>{
+  assert.deepEqual(["Cars","Motorcycles","Airplanes"].map(x=>vehicles.filter(v=>v.category.endsWith(x)).length),[21,22,21]);
+  for(const [id,amount] of Object.entries({W00:22500,W01:37500,M00:75000,WR_BC:33000,MR_BC:102000,RW_BC:27000,RM_BC:112500,D00:3000,W02:500,M01:2000,M02:4000,WR_WC:650,MR_WC:3000}))assert.equal(assets.find(a=>a.id===id).price,amount,id);
 });

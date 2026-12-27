@@ -7,15 +7,15 @@ import {
   blank,
   tabs,
   box,
-  chart,
+
 } from "./shared.js";
 
-export function renderMarkets({ d, p, tab, selectedMarket, isMobile }) {
+export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMobile }) {
   if (tab === 2) {
     const held = d.q.filter((a) => (p.hold[a.id]?.qty || 0) > 0);
-    return `<div class="workspaceShell">
+    return `<div class="workspaceShell exchange">
       <div class="sectorToolbar glassPanel">
-        ${tabs(["Stocks · WC", "Crypto · BC", "Portfolio"], tab)}
+        ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
         <small class="mutedProse">Holdings settle in native quote currency (+2.5% Buy Tax · -1.25% Sell Fee)</small>
       </div>
       <div class="glassPanel">
@@ -79,14 +79,15 @@ export function renderMarkets({ d, p, tab, selectedMarket, isMobile }) {
     ? p.hold[active.id] || { qty: 0, basis: 0 }
     : { qty: 0, basis: 0 };
   const pnl = active ? active.quote * h.qty - h.basis : 0;
-  const firstPt = active?.history?.[0] ?? active?.quote ?? 0;
+  const series=active?.history.slice(-chartMinutes) || [];
+  const firstPt = series[0] ?? active?.quote ?? 0;
   const deltaPct =
     firstPt > 0 ? (((active.quote - firstPt) / firstPt) * 100).toFixed(2) : "0.00";
   const up = Number(deltaPct) >= 0;
 
   if (isMobile) {
-    return `<div class="mobSectionStack">
-      ${tabs(["Stocks · WC", "Crypto · BC", "Portfolio"], tab)}
+    return `<div class="mobSectionStack exchange">
+      ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
       <div class="mobChipScroller">
         ${instruments
           .map((m) =>
@@ -108,13 +109,13 @@ export function renderMarkets({ d, p, tab, selectedMarket, isMobile }) {
                 </div>
                 <div class="rightStack">
                   <strong class="num goldText">${money(active.quote)} ${active.c}</strong>
-                  <small class="num ${up ? "pos" : "neg"}">${up ? "+" : ""}${deltaPct}% (30m)</small>
+                  <small class="num ${up ? "pos" : "neg"}">${up ? "+" : ""}${deltaPct}% (${chartMinutes}m)</small>
                 </div>
               </div>
-              ${chart(active.history, "plotSvg", "#38bdf8")}
+              ${pricePlot(series,chartMinutes,up)}
               <div class="mobSnapRail">
-                <div class="snapCell"><small>30m Low</small><strong class="num">${money(Math.min(...active.history))} ${active.c}</strong></div>
-                <div class="snapCell"><small>30m High</small><strong class="num">${money(Math.max(...active.history))} ${active.c}</strong></div>
+                <div class="snapCell"><small>${chartMinutes}m Low</small><strong class="num">${money(Math.min(...series))} ${active.c}</strong></div>
+                <div class="snapCell"><small>${chartMinutes}m High</small><strong class="num">${money(Math.max(...series))} ${active.c}</strong></div>
                 <div class="snapCell"><small>Held</small><strong class="num">${h.qty}</strong></div>
               </div>
               ${row("Position Value", `<span class="num">${money(active.quote * h.qty)} ${active.c}</span>`)}
@@ -129,9 +130,9 @@ export function renderMarkets({ d, p, tab, selectedMarket, isMobile }) {
     </div>`;
   }
 
-  return `<div class="workspaceShell">
+  return `<div class="workspaceShell exchange">
     <div class="sectorToolbar glassPanel">
-      ${tabs(["Stocks · WC", "Crypto · BC", "Portfolio"], tab)}
+      ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
       <small class="mutedProse">Live minute quotes · +2.5% Buy Tax · -1.25% Sell Brokerage Fee</small>
     </div>
 
@@ -163,21 +164,21 @@ export function renderMarkets({ d, p, tab, selectedMarket, isMobile }) {
                 </div>
                 <div class="rightStack">
                   <strong class="num heroWorth goldText">${money(active.quote)} ${active.c}</strong>
-                  <small class="num ${up ? "pos" : "neg"}">${up ? "+" : ""}${deltaPct}% · 30m window</small>
+                  <small class="num ${up ? "pos" : "neg"}">${up ? "+" : ""}${deltaPct}% · ${chartMinutes}m window</small>
                 </div>
               </div>
-              ${chart(active.history, "plotSvg termTall", "#38bdf8")}
+              ${pricePlot(series,chartMinutes,up)}
               <div class="kpiStrip">
-                <div><small>30m Low</small><strong class="num">${money(Math.min(...active.history))} ${active.c}</strong></div>
-                <div><small>30m High</small><strong class="num">${money(Math.max(...active.history))} ${active.c}</strong></div>
+                <div><small>${chartMinutes}m Low</small><strong class="num">${money(Math.min(...series))} ${active.c}</strong></div>
+                <div><small>${chartMinutes}m High</small><strong class="num">${money(Math.max(...series))} ${active.c}</strong></div>
                 <div><small>Position Value</small><strong class="num">${money(active.quote * h.qty)} ${active.c}</strong></div>
               </div>
             </div>
 
             <div class="glassPanel termOrderCol">
-              <small class="kicker">Order Execution Desk</small>
+              <small class="kicker">Empire Trade · Spot</small>
               <h3>${esc(active.id)} Ticket</h3>
-              ${row("Held Shares", `<span class="num">${h.qty}</span>`)}
+              ${row("Units held", `<span class="num">${h.qty}</span>`)}
               ${row("Average Basis", `<span class="num">${money(h.qty ? h.basis / h.qty : 0)} ${active.c}</span>`)}
               ${row("Unrealized P&L", `<span class="num ${pnl >= 0 ? "pos" : "neg"}">${pnl >= 0 ? "+" : ""}${money(pnl)} ${active.c}</span>`)}
               ${row("Buy Purchase Tax", "2.5%")}
@@ -191,4 +192,20 @@ export function renderMarkets({ d, p, tab, selectedMarket, isMobile }) {
       }
     </div>
   </div>`;
+}
+
+
+function pricePlot(series,minutes,up){
+ const lo=Math.min(...series),hi=Math.max(...series),tone=up?"#26e3a8":"#ff5975";
+ const pts=series.map((v,i)=>[i*494/(series.length-1),hi===lo?100:184-168*(v-lo)/(hi-lo)]);
+ const y=pts.at(-1)[1];
+ return `<div class="pricePlot">
+ <div class="windows"><b>● 1m quotes</b>${[5,15,30].map(n=>button(n+"m","window:"+n,n===minutes?"current":"")).join("")}</div>
+ <svg viewBox="0 0 500 200" preserveAspectRatio="none" role="img" aria-label="${minutes} minute price history">
+ <defs><linearGradient id="priceWash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${tone}" stop-opacity=".34"/><stop offset="1" stop-color="${tone}" stop-opacity=".01"/></linearGradient></defs>
+ <polygon fill="url(#priceWash)" points="0,200 ${pts.join(" ")} 494,200"/>
+ <path stroke="${tone}" stroke-dasharray="4 4" opacity=".6" d="M0 ${y}H500"/>
+ <polyline fill="none" stroke="${tone}" stroke-width="2.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts.join(" ")}"/>
+ <circle cx="494" cy="${y}" r="5" fill="${tone}"/></svg>
+ <div class="axis"><span>${minutes-1}m ago</span><span>Now</span></div></div>`
 }

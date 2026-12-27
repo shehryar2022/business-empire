@@ -1,3 +1,4 @@
+import {discover} from "./shared.js";
 import { houses } from "../catalog.js";
 import { ECONOMY_CONFIG, getPurchaseTaxRate } from "../economy.config.js";
 import {
@@ -79,8 +80,8 @@ function renderPropertyCard(a, p, now, isSelected) {
   const pTax = getPurchaseTaxRate(a);
   const net10m = (a.rent - a.cost).toFixed(2);
 
-  return `<article class="glassPanel propCard ${isSelected ? "selected" : ""}">
-    <div class="propCardMedia">${art(a)}</div>
+  return `<article data-price="${a.price}" data-listing="${esc(a.name+" "+a.area+" "+a.category)}" class="glassPanel propCard ${isSelected ? "selected" : ""}">
+    <div class="propCardMedia">${art(a)}<b>${o?"Owned":a.price.toLocaleString()+" BC"}</b></div>
     <div class="propCardBody">
       <div class="propCardHead">
         <div>
@@ -103,7 +104,7 @@ function renderPropertyCard(a, p, now, isSelected) {
               </div>
             </div>`
           : `<div class="propCardFoot">
-              ${row("Acquisition", `<span class="num">${a.price.toLocaleString()} BC (+${Math.round(pTax.rate * 100)}%)</span>`)}
+              ${row("Purchase tax", `<span class="num">${+(pTax.rate*100).toFixed(2)}%</span>`)}
               ${button(icon("ArrowUpRight") + "Inspect & Acquire", "detail:" + a.id, "btnGhost fullWidth")}
             </div>`
       }
@@ -134,10 +135,10 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
           : ""
       }
     </div>
-  </div>`;
+  </div>${filtered.length?discover("Empire Estates","Search area or property",filtered.length):""}`;
 
   if (isMobile) {
-    return `<div class="mobSectionStack">
+    return `<div class="mobSectionStack estates">
       ${toolbar}
       ${
         filtered.length
@@ -152,11 +153,11 @@ export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }
     </div>`;
   }
 
-  return `<div class="workspaceShell">
+  return `<div class="workspaceShell estates">
     ${toolbar}
     ${
       filtered.length
-        ? (spotlight ? renderSpotlight(spotlight, p, now) : "") +
+        ? (tab && spotlight ? renderSpotlight(spotlight, p, now) : "") +
           `<div class="propCatalogGrid">${filtered.map((a) => renderPropertyCard(a, p, now, spotlight?.id === a.id)).join("")}</div>`
         : box(
             "No Properties Yet",

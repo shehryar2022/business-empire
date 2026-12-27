@@ -486,3 +486,10 @@ export function history(logs) {
 
 
 export const matchesFleet = (a,f) => !f || a.category === f || (f==="Cars" && a.category.endsWith("Cars"));
+
+export function discover(title, hint, count){
+ return `<div class="discover"><div class="shopTitle"><i></i>${title}<small>${count} listings</small></div>
+ <div class="findRow"><input type="search" placeholder="${hint}" aria-label="${hint}" id="findListing" maxlength="60">
+ <select id="priceOrder" aria-label="Order listings"><option value="">Featured</option><option value="1">Lowest price</option><option value="-1">Highest price</option></select></div>
+ <small id="emptyList" hidden>No matches. Try a different search.</small></div>`
+}

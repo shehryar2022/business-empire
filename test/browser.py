@@ -66,14 +66,31 @@ with sync_playwright() as pw:
             pg.wait_for_timeout(230)
             pg.screenshot(path=f"/tmp/s{pg.viewport_size['width']}-{i}.jpg")
             check(pg)
+            if i in [1,2,4]:
+                pg.fill("#findListing","zzzzzzz")
+                pg.wait_for_selector("#emptyList")
+                pg.fill("#findListing","")
+                pg.select_option("#priceOrder","1")
+                assert pg.evaluate("()=>{const l=[...document.querySelectorAll('[data-listing]')];return +l.find(c=>c.style.order==='0').dataset.price===Math.min(...l.map(c=>+c.dataset.price))}")
+            if i == 3:
+                for market in [1,0]:
+                    click(pg,"tab:"+str(market))
+                    for minutes in [5,15,30]:
+                        click(pg,"window:"+str(minutes))
+                        pg.wait_for_function("n=>document.querySelector('.pricePlot polyline')?.points.length===n",arg=minutes)
+                        check(pg)
             if i == 4:  # Vehicles
                 pg.evaluate(
                     "Promise.all(Array.from(document.querySelectorAll('.fleet img')).map(i=>{i.loading='eager';return i.decode()}))"
                 )
-                assert pg.locator(".fleet img").count() == 30
-                for key,n in [("Cars",17),("Motorcycles",10),("Airplanes",3),("",30)]:
+                assert pg.locator(".fleet img").count() == 64
+                for key,n in [("Cars",21),("Motorcycles",22),("Airplanes",21),("",64)]:
                     click(pg,"fleet:"+key)
                     pg.wait_for_function("n=>document.querySelectorAll('.fleet img').length===n",arg=n)
+                    if key=="Airplanes":
+                        click(pg,"showcase:V76")
+                        pg.wait_for_selector(".showroomSpec:has-text('Boeing')")
+                        pg.screenshot(path=f"/tmp/jets{pg.viewport_size['width']}.jpg")
                 click(pg, "cycle:1")
                 check(pg)
             if i in [1, 2]:

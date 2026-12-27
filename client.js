@@ -491,6 +491,7 @@ function buildStateSignature(res, me) {
     selectedBiz,
     selectedProp,
     selectedMarket,
+    chartMinutes,
     featured,
     me?.BC,
     me?.WC,
@@ -954,6 +955,7 @@ async function render(force = false) {
     selectedBiz,
     selectedProp,
     selectedMarket,
+    chartMinutes,
     featured,
     user,
     local,
@@ -965,6 +967,7 @@ async function render(force = false) {
   });
 
   paint(stageEl);
+  refreshListings();
   updateClock();
   const threadEl = $("#thread");
   if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
@@ -1309,7 +1312,25 @@ function applyPrefs() {
   } catch {}
 }
 
+let queryText="", priceOrder="", chartMinutes=30;
+function refreshListings(){
+ const q=$("#findListing");
+ if(!q)return;
+ if(q.value!==queryText)q.value=queryText;
+ $("#priceOrder").value=priceOrder;
+ const cards=[...document.querySelectorAll("[data-listing]")];
+ let hits=0;
+ for(const c of cards){
+  c.hidden=!c.dataset.listing.toLowerCase().includes(queryText.trim().toLowerCase());
+  if(!c.hidden)hits++;
+ }
+ cards.sort((a,b)=>Number(priceOrder)*(Number(a.dataset.price)-Number(b.dataset.price))).forEach((c,i)=>c.style.order=i);
+ $("#emptyList").hidden=hits>0;
+ const hero=$(".showroomStage");
+ if(hero)hero.hidden=!!queryText.trim()&&!cards.some(c=>!c.hidden&&c.classList.contains("selected"));
+}
 function go(i) {
+  queryText=priceOrder="";
   section = i;
   tab = 0;
   if (i === 5) app = -1;
@@ -1410,13 +1431,14 @@ async function act(action) {
         '<p class="mutedProse">Share your 9-digit Account ID or SIM number to receive P2P or SIM-to-BC-Bank transfers (works even while frozen).</p>',
     );
   if (op === "reportSheet") return dialog("Empire Shift Report", reportSheet());
+  if(op==="window"&&[5,15,30].includes(i)){chartMinutes=i;return render(true)}
   if (op === "showcase") {
     featured = id;
     await render(true);
     document.querySelector(".showroomStage")?.scrollIntoView({ block: "nearest" });
     return;
   }
-  if(op==="fleet"){filter=id; featured="";return render(true)}
+  if(op==="fleet"){queryText="";filter=id; featured="";return render(true)}
   if (op === "cycle") {
     const list = (tab ? owned(p, vehicles) : vehicles).filter(
       (a) => matchesFleet(a, filter),
@@ -1521,6 +1543,7 @@ async function act(action) {
     if (i === 2) simTab = "market";
   }
   if (op === "tab") {
+    queryText=priceOrder="";
     tab = i;
     filter = "";
     page = 0;
@@ -1800,6 +1823,7 @@ document.onclick = (e) => {
 };
 
 document.oninput = (e) => {
+  if(e.target.id==="findListing"){queryText=e.target.value;return refreshListings()}
   if (e.target.name === "search")
     document
       .querySelectorAll("[data-person]")
@@ -1812,6 +1836,7 @@ document.oninput = (e) => {
 };
 
 document.onchange = (e) => {
+  if(e.target.id==="priceOrder"){priceOrder=e.target.value;return refreshListings()}
   if (e.target.id === "filter") {
     filter = e.target.value;
     render(true);

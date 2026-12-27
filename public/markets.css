@@ -1,0 +1,85 @@
+#stage :is(.motors,.estates,.ventures,.exchange){--ink:#132849;--brand:#174b97;--hot:#d62b48;--paper:#f7faff;--accent:var(--hot);gap:12px}
+#stage .ventures{--brand:#50238d;--hot:#ffb631;--paper:#fff8ed;--ink:#31194e}
+#stage .estates{--brand:#007c5b;--hot:#9cfa99;--paper:#f3fff8;--ink:#083d30}
+#stage .exchange{--brand:#ffd32a;--hot:#ffd32a;--ink:#14161e}
+[data-listing][hidden],#stage .showroomStage[hidden],#emptyList[hidden]{display:none!important}
+#stage :is(.motors,.ventures,.estates,.exchange) .segTabs{border:0;background:#0c1426;padding:4px;display:flex;max-width:100%}
+#stage :is(.motors,.ventures,.estates,.exchange) .segTab{flex:1;font-size:13px;padding:10px 9px;white-space:normal}
+#stage :is(.motors,.ventures,.estates,.exchange) .segTab.active,#stage .exchange .chipBtn.active{background:var(--brand);color:white;border:none;box-shadow:none}
+.discover{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:15px 18px;border-radius:16px;background:radial-gradient(ellipse at 85% 150%,#ffffff2b,transparent 67%),var(--brand);color:white}
+.shopTitle,.findRow{display:flex;align-items:center;gap:9px;min-width:0}
+.shopTitle{font-size:21px;font-weight:800;letter-spacing:-.6px}
+.shopTitle i{width:17px;height:19px;border-radius:3px;transform:skewX(-22deg);background:repeating-linear-gradient(to right,var(--hot) 0 4px,transparent 4px 6px)}
+.estates .shopTitle i{transform:none;clip-path:polygon(50% 0,100% 40%,100% 100%,0 100%,0 40%);background:var(--hot)}
+.ventures .shopTitle i{border-radius:50%;background:var(--hot);transform:none;box-shadow:inset 0 -6px #ff7435}
+.shopTitle small{letter-spacing:0;color:#fff;font-size:11px;font-weight:500;opacity:.85}
+.findRow{width:min(100%,440px);display:grid;grid-template-columns:1fr 132px}
+#stage .findRow :is(input,select){border:none;min-width:0;width:100%;height:40px;background:white;color:var(--ink);font-weight:500;padding:8px;border-radius:9px;font-size:13px;color-scheme:light}
+.findRow input::placeholder{color:#536580}
+#emptyList{width:100%;color:white}
+#stage .motors .sectorToolbar{background:#112d5f;gap:8px}
+#stage .fleetModes{display:flex;flex-wrap:nowrap;gap:0}
+#stage .motors .chipBtn{flex:1;white-space:nowrap;color:#e8f2ff;border:none;border-bottom:3px solid transparent;background:none;border-radius:0;padding:10px 9px;font-size:13px;box-shadow:none}
+#stage .motors .chipBtn.active{border-color:#ff485d;color:white;background:#ffffff10}
+#stage .motors .showroomStage,#stage .vehicle,#stage .estates .propCard,#stage .shopItem{background:var(--paper);color:var(--ink);border:0;box-shadow:0 5px 16px #0002}
+#stage .motors :is(.showroomSpec h2,.kvVal,.heroMetaLine),#stage .estates .propCard :is(h3,.kvVal,.kicker){color:var(--brand)}
+#stage .motors :is(.mutedProse,.kvKey,.vehicle small),#stage .estates .propCard :is(small,.kvKey){color:#50627a}
+#stage .motors .btnPrimary,#stage .estates .propCard :is(.btnPrimary,.btnGhost){background:var(--brand);color:white;border:0;box-shadow:none}
+#stage .motors .btnPrimary{background:#c6203a}
+#stage .motors .btnGhost,#stage .estates .propCard .btnText,#stage .estates .propCard .pos,#stage .motors .pos{color:var(--brand)}
+#stage .motors .vehicle .goldText{color:#087452}
+#stage .vehicle.selected,#stage .estates .propCard.selected{outline:3px solid var(--hot);outline-offset:-2px}
+#stage .vehicle{display:flex;min-width:0;white-space:normal;justify-content:start;align-items:stretch;padding:8px;text-align:left}
+#stage .vehicle .mediaBox{width:100%}
+#stage .vehicle strong{font-size:15px}
+#stage .vehicle span{margin-top:auto}
+.shopGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+#stage .shopItem{display:flex;flex-direction:column;align-items:start;text-align:left;white-space:normal;gap:4px;padding:10px;border-radius:16px;min-width:0}
+.shopItem strong{font-size:17px;line-height:1.12;margin-bottom:4px}
+.shopItem small{font-size:12px;color:#645576}
+.shopItem b{font-size:19px;color:#592290;margin-top:auto}
+.shopItem span{color:#067758;font-weight:700}
+.shopItem em{font-style:normal;background:#ffdf98;padding:8px;border-radius:8px;width:100%;text-align:center;font-weight:700;margin-top:5px}
+#stage .shopItem:hover,#stage .vehicle:hover{transform:translateY(-2px);box-shadow:0 0 0 2px var(--hot)}
+#stage .estates .propCardMedia{position:relative}
+.propCardMedia b{position:absolute;bottom:7px;left:6px;padding:5px 8px;border-radius:6px;background:#052f29ee;color:white;font-size:14px}
+#stage .estates .propCard .warn{color:#9a4a00}
+#stage .exchange :is(.glassPanel,.segTabs,.chipBtn){background:#1d1f29;border:1px solid #353845;box-shadow:none}
+#stage .exchange :is(.segTab.active,.chipBtn.active){color:#16181e}
+#stage .exchange .rosterRow.selected{background:#ffd32a15;border-left:3px solid #ffd32a}
+#stage .exchange .btnPrimary,#stage .exchange .btnAccent{background:#20dd99;color:#0b291f;border:none;box-shadow:none;flex:1}
+#stage .exchange .btnAccent{background:#ff566e;color:#330813}
+.pricePlot{background:#14151d;padding:10px;border-radius:12px;min-width:0}
+.windows,.axis{display:flex;align-items:center;gap:4px;justify-content:space-between;font-size:11px;color:#c2c9dc}
+.windows b{margin-right:auto;color:#ffda32}
+.windows button{background:#2b2e3b;border:0;padding:8px 12px;font-size:12px;border-radius:6px;color:#fff}
+.windows button.current{background:#ffda32;color:#171820}
+.pricePlot svg{display:block;width:100%;height:clamp(180px,32vh,360px);margin:8px 0;background-image:linear-gradient(#ffffff0d 1px,transparent 1px),linear-gradient(90deg,#ffffff0d 1px,transparent 1px);background-size:10% 20%}
+@media(max-width:760px){
+.discover{padding:10px;gap:6px}
+.shopTitle{font-size:18px;width:100%}.shopTitle small{margin-left:auto}
+.findRow{grid-template-columns:1fr 110px;width:100%;gap:5px}
+#stage .fleetModes{width:100%}
+#stage .motors .chipBtn{padding:8px 2px;font-size:11px}
+#stage .motors .sectorToolbar,#stage .motors .showroomStage{padding:9px}
+#stage .showroomStage .mediaBox{aspect-ratio:1.85}
+#stage .showroomStage img{object-fit:contain}
+#stage .motors :is(.showroomSpec,.showroomStage){gap:7px}
+#stage .showroomSpec h2{font-size:20px}
+#stage .showroomSpec .kvRow{padding:3px 0}
+#stage .shopGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#stage .shopItem{padding:7px}
+.shopItem strong,.shopItem b{font-size:15px}
+#stage .vehicle strong{font-size:14px}
+#stage .exchange .segTab{padding:9px 3px;font-size:12px}
+.pricePlot svg{height:185px}
+.propCardMedia b{font-size:12px}
+}
+#stage .exchange .orderBtns{margin-top:8px}
+#stage .exchange .rosterList{max-height:clamp(350px,57vh,740px);overflow:auto}
+#stage .exchange .rosterRow{flex-shrink:0}
+#stage .exchange .segTab{white-space:nowrap}
+#stage .motors .vehicle.selected{filter:none}
+#stage .estates .propCard .mediaBox{aspect-ratio:1.6}
+@media(min-width:900px){#stage .motors .segTab{white-space:nowrap}}
+@media(max-width:420px){#stage .exchange .segTab{font-size:11px}}

@@ -1,3 +1,4 @@
+import {discover} from "./shared.js";
 import { vehicles } from "../catalog.js";
 import { getPurchaseTaxRate } from "../economy.config.js";
 import { matchesFleet, icon, esc, button, row, blank, tabs, box, art, owned } from "./shared.js";
@@ -12,12 +13,12 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
   const pTax = a ? getPurchaseTaxRate(a) : { rate: 0.1 };
 
   const toolbar = `<div class="sectorToolbar glassPanel">
-    ${tabs(["Vehicle Showroom · " + vehicles.length, "My Garage · " + owned(p, vehicles).length], tab)}
-    <div class="fleetModes">${[["","All"],["Cars","Cars"],["Motorcycles","Bikes"],["Airplanes","Aircraft"]].map(([key,label])=>button(label,"fleet:"+key,"chipBtn "+(filter===key?"active":""))).join("")}</div>
+    ${tabs(["Showroom · " + vehicles.length, "My Garage · " + owned(p, vehicles).length], tab)}
+    <div class="fleetModes">${[["","All"],["Cars","Cars"],["Motorcycles","Bikes"],["Airplanes","Planes"]].map(([key,label])=>button(label+" "+list.filter(v=>matchesFleet(v,key)).length,"fleet:"+key,"chipBtn "+(filter===key?"active":""))).join("")}</div>
   </div>`;
 
   if (!a) {
-    return `<div class="workspaceShell">
+    return `<div class="workspaceShell motors">
       ${toolbar}
       ${box(
         "No vehicles here yet",
@@ -27,8 +28,9 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
     </div>`;
   }
 
-  return `<div class="${isMobile ? "mobSectionStack" : "workspaceShell"}">
+  return `<div class="${isMobile ? "mobSectionStack" : "workspaceShell"} motors">
     ${toolbar}
+    ${discover("Empire Motors","Search make or model",chosen.length)}
     <section class="glassPanel showroomStage">
       <div class="showroomMedia">
         ${art(a)}
@@ -47,8 +49,8 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
           <p class="mutedProse">${esc(a.desc)} · ${ownVeh ? `Condition ${cond}%` : esc(a.status)}</p>
         </div>
         <div>
-          ${row("List Valuation", `<span class="num">${a.price.toLocaleString()} BC</span>`)}
-          ${row("Asset Purchase Tax", `<span class="num">${Math.round(pTax.rate * 100)}%</span>`)}
+          ${row("Asking price", `<span class="num">${a.price.toLocaleString()} BC</span>`)}
+          ${row("Purchase tax", `<span class="num">${+(pTax.rate * 100).toFixed(2)}%</span>`)}
           ${ownVeh ? row("Status", `<span class="pos">Registered · BE-${esc((ownVeh.receipt || a.id).slice(-8))}</span>`) : ""}
           ${ownVeh ? row("Condition Wear", `<span class="num">${cond}%</span>`) : ""}
         </div>
@@ -68,7 +70,7 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
       ${chosen
         .map(
           (v) =>
-            `<button type="button" class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<strong>${esc(v.name)}</strong><small>${esc(v.category)}</small><span class="num goldText">${p.own[v.id] ? "Owned · " + Math.round(p.own[v.id].condition ?? 100) + "%" : v.price.toLocaleString() + " BC"}</span></button>`,
+            `<button data-listing="${esc(v.name+" "+v.desc+" "+v.category)}" data-price="${v.price}" type="button" class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<strong>${esc(v.name)}</strong><small>${esc(v.desc)}</small><span class="num goldText">${p.own[v.id] ? "Owned · " + Math.round(p.own[v.id].condition ?? 100) + "%" : v.price.toLocaleString() + " BC"}</span></button>`,
         )
         .join("")}
     </div>

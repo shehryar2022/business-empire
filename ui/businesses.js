@@ -1,3 +1,4 @@
+import {discover} from "./shared.js";
 import { businesses, upgrade } from "../catalog.js";
 import {
   ECONOMY_CONFIG,
@@ -116,13 +117,15 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
   const operating = ownBiz.filter((a) => !p.own[a.id]?.paused).length;
   const lifetime = ownBiz.reduce((s, a) => s + (p.own[a.id]?.profit || 0), 0);
 
-  if (isMobile && !tab) {
-    return `<div class="mobSectionStack">
-      ${tabs(["Market · "+businesses.length,"Owned · "+ownBiz.length],tab)}
-      <div class="quickBiz">${list.map(a=>button(art(a)+"<strong>"+esc(a.name)+"</strong><small>"+a.price.toLocaleString()+" BC · "+(p.own[a.id]?"Owned":"+"+Math.round(getPurchaseTaxRate(a).rate*100)+"% tax")+"</small>","detail:"+a.id,"glassPanel bizBuy")).join("")}</div></div>`;
-  }
+  if(!tab) return `<div class="${isMobile?"mobSectionStack":"workspaceShell"} ventures">
+ ${tabs(["Marketplace · "+list.length,"My stores · "+ownBiz.length],tab)}
+ ${discover("Venture Market","Search stores or sectors",list.length)}
+ <div class="shopGrid">${list.map(a=>`<button class="shopItem" data-price="${a.price}" data-listing="${esc(a.name+" "+a.category)}" data-act="detail:${a.id}">
+ ${art(a)}<small>${esc(a.category)} · ${a.tierLabel}</small><strong>${esc(a.name)}</strong>
+ <b>${a.price.toLocaleString()} BC</b><small>Base net / 10m</small><span>+${(a.gross-a.cost).toFixed(2)} BC</span><em>${p.own[a.id]?"Manage":"View deal"} ↗</em></button>`).join("")}</div>
+ </div>`;
   if (isMobile) {
-    return `<div class="mobSectionStack">
+    return `<div class="mobSectionStack ventures">
       ${tabs(["Market · " + businesses.length, "Owned · " + ownBiz.length], tab)}
       ${
         readyProfit > 0
@@ -156,7 +159,7 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
     </div>`;
   }
 
-  return `<div class="workspaceShell">
+  return `<div class="workspaceShell ventures">
     <div class="sectorToolbar glassPanel">
       ${tabs(["Business Market · " + businesses.length, "My Businesses · " + ownBiz.length], tab)}
       <div class="kpiStrip">
