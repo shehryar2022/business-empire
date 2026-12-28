@@ -21,6 +21,8 @@ with sync_playwright() as pw:
         pg.goto("http://127.0.0.1:4173")
         pg.screenshot(path=f"/tmp/login{w}.jpg")
         pg.get_by_text("Continue as Guest").click()
+        pg.fill("#playerName","Tester "+__import__("uuid").uuid4().hex[:10])
+        pg.click("#founderName button")
         pg.wait_for_selector("main")
         pg.evaluate("document.fonts.ready")
         return pg

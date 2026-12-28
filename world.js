@@ -140,6 +140,9 @@ export async function runWorld({
       world.takenPublicIds = Object.values(index.players)
         .filter((pl) => pl.uid !== uid && pl.publicId)
         .map((pl) => pl.publicId);
+      // The index and player are committed together with version preconditions.
+      // A concurrent claim retries against the winning name.
+      world.directoryForNames = index.players;
       result = execute(world, uid, resolvedCmd, Date.now(), google);
       world.users[uid].loginType = provider;
       index.listings=world.listings;

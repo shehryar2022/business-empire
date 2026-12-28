@@ -22,7 +22,7 @@ export function renderRecords({ d, p, tab, page, isMobile }) {
     () => history(d.taxReceipts?.length ? d.taxReceipts : d.purchases || []),
     () => `<div class="recordsStatsSplit">
       <div class="glassSubCard">
-        <small class="kicker">Cumulative Telemetry</small>
+        <small class="kicker">Career totals</small>
         ${row("Business Profit Collected", `<span class="num pos">${money(stats.collectedProfit || 0)} WC</span>`)}
         ${row("Property Rent Collected", `<span class="num pos">${money(stats.collectedRent || 0)} WC</span>`)}
         ${row("Total Taxes Paid (BC eq)", `<span class="num">${money(stats.taxPaidTotal || 0)} BC</span>`)}
@@ -62,9 +62,9 @@ export function renderRecords({ d, p, tab, page, isMobile }) {
       ${labels.map((l, i) => button(l, "tab:" + i, `spineBtn ${tab === i ? "active" : ""}`)).join("")}
     </nav>
     <section class="glassPanel recordsStage">
-      <div class="panelHead">
+      <div class="panelHead founderBanner archiveBanner"><span class="founderCrest">${icon("History")}</span>
         <div>
-          <small class="kicker">Verified Ledger Archive</small>
+          <small class="kicker">Empire vault</small>
           <h2>${labels[tab]}</h2>
         </div>
         <span class="num mutedProse">${d.total || 0} total logs</span>

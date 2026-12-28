@@ -28,9 +28,9 @@ export function renderProfile({
 
   return `<div class="${isMobile ? "mobSectionStack" : "dossierGrid"}">
     <section class="glassPanel">
-      <div class="panelHead">
+      <div class="panelHead founderBanner"><span class="founderCrest">${icon("Landmark")}</span>
         <div>
-          <small class="kicker">Founder Passport</small>
+          <small class="kicker">Founder Passport · Name locked</small>
           <h2>${esc(p.name)}</h2>
         </div>
         <span class="${isGuestAccount ? "warn" : "pos"} statusLabel">${isGuestAccount ? "Guest Session" : "Google Verified"}</span>
@@ -52,7 +52,7 @@ export function renderProfile({
       ${row("Owned Assets", `<span class="num">${Object.keys(p.own || {}).length}</span>`)}
       ${row("Tab Integrity Lock", `Tab ${esc(tabId.slice(0, 8))} · Verified`)}
       ${row("Client Security Warnings", `<span class="num">${p.security?.warnings || 0}</span>`)}
-      ${form("name", input("text", "New display name"), "Update Display Name")}
+
       <div class="actionCluster" style="margin-top:12px;">
         ${button(icon("RefreshCw") + "Check Updates (v" + esc(appVersion) + ")", "checkUpdate", "btnGhost")}
         ${button(icon("AlertTriangle") + "Diagnostics (" + errorLog.length + ")", "errors", "btnGhost")}
@@ -64,7 +64,7 @@ export function renderProfile({
     <section class="glassPanel">
       <div class="panelHead">
         <div>
-          <small class="kicker">Integrity &amp; Support Desk</small>
+          <small class="kicker">Player services</small>
           <h2>Help &amp; Security Audit</h2>
         </div>
       </div>

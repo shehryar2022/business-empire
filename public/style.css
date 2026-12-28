@@ -2320,3 +2320,37 @@ body,.desktopShell,.mobileShell{background:radial-gradient(ellipse at 68% 4%,#33
 .modalSync{margin-left:auto;color:#ffcc76;font-size:11px}.modalSync[data-ok=true]{color:#67f2bc}
 .hubActions{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.hubActions button{padding:10px 3px;background:linear-gradient(150deg,#223969,#0d1936);color:#ffe6a9;border:1px solid #556caa;border-radius:12px;font-weight:650;font-size:13px}.hubActions button:hover{border-color:gold}summary{cursor:pointer;color:#ffd475;font-weight:700}
 @media(max-width:640px){.hubActions{grid-template-columns:1fr 1fr}.mobTopActions{gap:4px}.mobTopActions .iconBtn{width:32px;min-width:32px}.mobTopBar>div:first-child{min-width:0;overflow:hidden}}
+
+/* Player registration and identity */
+.nameGate{
+  min-height:100dvh;display:grid;place-items:center;padding:24px 14px;
+  background:linear-gradient(180deg,#04102b33,#04091ded),url(/art/night.webp) center/cover;
+}
+.founderCard{
+  width:min(100%,420px);border:1px solid #8cb5ff80;border-radius:26px;overflow:hidden;
+  background:linear-gradient(145deg,#162d59f7,#07132cfa 78%);box-shadow:0 20px 80px #02061bbb,inset 0 1px 0 #ffffff44;
+}
+.founderCard header,.founderBanner{
+  display:flex;align-items:center;gap:12px;isolation:isolate;
+  background:linear-gradient(100deg,#0a1638 5%,#172c5fbb 60%,#15183944),url(/art/night.webp) center 62%/cover;
+}
+.founderCard header{padding:30px 7%;font:900 18px Outfit,sans-serif;color:#ffdd88;border-bottom:1px solid #a9caff44}
+.founderCard header small{display:block;font:700 10px Rubik,sans-serif;letter-spacing:2px;color:#d6e6ff;margin-top:4px}
+.founderCrest{display:grid;place-items:center;flex:none;width:44px;height:48px;background:linear-gradient(#ffed9a,#ed941a);color:#552900;clip-path:polygon(50% 0,100% 15%,94% 76%,50% 100%,6% 76%,0 15%)}
+.founderCrest svg{width:23px;height:23px}
+#founderName{display:block;padding:7%;color:white}
+#founderName h1{font:800 clamp(24px,6vw,32px) Outfit,sans-serif;letter-spacing:-.7px;margin:6px 0}
+#founderName p{font-size:14px;line-height:1.5;color:#c0d1ed;margin:0 0 20px}
+#founderName label{font-size:13px;font-weight:600}
+#playerName{width:100%;padding:14px;margin:7px 0;font-size:16px;color:white;background:#060e24;border:1px solid #6484bc;border-radius:12px}
+#playerName:focus{outline:2px solid #ffd270}
+#nameHint{color:#b6c7e5;font-size:12px}
+#nameError{color:#ffa7a7;font-size:14px;margin:10px 0;overflow-wrap:anywhere}
+#founderName button{width:100%;min-height:48px;margin-top:8px;border-radius:14px}
+.panelHead.founderBanner{border-radius:15px;border:1px solid #799fff66;padding:16px;flex-wrap:wrap;justify-content:flex-start;text-shadow:0 2px 4px #04091b}
+.founderBanner>div{flex:1;min-width:115px;overflow-wrap:anywhere}
+.founderBanner .kicker{color:#ffe19c}
+.founderBanner .statusLabel,.founderBanner>.num{background:#05112de6;padding:6px 9px;border-radius:10px}
+.archiveBanner .founderCrest{background:linear-gradient(#a1fbff,#57acff);color:#092248}
+@media(max-width:480px){.founderCard header{padding-block:22px}.panelHead.founderBanner{padding:12px;gap:8px}.founderBanner h2{font-size:18px}}
+.osWidget h2,.cashBrand small,.myContact strong,.cmdTopSectionLabel{overflow-wrap:anywhere}

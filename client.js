@@ -603,7 +603,7 @@ async function sendSync(x,quiet) {
     if (mut && quiet) x.id ??= crypto.randomUUID();
     if (mut && !quiet) {
       const previous=savedAction();
-      if (previous && previous.x.id!==x.id && !["claimTab","bgVerify"].includes(x.op))
+      if (previous && previous.x.id!==x.id && !["claimTab","bgVerify","name"].includes(x.op))
         throw Object.assign(
           Error("Resolve pending request in Profile & Support"),
           {
@@ -613,7 +613,7 @@ async function sendSync(x,quiet) {
           },
         );
       x.id ??= crypto.randomUUID();
-      if (p?.uid && (!previous || previous.x.id===x.id)) localStorage.retry = JSON.stringify({ uid:p.uid,x,at:previous?.at || Date.now(),build:previous?.build || BUILD_ID });
+      if (x.op!=="name" && p?.uid && (!previous || previous.x.id===x.id)) localStorage.retry = JSON.stringify({ uid:p.uid,x,at:previous?.at || Date.now(),build:previous?.build || BUILD_ID });
       showSync();
     }
     const result = await api({ ...x, page, thread: chat, offset });
@@ -682,7 +682,7 @@ async function sendSync(x,quiet) {
       render(true);
     }
     if (!d) login(`[${e.code || "ERR"}] ${e.message}`, true);
-    if (!quiet) reportError(e, e.source || "Sync", `op: ${x.op}`);
+    if (!quiet && x.op!=="name") reportError(e, e.source || "Sync", `op: ${x.op}`);
   } finally {
     busy = false;
   }
@@ -898,6 +898,27 @@ async function render(force = false) {
     return;
   }
 
+  if (p.namePending) {
+    if ($("#founderName")?.dataset.owner === p.uid) return;
+    lastStageSignature = "";
+    root.innerHTML = `<section class="nameGate">
+      <div class="founderCard">
+        <header><span class="founderCrest">${icon("Landmark")}</span><div>BUSINESS EMPIRE<small>FOUNDER REGISTRATION</small></div></header>
+        <form id="founderName" data-owner="${esc(p.uid)}" data-op="name">
+          <small class="kicker">Player ID · ${esc(myId(p))}</small>
+          <h1>Choose your name</h1>
+          <p>This is how other players will see you. Your name is unique and permanent.</p>
+          <label for="playerName">Player name</label>
+          <input id="playerName" name="text" required maxlength="24" minlength="3" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Enter your player name" aria-describedby="nameHint nameError">
+          <small id="nameHint">3–24 chars · Letters, digits, spaces, _ or -</small>
+          <div id="nameError" role="alert"></div>
+          <button class="btnPrimary" type="submit">${icon("Lock")} Lock name &amp; play</button>
+        </form>
+      </div>
+    </section>`;
+    paint(root);
+    return;
+  }
   const now = liveNow(d, syncAt);
   const taxStatus = taxStatusSummary(p.tax, now);
   const readyProfit = totalCollectableProfit(p);
@@ -1516,7 +1537,7 @@ async function act(action, source) {
           '<p class="mutedProse">Sign in with your Google email to create or restore your empire.</p>' +
             form(
               "googleLogin",
-              input("email", "Google email", "email") + input("name", "Display name"),
+              input("email", "Google email", "email"),
               "Continue with Google",
             ),
         );
@@ -1946,6 +1967,18 @@ document.onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target,
     x = { op: f.dataset.op, ...Object.fromEntries(new FormData(f)) };
+  if (x.op === "name") {
+    const submit=f.querySelector("button"), error=f.querySelector("[role=alert]");
+    if(submit.disabled)return;
+    submit.disabled=true;
+    error.textContent="Saving your name…";
+    if(!(await sync(x)) && f.isConnected){
+      error.textContent=failures.get(x)?.message || "Check your connection and try again.";
+      submit.disabled=false;
+      f.elements.text.focus();
+    }
+    return;
+  }
   if(x.op==="phoneDial"){
     if(!/^\d{9}$/.test(x.number)||[p.sim?.id,myId(p)].includes(x.number))return toast("Enter another player's 9-digit number");
     // The server resolves the latest number even when a new SIM has not reached the directory yet.

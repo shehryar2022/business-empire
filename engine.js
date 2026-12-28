@@ -323,7 +323,8 @@ function player(uid, t, db) {
   let p = {
     uid,
     publicId,
-    name: "Founder " + publicId.slice(-4),
+    name: "Founder " + publicId,
+    namePending: true,
     BC: 0,
     WC: 0,
     BE: 0,
@@ -896,6 +897,18 @@ const FROZEN_BLOCKED_OPS = new Set([
   "lease",
 ]);
 
+function displayName(value) {
+  return String(value ?? "").normalize("NFKC").trim().replace(/ +/g, " ");
+}
+function nameKey(value) {
+  return displayName(value).toUpperCase().toLowerCase();
+}
+function nameTaken(db, uid, value) {
+  const key = nameKey(value);
+  return [db.directoryForNames, db.users].some(players =>
+    Object.values(players || {}).some(other => other.uid !== uid && nameKey(other.name) === key));
+}
+
 export const SUPPORT_ID="629315151";
 export function execute(db, uid, x, t = Date.now(), verified = true) {
   check(/^[\w-]{8,100}$/.test(uid) && !Object.hasOwn(Object.prototype, uid));
@@ -903,6 +916,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   db.calls ??= {};
   db.messages ??= {};
   let p = (db.users[uid] ??= player(uid, t, db));
+  // Keep existing custom names. Only generated or conflicting legacy names need setup.
+  if (p.namePending == null)
+    p.namePending = !p.name || p.name === "Founder " + String(p.publicId || "").slice(-4) || nameTaken(db,uid,p.name);
   // Normalization clears expired allowances. Bill in-flight calls before that happens.
   for(const current of Object.values(db.calls)){
     if(!current.end && (current.from===uid || current.to===uid || current.from===x.to || current.to===x.to))
@@ -1896,9 +1912,19 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           p.stats.trades += 1;
           break;
         }
-        case "name":
-          p.name = clean(x.text, 24);
+        case "name": {
+          check(p.namePending, "Your player name is permanent.");
+          check(typeof x.text === "string", "Enter your player name.");
+          const next = displayName(x.text);
+          check(/^[\p{L}\p{Nd}][\p{L}\p{Nd}\p{M} _-]{2,23}$/u.test(next) &&
+            /\p{L}/u.test(next) && !/\p{Default_Ignorable_Code_Point}/u.test(next),
+            "Use 3–24 characters, including a letter. Spaces, _ and - are allowed.");
+          check(!/^founder \d+$/i.test(next), "Choose a personal name instead of a generated ID.");
+          check(!nameTaken(db, uid, next), "Name taken. Try another player name.");
+          p.name = next;
+          p.namePending = false;
           break;
+        }
         case "contact":
           peer();
           p.contacts[to] = true;

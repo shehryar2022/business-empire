@@ -1,5 +1,5 @@
 export const APP_VERSION = "1.0.0";
-export const UPDATE_NOTES = "Prepaid internet is 5 BC per minute. Shared timer, package data first. SIM voice, SMS and transfer limits apply.";
+export const UPDATE_NOTES = "Claim your unique player name. Updated passport and records. Prepaid internet costs 5 BC/min after package data.";
 export function getMinVersion() {
   return APP_VERSION;
 }

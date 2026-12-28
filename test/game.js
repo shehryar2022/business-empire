@@ -506,10 +506,10 @@ test("12. Security: Background inactivity verification, One-Active-Tab lock, Rat
   // Rate-limit burst protection (> 28 ops in 10s)
   advance(1);
   for (let i = 0; i < ECONOMY_CONFIG.rateLimitMaxActions; i++) {
-    act("name", { text: "Founder " + i, tabId: "tab-beta" });
+    act("deposit", { qty: 1, tabId: "tab-beta" });
   }
   assert.throws(
-    () => act("name", { text: "Founder Burst", tabId: "tab-beta" }),
+    () => act("deposit", { qty: 1, tabId: "tab-beta" }),
     /rate limit/i,
   );
 });
@@ -1257,4 +1257,25 @@ test("Prepaid internet is exactly 5 BC/minute on all SIM tiers with no silent re
   assert.throws(()=>act("connectData",{cost:500}),/Insufficient/);
   assert.equal(p().sim.prepaid,499);
  }
+});
+
+test("Founder names are permanent across guest and Google accounts and shared across shards",()=>{
+  const {act,db,p}=fixture();
+  assert.equal(p().namePending,true);
+  const first=act("name",{text:" Ali   Khan "},A,false);
+  assert.equal(first.me.name,"Ali Khan");
+  assert.equal(first.me.namePending,false);
+  assert.throws(()=>act("name",{text:"Changed"},A,false),/permanent/);
+  for(const text of ["ali KHAN","Ａli Khan","ALI  KHAN"])
+    assert.throws(()=>act("name",{text},B),/taken/);
+  for(const text of ["   ","12","123","<abc>","Al\u200bi","Founder 123456789"])
+    assert.throws(()=>act("name",{text},B));
+  db().directoryForNames={remote:{uid:"remoteUser",name:"Trader 7"}};
+  assert.throws(()=>act("name",{text:"Trader 7"},B),/taken/);
+  assert.equal(act("name",{text:"شہریار"},B).me.name,"شہریار");
+  delete p(C).namePending;
+  p(C).name="Existing Owner";
+  assert.equal(act("view",{},C).me.namePending,false);
+  assert.throws(()=>act("name",{text:"Replacement"},C),/permanent/);
+  assert.equal(p(C).BC,1000000);
 });

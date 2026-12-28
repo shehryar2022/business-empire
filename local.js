@@ -227,13 +227,6 @@ http
             }),
           );
         }
-        if (x.op === "googleLogin" && x.name && db.users?.[uid]) {
-          const cleanName = String(x.name).trim().slice(0, 24);
-          if (cleanName && db.users[uid].name.startsWith("Founder ")) {
-            db.users[uid].name = cleanName;
-            out.me.name = cleanName;
-          }
-        }
         if (out.me) {
           out.account = {
             isGuest: typeof sess === "string" ? true : !!sess?.isGuest,

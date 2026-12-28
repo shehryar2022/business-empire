@@ -24,6 +24,8 @@ with sync_playwright() as pw:
     def click(a):
         page.locator(f'[data-act="{a}"]:visible').first.click()
     click("guest")
+    page.fill("#playerName","Sync player")
+    page.click("#founderName button")
     page.locator("#cloudSync").wait_for()
     page.wait_for_timeout(10700)
     views=[t for x,t in actions if x["op"]=="view"]
