@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { apiKey, project } from "../firebase-project.js";
 import { runWorld } from "../world.js";
 
@@ -136,6 +136,13 @@ export default async function game(req, res) {
         time: Date.now(),
         meta,
       });
+    }
+    // Optional TURN REST credentials. Never expose the shared key or store it in player data.
+    const urls=(process.env.EMPIRE_TURN_URLS||"").split(",").map(s=>s.trim()).filter(s=>/^turns?:[a-z0-9.-]+(:[0-9]{1,5})?(\?transport=(udp|tcp))?$/i.test(s));
+    const secret=process.env.EMPIRE_TURN_SECRET;
+    if(urls.length&&secret&&result.me?.sim?.ms>0){
+      const username=Math.floor(Date.now()/1000+3600)+":"+user.uid;
+      result.relay={urls,username,credential:createHmac("sha1",secret).update(username).digest("base64")};
     }
     result.meta = meta;
     return res.status(200).json(result);

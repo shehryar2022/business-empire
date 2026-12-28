@@ -158,6 +158,7 @@ export const apps = [
   "Calls",
   "Settings",
   "Marketplace",
+  "Credit Cards",
 ];
 
 export const ai = [
@@ -169,6 +170,7 @@ export const ai = [
   "Phone",
   "Settings",
   "Store",
+  "CreditCard",
 ];
 
 export const icon = (s) => `<i data-lucide="${s}" aria-hidden="true"></i>`;
@@ -494,4 +496,14 @@ export function discover(title, hint, count){
  <div class="findRow"><input type="search" placeholder="${hint}" aria-label="${hint}" id="findListing" maxlength="60">
  <select id="priceOrder" aria-label="Order listings"><option value="">Featured</option><option value="1">Lowest price</option><option value="-1">Highest price</option></select></div>
  <small id="emptyList" hidden>No matches. Try a different search.</small></div>`
+}
+
+export function gradeTabs(items, grade) {
+ return '<div class="grades">'+["","Budget","Medium","Premium"].map(k=>button((k||"All")+" <b>"+items.filter(a=>!k||a.tierLabel===k).length+"</b>","grade:"+k,"grade "+(grade===k?"chosen":""))).join("")+'</div>';
+}
+// Display alias only. Lookups, authorization and retries use the complete original identifier.
+export function reference(id){
+ let h=14695981039346656037n;
+ for(const c of String(id))h=BigInt.asUintN(64,(h^BigInt(c.codePointAt(0)))*1099511628211n);
+ return String(1000000000000000n+h%9000000000000000n);
 }

@@ -9,20 +9,20 @@ All currency values are virtual game units (`BC` Black Cash, `WC` White Cash, `B
 - For reporting, 1 BE contributes 800 BC to net worth. This valuation is not redeemable.
 - Purchases of shares and crypto share a daily 12,500 BC equivalent limit. Sales are unrestricted by this limit. Crypto trades cost 8% per side. Share trades cost 2.5% per side. Shares settle in WC. Crypto returns the recovered cost basis in BC, including the original purchase tax. Positive gains after fees convert to WC at 4 to 1. Fractional WC cents carry forward.
 
-## 2. Businesses (18 businesses, B0–B9 and B18–B25)
-- 18 businesses across approved categories, each with 10 upgrade levels (`1..10`).
+## 2. Businesses (38 businesses, B0–B9 and B18–B45)
+- 38 businesses across approved categories, each with 10 upgrade levels (`1..10`).
 - Unlock purely by purchase price (+ purchase tax) — no Player Rank, XP, or Level unlock gates.
 - Most businesses cost WC. The arena, mall and solar business cost BE. Every 10 minutes, revenue and operating expenses settle against a WC reserve. Arrears must be recovered before further profit can be collected.
 - Revenue scales by 7.5% and expenses by 6% per level above level one. Early upgrades charge WC. Later upgrades require earned BE. Duration is 10 minutes times the current level squared.
 
-## 3. Properties (6 Approved Categories, P0–P8 and P17–P24)
-- Categories: `Budget Houses`, `Standard Houses`, `Premium Houses`, `Luxury Houses`, `Apartments`, `Commercial Properties` with `Normal`, `Premium`, and `Luxury` tiers.
+## 3. Properties (6 Approved Categories, P0–P8 and P17–P44)
+- Categories: `Budget Houses`, `Standard Houses`, `Premium Houses`, `Luxury Houses`, `Apartments`, `Commercial Properties` with `Budget`, `Medium`, and `Premium` tiers.
 - Configured rent currency: **`WC`** (`ECONOMY_CONFIG.rentCurrency`).
 - 10-minute shift rent accrues as **manually collectable rent** (`o.uncollected`). Never auto-deposited into wallet.
 - Maintenance wear applies per shift; owners can maintain/repair properties back to 100% condition.
 
-## 4. Vehicles (6 Approved Categories, V0–V17 and V31–V76, 21 cars, 22 bikes and 21 planes)
-- Categories: `Budget Cars`, `Standard Cars`, `Premium Cars`, `Luxury Cars`, `Motorcycles`, `Airplanes` with `Normal`, `Premium`, and `Luxury` tiers.
+## 4. Vehicles (6 Approved Categories, V0–V17 and V31–V97, 29 cars, 29 bikes and 27 planes)
+- Categories: `Budget Cars`, `Standard Cars`, `Premium Cars`, `Luxury Cars`, `Motorcycles`, `Airplanes` with `Budget`, `Medium`, and `Premium` tiers.
 - Includes garage condition tracking, paid maintenance/repair (listing currency + 2.5% tax), and resale based on the original purchase price.
 
 ## 5. Universal Tax System & 7-Day Freeze

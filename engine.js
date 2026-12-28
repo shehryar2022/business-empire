@@ -281,19 +281,17 @@ export function effectiveTransferPolicy(sim, t) {
   };
 }
 
-function consumeCallMs(sim, neededMs, t) {
-  if (!sim || neededMs <= 0) return 0;
-  let left = neededMs;
-  for (const pk of getActiveSimPackages(sim, t)) {
-    if (left <= 0) break;
-    const avail = Math.max(0, pk.ms || 0);
-    if (avail <= 0) continue;
-    const take = Math.min(avail, left);
-    pk.ms -= take;
-    left -= take;
+// Spend earliest-expiring minutes first, stopping at each real expiry boundary.
+function callCapacity(sim,start,limit,debit=false) {
+  let cursor=start;
+  for(const pk of getActiveSimPackages(sim,start)){
+    if(cursor>=limit)break;
+    if(pk.activatedAt>cursor)continue;
+    const take=Math.max(0,Math.min(pk.ms||0,Math.min(pk.expiresAt,limit)-cursor));
+    if(debit&&take)pk.ms-=take;
+    cursor+=take;
   }
-  syncSimPackages(sim, t);
-  return neededMs - left;
+  return cursor;
 }
 
 function consumeSms(sim, count, t) {
@@ -831,7 +829,7 @@ function finish(c, t, reason, db = null) {
 function meter(db, c, t) {
   if (c.end) return;
   if (!c.start) {
-    if (t - c.t >= 45000) finish(c, t, c.answer ? "Failed" : "Missed", db);
+    if (t - (c.answeredAt||c.t) >= 45000) finish(c, t, c.answer ? "Failed" : "Missed", db);
     return;
   }
   const simA = db.users[c.from]?.sim;
@@ -840,27 +838,15 @@ function meter(db, c, t) {
     finish(c, c.last || t, "Ended", db);
     return;
   }
-  syncSimPackages(simA, t);
-  syncSimPackages(simB, t);
-  const capFor = (sim) => {
-    const active = getActiveSimPackages(sim, c.last);
-    if (!active.length || (sim.ms || 0) <= 0) return 0;
-    return active.reduce(
-      (sum, pk) => sum + Math.min(Math.max(0, pk.ms || 0), Math.max(0, pk.expiresAt - c.last)),
-      0,
-    );
-  };
-  let until = Math.min(
-    t,
-    c.last + capFor(simA),
-    c.last + capFor(simB),
-    c.pingA + 15000,
-    c.pingB + 15000,
-  );
-  let d = Math.max(0, until - c.last);
+  if(t<c.last)return;
+  const deadline=Math.min(t,c.pingA+15000,c.pingB+15000);
+  const until=Math.min(callCapacity(simA,c.last,deadline),callCapacity(simB,c.last,deadline));
+  const d=until-c.last;
+  for(const sim of [simA,simB]){
+    callCapacity(sim,c.last,until,true);
+    syncSimPackages(sim,t);
+  }
   if (d > 0) {
-    consumeCallMs(simA, d, t);
-    consumeCallMs(simB, d, t);
     c.billedMs = (c.billedMs || 0) + d;
   }
   c.last += d;
@@ -937,6 +923,11 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   db.calls ??= {};
   db.messages ??= {};
   let p = (db.users[uid] ??= player(uid, t, db));
+  // Normalization clears expired allowances. Bill in-flight calls before that happens.
+  for(const current of Object.values(db.calls)){
+    if(!current.end && (current.from===uid || current.to===uid || current.from===x.to || current.to===x.to))
+      meter(db,current,t);
+  }
   normalize(p, db, t);
   if (p.sim) ensureRareOfferRolls(p.sim, t);
   let q = quotes(t);
@@ -1005,8 +996,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   if (p.security.challenge && t > p.security.challenge.expiresAt && op === "view") createChallenge(p,t);
   const mine = (m) => m.from === uid || m.to === uid;
   let calls = Object.values(db.calls);
-  for (let call of calls)
-    if (mine(call) || call.from === to || call.to === to) meter(db, call, t);
+
   p.opening={BC:p.BC,WC:p.WC,BE:p.BE,bank:p.bank,assets:Object.keys(p.own).length,value:worth(p,q)};
   begin(p,t,journal);
   if(!tabConflict){
@@ -1055,7 +1045,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       // Require completion of active background verification challenge before gameplay mutations
       if (
         p.security.challenge &&
-        !["bgVerify", "bgLeave", "bgReturn", "claimTab", "securityFlag"].includes(op)
+        !["end", "bgVerify", "bgLeave", "bgReturn", "claimTab", "securityFlag"].includes(op)
       ) {
         if (t > p.security.challenge.expiresAt) {
           createChallenge(p, t);
@@ -1434,7 +1424,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               packTotalCents,
               {
                 category: "pack_buy",
-                currency: cur,
+                currency: x.prepaid===true?"prepaid":cur,
                 baseCents,
                 taxCents: packTaxCents,
                 packageId: a.id,
@@ -1984,10 +1974,11 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             );
             break;
           }
-          check(hasCallFunds(p, t), "Active SIM package call minutes exhausted");
+          check(hasCallFunds(db.users[b.from],t)&&hasCallFunds(db.users[b.to],t),"Active SIM package call minutes exhausted");
           if (op === "answer") {
             check(uid === b.to && !b.answer);
             b.answer = clean(x.sdp, 18000);
+            b.answeredAt=t;
             b.state = "Connecting";
           } else {
             check(b.answer);

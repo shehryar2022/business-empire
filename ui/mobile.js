@@ -1,4 +1,4 @@
-import {marketplace} from "./commerce.js";
+import {marketplace,cardCenter} from "./commerce.js";
 import {
   sims,
   packs,
@@ -415,7 +415,7 @@ function renderSimWorkspace({
   );
 
   const marketView = `
-    <div class="planHero"><div><small>MY ALLOWANCE</small><h2>${formatDataMb(sim.dataMb)}</h2><b>${minsLeft} min · ${sim.sms} SMS</b></div>${icon("Wifi")}</div>
+    <div class="planHero"><div><small>MY ALLOWANCE</small><h2>${formatDataMb(sim.dataMb)}</h2><b>${minsLeft}m ${secsLeft}s · ${sim.sms} SMS</b></div>${icon("Wifi")}</div>
     ${freePackCard(sim, now)}
     <details class="rollTimes"><summary>Next bundle refresh</summary>${["daily", "weekly", "monthly"].map((period) => row(period, formatCountdown((sched[period + "NextAt"] || now) - now))).join("")}</details>
     <div class="segTabs">
@@ -476,8 +476,7 @@ function renderSimWorkspace({
         ["all", "All"],
         ["pack_buy", "Purchases"],
         ["pack_expire", "Expiries"],
-        ["money_sent", "Bank Sent"],
-        ["money_received", "Received"],
+        ["sim_load", "Prepaid"],
         ["call", "Calls"],
         ["sms", "SMS"],
         ["data", "Data"],
@@ -641,7 +640,8 @@ export function renderMobileSection({
     </div>`;
   };
   const renderCalls = () => `<div class="dialer">
-    <section><small>${sim ? minsLeft + "m " + secsLeft + "s available" : "SIM required"}</small>
+    <section><small>${sim ? "SIM "+esc(sim.id)+" · "+minsLeft+"m "+secsLeft+"s left":"SIM required"}</small>
+      <p class="voiceNote">Both players need a voice package. Connected time uses minutes on both SIMs. Ringing is free.</p>
       <form class="dialForm" data-op="phoneDial">
         <input name="number" aria-label="UID or SIM number" placeholder="UID or SIM number" maxlength="9" pattern="[0-9]{9}" required inputmode="numeric">
         <div class="dialPad">${["1", "2 ABC", "3 DEF", "4 GHI", "5 JKL", "6 MNO", "7 PQRS", "8 TUV", "9 WXYZ", "Clear", "0", "⌫"].map((key, i) => button(key.split(" ")[0] + "<small>" + (key.split(" ")[1] || "") + "</small>", "digit:" + i)).join("")}</div>
@@ -654,14 +654,14 @@ export function renderMobileSection({
         .map((c) => {
           const peer = p.uid === c.from ? c.to : c.from;
           return button(
-            `${icon("Phone")}<span>${playerName(d, peer)}<small>${date(c.t)}</small></span><b>${esc(c.state)} · ${Math.max(0, Math.floor(((c.end || d.t) - (c.start || c.end || d.t)) / 1000))}s</b>`,
+            `${icon("Phone")}<span>${playerName(d, peer)}<small>${date(c.t)}</small></span><b>${esc(c.state)} · ${Math.max(0, Math.round((c.billedMs ?? ((c.end || d.t) - (c.start || c.end || d.t))) / 1000))}s</b>`,
             "dial:" + peer,
             "callLine",
           );
         })
         .join("") || blank("No calls yet.")
     }
-    <small>Both players need call minutes. Only connected time uses your package.</small></section></div>`;
+    </section></div>`;
   const renderSettings = () => `<div class="osPrefs"><h3>Preferences</h3>
     ${[
       ["sound", "Sound", "Activity"],
@@ -707,10 +707,11 @@ export function renderMobileSection({
     renderCalls,
     renderSettings,
     ()=>marketplace(d,p),
+    ()=>`<section class="cardVault"><small>EMPIRE PAY / MEMBER SERVICES</small><h2>Credit Cards</h2>${cardCenter(p)}</section>`,
   ];
 
   const launcher = `<div class="osHome"><div class="osWidget"><small>EMPIRE OS · ${esc(myId(p))}</small>
-    <h2>${esc(p.name)}</h2><span>${icon("Wifi")} ${simActive ? formatDataMb(sim.dataMb) + " · " + minsLeft + " min · " + sim.sms + " SMS" : sim ? "Choose a package" : "SIM not installed"}</span></div>
+    <h2>${esc(p.name)}</h2><span>${icon("Wifi")} ${simActive ? formatDataMb(sim.dataMb) + " · " + minsLeft + "m " + secsLeft + "s · " + sim.sms + " SMS" : sim ? "Choose a package" : "SIM not installed"}</span></div>
     <div class="osTiles">${apps.map((label, i) => button(`<i class="appGlyph glyph${i}">${i === 0 ? "EP" : icon(ai[i])}${i === 4 && d.unread ? "<b>" + d.unread + "</b>" : i === 0 && taxInfo.debtEquiv ? "<b>!</b>" : ""}</i>${esc(label)}`, "app:" + i)).join("")}</div>
     <div class="osShortcuts">${button(icon("Phone") + " Call", "app:5")}${button(icon("MessageCircle") + " Chats", "app:4")}${button(icon("Wallet") + " Wallet", "app:0")}</div></div>`;
   if (activeApp < 0) return launcher;

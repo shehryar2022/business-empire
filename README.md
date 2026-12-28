@@ -21,3 +21,11 @@ With Java 21, run npx firebase-tools@14 emulators:exec --project demo-business -
 Foreground sessions check the game API every five seconds. Action responses already contain the refreshed player. Navigation taps share a short debounce and in-flight checks do not overlap. Background tabs pause idle polling and refresh when visible again. Recent unconfirmed commands retry with their original transaction ID for up to 90 seconds on the same account and build. Older commands remain available for manual review in Profile.
 
 For the lost-response regression run a fresh local server with PORT=4174 and an isolated SAVE file, then run CHROME=/path/to/chromium python test/sync.py.
+
+### Voice calls
+
+Both players need an active package and microphone access over HTTPS. Billing starts after both peers confirm a connection. Connected time consumes both voice allowances in expiry order. The server stops charging after a missing heartbeat, with a 15-second grace period.
+
+For cellular networks that block direct WebRTC, configure a TURN REST provider with EMPIRE_TURN_URLS (comma-separated turn: and turns: endpoints including transport where needed) and EMPIRE_TURN_SECRET in the server environment. Only short-lived credentials reach authenticated players with minutes. Without these settings calls use direct WebRTC and STUN. No Realtime Database rules are required.
+
+Run test/calls.py with Python Playwright against an isolated local server on port 4173 using a fresh SAVE path. CHROME selects a Chromium executable. The test uses two fake microphones and checks playback, rejection, mute, billing and hang-up.

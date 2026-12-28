@@ -1,3 +1,4 @@
+import {reference} from "./ui/shared.js";
 import {cardCenter,filterAds,promotion} from "./ui/commerce.js";
 import {cards,marketFee,listingRange} from "./campaigns.js";
 let touched=false;
@@ -116,6 +117,7 @@ let featured = "V6",
   packFilter = "ALL",
   simTab = "home",
   simHistFilter = "all",
+  grade = "",
   filter = "",
   page = 0,
   chat = "",
@@ -354,7 +356,36 @@ async function showSale(cmd,title,body){
   },100);
 }
 
+const failures=new WeakMap(),quotes=new WeakMap();
+function paySlip(state,amount,key,body){
+ const tone=state==="Successful"?"ok":state==="Failed"?"bad":"wait";
+ return `<article class="slip ${tone}"><header>Empire<b>Pay</b> <small>GAME RECEIPT</small></header>
+ <div class="seal">${tone==="ok"?"✓":tone==="bad"?"×":"…"}</div><h3>${state}</h3>
+ <div class="slipSum">${esc(amount)}</div>${row("Reference",reference(key))}${body}<footer>Business Empire · In-game transaction</footer></article>`;
+}
+function paymentError(cmd){
+ const failure=failures.get(cmd);
+ if(!failure)return modal.close();
+ const label=cards.find(c=>c.id===cmd.ref)?.name||find(cmd.ref)?.name||cmd.ref||cmd.op;
+ const rejected=failure.definite;
+ dialog("Empire Pay",paySlip(rejected?"Failed":"Pending",rejected?"No charge":"Settlement unconfirmed",cmd.id,
+ row("Attempted",date(Date.now()))+row("Player",esc(myId(p)))+row("Request",esc(label))+
+ (quotes.get(cmd)||"")+row("Reason",esc(failure.message))+(rejected?"":"<p>Check My Records and the pending request in Profile before retrying.</p>")));
+}
 function dialog(title, s) {
+  if(p&&pending&&/data-act="(hold|commit|equip:[^"]+)"/.test(s)&&!["Sell","listAd","sellAsset","sellVehicle"].includes(pending.side||pending.op)){
+    pending.id??=crypto.randomUUID();
+    const review=document.createElement("template");
+    review.innerHTML=s;
+    const charge=[...review.content.querySelectorAll(".kvRow")].findLast(r=>/total|cost|amount deducted|prepaid including tax/i.test(r.querySelector(".kvKey")?.textContent));
+    if(charge)quotes.set(pending,row("Quoted amount",esc(charge.querySelector(".kvVal")?.textContent)));
+    const a=find(pending.ref),market=d.q?.find(q=>q.id===pending.ref);
+    s=`<article class="deed"><header><b>BE</b><div>EMPIRE REGISTRY<small>Virtual commerce · Game document</small></div></header>
+    <h3>${esc(title)}</h3>${row("Document no.",reference(pending.id))}${row("Issued",date(Date.now()))}
+    ${row("Applicant",esc(p.name)+" · "+esc(myId(p)))}
+    ${a?row("Item",esc(a.name))+row("Class",esc([a.kind,a.tierLabel,a.area,a.size].filter(Boolean).join(" · "))):market?row("Instrument",esc(market.name||market.id)):""}
+    ${s}<footer>Player authorization required · Valid in game only</footer></article>`;
+  }
   modal.classList.toggle("cashDialog",section===5 && app===0);
   modal.innerHTML =
     `<div class="modalHeader"><h2>${title}</h2><small class="modalSync"></small>${button("×", "close", "closeBtn")}</div>` +
@@ -477,7 +508,7 @@ function buildStateSignature(res, me) {
     packFilter,
     simTab,
     simHistFilter,
-    filter,
+    grade,filter,
     page,
     chat,
     offset,
@@ -496,7 +527,7 @@ function buildStateSignature(res, me) {
     me?.own, me?.security?.challenge?.id, me?.security?.challenge?.attempts,
     me?.tax?.frozen,
     me?.tax?.maintenance,
-    me?.sim?.balance,
+    me?.sim?.balance,me?.sim?.prepaid,me?.sim?.usage?.[0]?.t,
     me?.sim?.id,
     me?.sim?.dataMb,
     me?.sim?.ms,
@@ -508,7 +539,7 @@ function buildStateSignature(res, me) {
     res?.directory?.length,
     section === 3 || section===0 ? res?.q?.map((m) => m.quote) : null,
     section === 5 ? [res?.thread?.at(-1)?.t,res?.directory,res?.simPolicy?.usedTodayCount] : null,
-    section === 5 ? res?.calls?.length : null,
+    section === 5 ? res?.calls?.map(c=>[c.id,c.state,c.end]) : null,
     errorLog.length,
     dismissedErrorId,
   ]);
@@ -617,6 +648,10 @@ async function sendSync(x,quiet) {
     }
 
     voice.observe(d, signal, notify);
+    if(!d.calls?.some(c=>!c.end)&&prev?.calls?.some(c=>!c.end)){
+      const done=d.calls.find(c=>c.id===prev.calls.find(v=>!v.end)?.id);
+      if(done)toast("Call · "+done.state);
+    }
     if (
       chat &&
       d.counts[chat] &&
@@ -638,6 +673,7 @@ async function sendSync(x,quiet) {
       savedAction()?.x.id === x.id && e.code!=="ERR_UPDATE_REQUIRED"
     )
       delete localStorage.retry;
+    failures.set(x,e);
     if (!e.definite) failedSync=true;
     if (updateState) return;
     if (e.code === "ERR_DUPLICATE_TAB" && p) {
@@ -653,7 +689,7 @@ async function sendSync(x,quiet) {
 
 async function signal(x) {
   while (busy) await new Promise((r) => setTimeout(r, 80));
-  if (!(await sync(x, true))) throw Error("Call signaling failed");
+  if (!(await sync(x, true))) throw failures.get(x)||Error("Call signaling failed");
 }
 
 function notify(msg) {
@@ -910,7 +946,7 @@ async function render(force = false) {
     }
   } else if (section === 4) {
     const chosen = (tab ? owned(p, vehicles) : vehicles).filter(
-      (a) => matchesFleet(a, filter),
+      (a) => matchesFleet(a, filter) && (!grade||a.tierLabel===grade),
     );
     const activeVeh = chosen.find((v) => v.id === featured) || chosen[0];
     if (activeVeh) featured = activeVeh.id;
@@ -940,7 +976,7 @@ async function render(force = false) {
     p,
     now,
     tab,
-    filter,
+    grade,filter,
     page,
     app,
     payTab,
@@ -1196,7 +1232,7 @@ function detail(id) {
                     (readyRent || o.tenant
                       ? row("Accrued Rent Ready", `<span data-rent="${id}" class="num pos">+${money(readyRent)} WC</span>`)
                       : "")
-                  : row("Registration", "BE-" + esc((o.receipt || id).slice(-8))) +
+                  : row("Registration", "BE-" + reference(o.receipt || id).slice(-9)) +
                     row("Condition", `<span class="num">${Math.round(o.condition ?? 100)}%</span>`) +
                     `<div class="actionCluster" style="margin:8px 0;">` +
                     ((o.condition ?? 100) < 100 ? button(icon("Wrench") + "Service & Repair", "repairVehicle:" + id, "btnGhost") : "") +
@@ -1229,8 +1265,8 @@ function checkout(op, ref) {
       : "";
   dialog(
     a.kind === "Property" ? "Property Purchase Agreement" : "Purchase Agreement",
-    row(esc(a.name), ref) +
-      row("Holder", `${esc(p.name)} · ${esc(myId(p))}`) +
+    row("Catalog code", ref) +
+      row("Payment",u.c+" wallet") +
       row("Base Price", `<span class="num">${money(baseCents)} ${u.c}</span>`) +
       row(`Purchase Tax (${(taxRate * 100).toFixed(1).replace(".0", "")}%)`, `<span class="num">${money(taxCents)} ${u.c}</span>`) +
       row("Total Payable", `<strong class="num goldText">${money(totalCents)} ${u.c}</strong>`) +
@@ -1261,17 +1297,17 @@ function receipt(id) {
         : l.isTaxReceipt
           ? "Official Tax Receipt"
           : "Transaction Receipt",
+    paySlip("Successful",l.prepaidDebit?"−"+money(l.prepaidDebit)+" prepaid":(l.delta>0?"+":"")+money(l.delta)+" "+l.c,l.txId||l.id,
     row("Settled", date(l.t)) +
       (l.prepaidCredit?row("Prepaid credit","+"+money(l.prepaidCredit)):"")+
       (l.prepaidDebit?row("Prepaid debit","−"+money(l.prepaidDebit)):"")+
-      (l.txId ? row("Transaction ID", `<span class="num goldText">${esc(l.txId)}</span>`) : "") +
-      row("Receipt ID", `<span class="num">${esc(l.id)}</span>`) +
+
       row("Holder", `<span class="num">${esc(myId(p))}</span>`) +
       row("Item", esc(l.label)) +
       (l.destination ? row("Destination", esc(l.destination)) : "") +
       (l.recipientName ? row("Recipient", `${esc(l.recipientName)} (${esc(l.recipientUid)})`) : "") +
       (l.senderName ? row("Sender", `${esc(l.senderName)} (${esc(l.senderUid)})`) : "") +
-      row("Reference", esc(l.ref || l.id)) +
+
       (l.baseCents !== undefined
         ? row("Base Amount", `<span class="num">${money(l.baseCents)} ${esc(l.c)}</span>`)
         : "") +
@@ -1286,7 +1322,7 @@ function receipt(id) {
       (l.credit ? row("Received",money(l.credit)+" "+l.toCur):"")+
       (l.profitWC ? row("Realized gain",money(l.profitWC)+" WC"):"")+
       (l.taxType ? row("Tax Classification", esc(l.taxType)) : "") +
-      (a?.kind === "Vehicle" ? row("Plate", "BE-" + id.slice(-8)) : "") +
+      (a?.kind === "Vehicle" ? row("Plate", "BE-" + reference(id).slice(-9)) : "") +
       (l.shifts
         ? row("Gross / Costs", `${l.gross} / ${l.expense}`) +
           row("Occupied Shifts", String(l.occupied)) +
@@ -1295,7 +1331,7 @@ function receipt(id) {
             : "") +
           (l.changes ? `<p class="mutedProse">${esc(l.changes)}</p>` : "")
         : "") +
-      (l.quantity ? row("Unit Price", `<span class="num">${money(l.unit)} ${l.c}</span>`) : ""),
+      (l.quantity ? row("Unit Price", `<span class="num">${money(l.unit)} ${l.c}</span>`) : "")),
   );
 }
 
@@ -1342,7 +1378,7 @@ function go(i) {
   section = i;
   tab = 0;
   if (i === 5) app = -1;
-  filter = chat = "";
+  grade = filter = chat = "";
   page = offset = 0;
   if (modal.open) modal.close();
   document.querySelector("main")?.scrollTo(0,0);
@@ -1356,6 +1392,8 @@ async function act(action, source) {
     pending = null;
     return modal.close();
   }
+  if(op==="grade"){grade=id;queryText=priceOrder="";return render(true)}
+  if(op==="baz"){$("#adKind").value=id;return filterAds()}
   if (op === "toggleMask") {
     hideBalance = !hideBalance;
     return render(true);
@@ -1449,7 +1487,7 @@ async function act(action, source) {
   if(op==="fleet"){queryText="";filter=id; featured="";return render(true)}
   if (op === "cycle") {
     const list = (tab ? owned(p, vehicles) : vehicles).filter(
-      (a) => matchesFleet(a, filter),
+      (a) => matchesFleet(a, filter) && (!grade||a.tierLabel===grade),
     );
     if (!list.length) return;
     const index = Math.max(
@@ -1505,6 +1543,7 @@ async function act(action, source) {
   }
   if (op === "confirmLogout") {
     modal.close();
+    if(d.calls?.some(c=>!c.end))await voice.control("end").catch(voice.stop);
     voice.stop();
     go(0);
     return local ? sync({ op: "logout" }) : auth.logout();
@@ -1523,10 +1562,17 @@ async function act(action, source) {
   if(op==="cards")return dialog("Credit cards",cardCenter(p));
   if(op==="chooseCard"){
     const card=cards.find(v=>v.id===id);
-    return dialog(card.name+" card",row("Cost",p.cards?.[id]?"Owned":card.price+" "+card.c)+button("Confirm & equip","equip:"+id,"btnPrimary"));
+    pending={op:p.cards?.[id]?"cardEquip":"cardBuy",ref:id};
+    return dialog(card.name+" card",row("Required deposit",card.min.toLocaleString()+" BC")+row("Daily tax saving",+(card.discount*100).toFixed(1)+"%")+row("Profit bonus",card.profit/10+"%")+row("Cost",p.cards?.[id]?"Owned":card.price.toLocaleString("en-US")+" "+card.c)+button("Confirm & equip","equip:"+id,"btnPrimary"));
   }
   if(op==="equip"){
-    if(await sync({op:p.cards?.[id]?"cardEquip":"cardBuy",ref:id}))dialog("Credit cards",cardCenter(p));
+    const cmd=pending;
+    if(!cmd||cmd.ref!==id)return;
+    pending=null;
+    if(await sync(cmd)){
+      if(cmd.op==="cardBuy")receipt(cmd.id);
+      else dialog("Credit cards",cardCenter(p));
+    }else paymentError(cmd);
     return;
   }
   if(op==="launchReview")return dialog("Activate for all players?",'<p>Three consecutive 24-hour periods begin immediately. Cannot restart while active.</p>'+button("Start cashback","launchNow","btnPrimary"));
@@ -1544,13 +1590,13 @@ async function act(action, source) {
     if(!ad)return toast("Listing no longer available");
     if(op==="unlist"){await sync({op:"cancelAd",listing:id,ref:ad.ref});return}
     pending={op:"buyAd",listing:id,to:ad.owner,ref:ad.ref,qty:ad.qty};
-    return dialog("Marketplace checkout",row("Asset",esc(find(ad.ref).name))+row("Total",ad.qty+" "+ad.c)+row("Minimum condition",ad.floor+"%")+
+    return dialog("Marketplace checkout",row("Seller",d.directory?.some(u=>u.uid===ad.owner)?playerName(d,ad.owner):"Player "+reference(ad.owner))+row("Buyer fee","0 "+ad.c)+row("Total",ad.qty+" "+ad.c)+row("Minimum condition",ad.floor+"%")+
      '<p>Player resale is locked after purchase. Daily ownership tax follows the asset.</p>'+button("Confirm purchase","commit","btnPrimary"));
   }
   if(op==="prepay"){
     const a=find(id),total=a.price*100+Math.round(a.price*100*.025);
     pending={op:"buy",ref:id,prepaid:true};
-    return dialog("Pay with prepaid",row("Package",esc(a.name))+row("Prepaid including tax",money(total))+button("Confirm","commit","btnPrimary"));
+    return dialog("Pay with prepaid",row("Package price",a.price+" prepaid")+row("Tax (2.5%)",money(total-a.price*100))+row("Prepaid including tax",money(total))+button("Confirm","commit","btnPrimary"));
   }
   if(op==="goals")return dialog("Daily goals",goals(p,d));
   if(op==="badge"){
@@ -1594,7 +1640,7 @@ async function act(action, source) {
   if (op === "tab") {
     queryText=priceOrder="";
     tab = i;
-    filter = "";
+    grade = filter = "";
     page = 0;
   }
   if (op === "older" || op === "newer") {
@@ -1635,7 +1681,7 @@ async function act(action, source) {
       notify("Transaction settled");
       receipt(cmd.id);
     } else if (modal.open) {
-      modal.close();
+      paymentError(cmd);
     }
     return;
   }
@@ -1833,10 +1879,12 @@ async function act(action, source) {
     return;
   }
   if (op === "dial") {
+    if(!p.sim||!p.sim.ms)return toast("Activate a SIM package with voice minutes first");
     toast("Requesting microphone and connecting…");
     return voice.dial(id, signal).catch((err) => {
-      reportError(err, "Voice", "Dial failed");
-      throw err;
+      const message=err.name==="NotAllowedError"?"Allow microphone access in browser settings to call.":err.message;
+      reportError(err,"Voice","Dial failed");
+      toast(message);
     });
   }
   if (op === "voice") return voice.control(id);
@@ -1884,9 +1932,9 @@ document.onsubmit = async (e) => {
   const f = e.target,
     x = { op: f.dataset.op, ...Object.fromEntries(new FormData(f)) };
   if(x.op==="phoneDial"){
-    const hits=others(d,p).filter(u=>dirId(u)===x.number||u.simId===x.number);
-    if(hits.length!==1)return toast("Check the 9-digit UID or SIM number");
-    return act("dial:"+hits[0].uid).catch(()=>{});
+    if(!/^\d{9}$/.test(x.number)||[p.sim?.id,myId(p)].includes(x.number))return toast("Enter another player's 9-digit number");
+    // The server resolves the latest number even when a new SIM has not reached the directory yet.
+    return act("dial:"+x.number);
   }
   if (x.toManual?.trim()) x.to = x.toManual.trim();
   delete x.toManual;
@@ -2205,6 +2253,7 @@ else
             .catch((err) => reportError(err, "Preferences"));
           sync();
         } else {
+          voice.stop();
           d = p = null;
           lastStageSignature = "";
           login();

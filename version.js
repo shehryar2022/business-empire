@@ -1,5 +1,5 @@
 export const APP_VERSION = "1.0.0";
-export const UPDATE_NOTES = "Player marketplace, ten Empire cards, BC prepaid, market charts and admin cashback.";
+export const UPDATE_NOTES = "SIM voice calls, accurate minute billing, 61 new assets, Marketplace, Credit Cards and Empire Pay receipts.";
 export function getMinVersion() {
   return APP_VERSION;
 }

@@ -1,24 +1,25 @@
-import {button,esc,money,row,find,date,form} from "./shared.js";
+import {icon,art,button,esc,money,row,find,date,form} from "./shared.js";
 import {cards,activeCard,listingRange,rewards,dayMs,needMs} from "../campaigns.js";
 import {resale} from "../economy.config.js";
 export function marketplace(d,p){
- const listings=d.listings||[];
+ const listings=d.listings||[],count=listings.filter(l=>l.owner===p.uid).length;
  const eligible=Object.values(p.own).filter(o=>{
   const a=find(o.id);
   return a&&!o.traded&&!o.listing&&!o.end&&!o.arrears&&o.paidCurrency===a.c&&resale(a,o);
  });
  const offers=listings.map(l=>{
   const a=find(l.ref),mine=l.owner===p.uid;
-  return `<article class="marketAd" data-name="${esc(a.name.toLowerCase())}" data-kind="${a.kind}" data-own="${mine}" data-price="${l.qty}" data-time="${l.t}" data-currency="${l.c}"><small>${mine?"MY LISTING":a.kind} · ${l.ref}</small><h3>${esc(a.name)}</h3><strong>${l.qty.toLocaleString()} ${l.c}</strong><p>Condition ≥ ${l.floor}% ${a.driver?"· Level "+l.level:""}</p>${mine?button("Edit","adEdit:"+l.ref)+button("Cancel listing","unlist:"+l.key):button("Review purchase","adBuy:"+l.key,"btnPrimary")}</article>`;
+  return `<article class="marketAd" data-name="${esc(a.name.toLowerCase())}" data-kind="${a.kind}" data-own="${mine}" data-price="${l.qty}" data-time="${l.t}" data-currency="${l.c}">${art(a)}<small>${mine?"MY LISTING":a.kind} · ${l.ref}</small><h3>${esc(a.name)}</h3><strong>${l.qty.toLocaleString()} ${l.c}</strong><p>Condition ≥ ${l.floor}% ${a.driver?"· Level "+l.level:""}</p>${mine?button("Edit","adEdit:"+l.ref)+button("Cancel listing","unlist:"+l.key):button("Review purchase","adBuy:"+l.key,"btnPrimary")}</article>`;
  }).join("");
- return `<section class="bazaar"><small>PLAYER EXCHANGE</small><h2>Marketplace</h2>
+ return `<section class="bazaar"><header class="bazHead"><span><small>EMPIRE / LOCAL EXCHANGE</small><h2>Marketplace</h2></span><b>${count}/3 listed</b></header>
+ <div class="bazCats">${[["","All"],["Vehicle","Motors"],["Property","Homes"],["Business","Stores"],["mine","My ads"]].map(([k,name],i)=>button('<i>'+icon(["Store","Car","House","Briefcase","User"][i])+'</i>'+name,"baz:"+k,"bazCat")).join("")}</div>
  <p>Google accounts · 3 listings · 50–150% · Seller fee 2.5% · One player transfer per asset. Dealer resale stays available.</p>
  <details><summary>List an asset · ${eligible.length} available</summary>${eligible.map(o=>button(esc(find(o.id).name),"adEdit:"+o.id,"btnGhost fullWidth")).join("")||"Buy an eligible asset first. Clear arrears and finish upgrades before listing."}</details>
  <input id="adSearch" type="search" placeholder="Search listings" aria-label="Search listings">
  <div class="actionCluster"><select id="adKind" aria-label="Category"><option value="">All categories</option><option>Business</option><option>Property</option><option>Vehicle</option><option value="mine">My listings</option></select>
  <select id="adCurrency" aria-label="Currency"><option value="">All currencies</option><option>BC</option><option>WC</option></select>
  <select id="adOrder" aria-label="Order"><option value="0">Newest</option><option value="1">Lowest price</option><option value="-1">Highest price</option></select></div>
- <div id="adGrid">${offers}</div><p id="noAds" ${offers?"hidden":""}>No matching listings yet.</p>
+ <div id="adGrid">${offers}</div><p id="noAds" ${offers?"hidden":""}>No listings here yet. Try another category or list your first asset.</p>
  <h3>Purchases &amp; sales</h3>${d.deals.map(l=>button(esc(l.label)+" · "+money(l.delta)+" "+l.c,"receipt:"+l.id,"btnGhost fullWidth")).join("")||"No deals yet."}</section>`;
 }
 export function filterAds(){
@@ -32,6 +33,7 @@ export function filterAds(){
   grid.append(a);
  }
  el("noAds").hidden=n>0;
+ document.querySelectorAll(".bazCat").forEach(b=>b.classList.toggle("selected",b.dataset.act==="baz:"+k));
 }
 export function cardCenter(p){
  const active=activeCard(p);

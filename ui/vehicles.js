@@ -1,11 +1,13 @@
+import {gradeTabs, reference} from "./shared.js";
 import {discover} from "./shared.js";
 import { vehicles } from "../catalog.js";
 import { getPurchaseTaxRate } from "../economy.config.js";
 import { matchesFleet, icon, esc, button, row, blank, tabs, box, art, owned } from "./shared.js";
 
-export function renderVehicles({ p, tab, filter, featured, isMobile }) {
+export function renderVehicles({ grade="", p, tab, filter, featured, isMobile }) {
   const list = tab ? owned(p, vehicles) : vehicles;
-  const chosen = list.filter((a) => matchesFleet(a,filter));
+  const fleet=list.filter(a=>matchesFleet(a,filter));
+  const chosen=fleet.filter(a=>!grade||a.tierLabel===grade);
   const a = chosen.find((v) => v.id === featured) || chosen[0];
   const filters = [...new Set(list.map((v) => v.category))];
   const ownVeh = a ? p.own[a.id] : null;
@@ -14,6 +16,7 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
 
   const toolbar = `<div class="sectorToolbar glassPanel">
     ${tabs(["Showroom · " + vehicles.length, "My Garage · " + owned(p, vehicles).length], tab)}
+    ${gradeTabs(fleet,grade)}
     <div class="fleetModes">${[["","All"],["Cars","Cars"],["Motorcycles","Bikes"],["Airplanes","Planes"]].map(([key,label])=>button(label+" "+list.filter(v=>matchesFleet(v,key)).length,"fleet:"+key,"chipBtn "+(filter===key?"active":""))).join("")}</div>
   </div>`;
 
@@ -51,7 +54,7 @@ export function renderVehicles({ p, tab, filter, featured, isMobile }) {
         <div>
           ${row("Asking price", `<span class="num">${a.price.toLocaleString()} ${a.c}</span>`)}
           ${row("Purchase tax", `<span class="num">${+(pTax.rate * 100).toFixed(2)}%</span>`)}
-          ${ownVeh ? row("Status", `<span class="pos">Registered · BE-${esc((ownVeh.receipt || a.id).slice(-8))}</span>`) : ""}
+          ${ownVeh ? row("Status", `<span class="pos">Registered · BE-${reference(ownVeh.receipt || a.id).slice(-9)}</span>`) : ""}
           ${ownVeh ? row("Condition Wear", `<span class="num">${cond}%</span>`) : ""}
         </div>
         <div class="actionCluster">

@@ -1,3 +1,4 @@
+import {gradeTabs, reference} from "./shared.js";
 import {discover} from "./shared.js";
 import { houses } from "../catalog.js";
 import { ECONOMY_CONFIG, getPurchaseTaxRate } from "../economy.config.js";
@@ -113,17 +114,19 @@ function renderPropertyCard(a, p, now, isSelected) {
   </article>`;
 }
 
-export function renderProperties({ p, tab, filter, selectedProp, now, isMobile }) {
+export function renderProperties({ grade="", p, tab, filter, selectedProp, now, isMobile }) {
   const ownProp = owned(p, houses);
   const occupied = ownProp.filter((a) => p.own[a.id]?.tenant).length;
   const ready = totalAccruedRent(p, now);
   const baseList = tab === 1 ? ownProp : houses;
   const cats = [...new Set(baseList.map((a) => a.category))];
-  const filtered = baseList.filter((a) => !filter || a.category === filter);
+  const group=baseList.filter(a=>!filter||a.category===filter);
+  const filtered=group.filter(a=>!grade||a.tierLabel===grade);
   const spotlight = filtered.find((a) => a.id === selectedProp) || filtered[0];
 
   const toolbar = `<small class="earnNote">Offline rent 20% · 24h cap · Full daily tax</small><div class="sectorToolbar glassPanel">
     ${tabs(["Property Market · " + houses.length, "My Properties · " + ownProp.length], tab)}
+    ${gradeTabs(group,grade)}
     <div class="kpiStrip">
       <div><small>Occupied</small><strong class="num">${occupied} / ${ownProp.length}</strong></div>
       <div><small>Rent Ready</small><strong class="num pos" data-rent="all">+${money(ready)} WC</strong></div>

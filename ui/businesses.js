@@ -1,3 +1,4 @@
+import {gradeTabs, reference} from "./shared.js";
 import {discover} from "./shared.js";
 import { businesses, upgrade } from "../catalog.js";
 import {
@@ -112,9 +113,9 @@ function businessStageHtml(d, p, a) {
   </article>`;
 }
 
-export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
+export function renderBusinesses({ grade="", d, p, tab, selectedBiz, isMobile }) {
   const ownBiz = ownedAllBusinesses(p);
-  const list = tab === 1 ? ownBiz : businesses;
+  const list = tab === 1 ? ownBiz : businesses.filter(a=>!grade||a.tierLabel===grade);
   const active = list.find((a) => a.id === selectedBiz) || list[0];
   const readyProfit = totalCollectableProfit(p);
   const operating = ownBiz.filter((a) => !p.own[a.id]?.paused).length;
@@ -122,6 +123,7 @@ export function renderBusinesses({ d, p, tab, selectedBiz, isMobile }) {
 
   if(!tab) return `<div class="${isMobile?"mobSectionStack":"workspaceShell"} ventures"><small class="earnNote">Offline profit 20% · 24h cap · Full daily tax</small>
  ${tabs(["Marketplace · "+list.length,"My stores · "+ownBiz.length],tab)}
+ ${gradeTabs(businesses,grade)}
  ${discover("Venture Market","Search stores or sectors",list.length)}
  <div class="shopGrid">${list.map(a=>`<button class="shopItem" data-price="${a.sortBC}" data-listing="${esc(a.name+" "+a.category)}" data-act="detail:${a.id}">
  ${art(a)}<small>${esc(a.category)} · ${a.tierLabel}</small><strong>${esc(a.name)}</strong>

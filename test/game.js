@@ -74,13 +74,13 @@ test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negativ
   assert.ok(act().taxReceipts.length >= 1);
 });
 
-test("2. Catalog verification: 18 businesses, 6 property categories, 6 vehicle categories", () => {
-  assert.equal(businesses.length, 18);
+test("2. Catalog verification: 38 businesses, 6 property categories, 6 vehicle categories", () => {
+  assert.equal(businesses.length, 38);
   const propCats = new Set(houses.map((h) => h.category));
   assert.equal(propCats.size, 6);
   const vehCats = new Set(vehicles.map((v) => v.category));
   assert.equal(vehCats.size, 6);
-  assert.equal(vehicles.length, 64);
+  assert.equal(vehicles.length, 85);
 });
 
 test("3. Business shifts accrue uncollected profit; manual collectProfit pays strictly in WC; 1..10 upgrades (no XP/Rank)", () => {
@@ -653,7 +653,7 @@ test("All listed assets have local artwork and a server-priced purchase",async()
     assert.ok(paid.own[a.id]);
     assert.throws(()=>buy(a.id));
   }
-  assert.equal(ids.size,99);
+  assert.equal(ids.size,160);
 });
 
 test("Repeated reads and daily settlement agree to the cent",()=>{
@@ -701,11 +701,11 @@ test("Repeated payment acknowledgement does not spend again or consume rate quot
 });
 
 test("Fleet sizes and BC-only package repricing",()=>{
-  assert.deepEqual(["Cars","Motorcycles","Airplanes"].map(x=>vehicles.filter(v=>v.category.endsWith(x)).length),[21,22,21]);
+  assert.deepEqual(["Cars","Motorcycles","Airplanes"].map(x=>vehicles.filter(v=>v.category.endsWith(x)).length),[29,29,27]);
   for(const [id,amount] of Object.entries({W00:22500,W01:37500,M00:75000,WR_BC:33000,MR_BC:102000,RW_BC:27000,RM_BC:112500,D00:3000,W02:500,M01:2000,M02:4000,WR_WC:650,MR_WC:3000}))assert.equal(assets.find(a=>a.id===id).price,amount,id);
 });
 
-test("Two unverified guests, all 99 listings each, exact charges, independent clocks, ledger and WC collection",()=>{
+test("Two unverified guests, all 160 listings each, exact charges, independent clocks, ledger and WC collection",()=>{
  const {act,p,advance,db}=fixture();
  for(const uid of [A,B]){
    const guest=(op,detail={})=>act(op,detail,uid,false);
@@ -721,14 +721,14 @@ test("Two unverified guests, all 99 listings each, exact charges, independent cl
      assert.equal(before-out.me[a.c],base+Math.round(base*receipt.taxRate));
      assert.ok(receipt.taxCents>0);
    }
-   assert.equal(Object.keys(p(uid).own).length,99);
-   if(uid===A)advance(30-33/60);
+   assert.equal(Object.keys(p(uid).own).length,160);
+   if(uid===A)advance(30-66/60);
  }
  const eligible=[...businesses,...houses].filter(a=>a.c==="WC").length;
  const before=[p(A).BE,p(B).BE];
- advance(1409);
+ advance(1408);
  assert.equal(act("view",{},A,false).me.BE,before[0]);
- advance(1);
+ advance(2);
  for(const [idx,uid] of [A,B].entries()){
    const guest=(op,detail={})=>act(op,detail,uid,false);
    if(idx){
@@ -796,7 +796,7 @@ test("Crypto partial sales return basis and convert only after-fee profit to WC"
  assert.throws(()=>act("trade",{ref:id,quote,side:"Buy",qty:5000}),/limit/);
 });
 
-test("99 purchases: native refund, 5s server approval, duplicate suppression, no BE liquidation",()=>{
+test("160 purchases: native refund, 5s server approval, duplicate suppression, no BE liquidation",()=>{
  for(const a of [...businesses,...houses,...vehicles]){
   const {act,p,advance,buy}=fixture();
   p()[a.c]=1e10;
@@ -993,10 +993,10 @@ test("10 cards, exact debits, single active benefit, no repeat free claim",()=>{
  const start=p().BC;
  for(let i=0;i<10;i++)act("cardBuy",{ref:"card"+i});
  assert.equal(Object.keys(p().cards).length,10);
- assert.equal(p().BC,start-1270000);
+ assert.equal(p().BC,start-28000000);
  assert.throws(()=>act("cardBuy",{ref:"card0"}));
  assert.throws(()=>act("cardBuy",{ref:"card10"}));
- assert.equal(p().WC,1e8-3900000);assert.equal(p().BE,1e8-39000);
+ assert.equal(p().WC,1e8-4050000);assert.equal(p().BE,1e8-10700);
  act("deposit",{qty:200000});
  const before=p().BC;
  advance(60);
@@ -1055,4 +1055,57 @@ test("Crown card bonus respects eligibility and never multiplies losses",()=>{
  const base=run(false),vip=run(true);
  assert.equal(vip[1],base[1]-Math.floor(base[1]*.08));
  assert.ok(vip[0]>base[0]&&vip[0]<base[0]*1.025);
+});
+
+test("Expansion: every purchase settles once at the displayed rate with stable ownership",()=>{
+ const all=[...businesses,...houses,...vehicles];
+ assert.equal(new Set(all.map(a=>a.name)).size,160);
+ assert.equal(new Set(all.map(a=>a.id)).size,160);
+ for(const group of [businesses,houses,vehicles]){
+  assert.equal(new Set(group.map(a=>a.tierLabel)).size,3);
+  for(const a of group.slice(group===vehicles?64:group===houses?17:18)){
+   const {buy,p}=fixture(), id=randomUUID();
+   const base=a.price*100,total=base+Math.round(getPurchaseTaxRate(a).rate*base);
+   p()[a.c]=total+100;
+   for(let i=0;i<2;i++){
+    const out=buy(a.id,{id}).me;
+    assert.equal(out[a.c],100,a.name);
+    assert.equal(out.own[a.id].receipt,id);
+   }
+   if(a.driver||a.rent)assert.ok((a.gross||a.rent)>a.cost);
+  }
+ }
+});
+
+test("Calls spanning SIM expiry use earliest minutes without overcharging the next package",()=>{
+ const {p,buy,act,advance,now}=fixture();
+ for(const uid of [A,B]){
+  buy("S0",{},uid);buy("D00",{},uid);
+ }
+ const ref=act("dial",{to:p(B).sim.id,sdp:"offer"}).calls[0].id;
+ act("answer",{ref,sdp:"answer"},B);
+ act("connected",{ref});act("connected",{ref},B);
+ const start=now(),pack=p().sim.packages[0];
+ p().sim.packages.push({...pack,uid:"next",ms:60000});
+ pack.expiresAt=start+2000;
+ advance(6/60);
+ const end=act("end",{ref});
+ assert.equal(end.calls[0].billedMs,6000);
+ assert.equal(end.me.sim.ms,56000);
+ assert.equal(p(B).sim.ms,1194000);
+ assert.equal(p(B).sim.usage.filter(x=>x.category==="call").length,1);
+});
+
+test("Dropped voice session stops at last mutual heartbeat and never bills ringing",()=>{
+ const {p,buy,act,advance}=fixture();
+ for(const uid of [A,B]){buy("S0",{},uid);buy("D00",{},uid)}
+ const ref=act("dial",{to:B,sdp:"offer"}).calls[0].id;
+ advance(40/60);
+ act("answer",{ref,sdp:"answer"},B);
+ advance(8/60);
+ act("connected",{ref});act("connected",{ref},B);
+ advance(30/60);
+ const call=act().calls[0];
+ assert.equal(call.state,"Ended");assert.equal(call.billedMs,15000);
+ assert.equal(p(A).sim.ms,p(B).sim.ms);assert.equal(p(A).sim.ms,1185000);
 });

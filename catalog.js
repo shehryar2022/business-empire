@@ -28,6 +28,26 @@ export const businesses = [
   ["Motorway Fuel", 158000, 2100, 1400, "Fuel stops", 7, "Energy", "Premium"],
   ["Marina Resort", 870000, 9910, 6010, "Room nights", 9, "Hospitality", "Luxury"],
   ["Sunbelt Solar", 2100000, 21600, 12600, "Grid supply", 5, "Energy", "Luxury"],
+  ["Saffron Biryani", 9600, 110, 62, "Orders", 3, "Food", "Normal"],
+  ["Ink Print Studio", 13900, 113, 63, "Sessions", 4, "Design", "Normal"],
+  ["Mobile Repair Lab", 16600, 116, 64, "Repairs", 5, "Technology", "Normal"],
+  ["Flower Cart", 19100, 119, 65, "Bouquets", 6, "Retail", "Normal"],
+  ["Northside Laundry", 24800, 122, 66, "Loads", 7, "Services", "Normal"],
+  ["Book Nook", 30200, 125, 67, "Books", 8, "Retail", "Normal"],
+  ["Falooda Bar", 35800, 128, 68, "Drinks", 9, "Food", "Normal"],
+  ["Citrus Wholesalers", 55400, 131, 69, "Crates", 3, "Wholesale", "Premium"],
+  ["Blue Line Courier", 72000, 134, 70, "Deliveries", 4, "Logistics", "Premium"],
+  ["Paws Pet Care", 89000, 137, 71, "Visits", 5, "Services", "Premium"],
+  ["Apex Dental Studio", 123000, 140, 72, "Patients", 6, "Healthcare", "Premium"],
+  ["Skyline Cinema", 173000, 143, 73, "Tickets", 7, "Entertainment", "Premium"],
+  ["Textile Works", 224000, 146, 74, "Rolls", 8, "Manufacturing", "Premium"],
+  ["Fresh Cold Storage", 296000, 149, 75, "Pallets", 9, "Logistics", "Premium"],
+  ["Delta Freight Yard", 425000, 152, 76, "Containers", 3, "Logistics", "Luxury"],
+  ["Oasis Water Park", 565000, 155, 77, "Admissions", 4, "Entertainment", "Luxury"],
+  ["Amber Grand Hotel", 730000, 158, 78, "Nights", 5, "Hospitality", "Luxury"],
+  ["Indus Wind Farm", 980000, 161, 79, "Kilowatts", 6, "Energy", "Luxury"],
+  ["Cloudline Data Centre", 1350000, 164, 80, "Contracts", 7, "Technology", "Luxury"],
+  ["Harbour Cruise Line", 1850000, 167, 81, "Cabins", 8, "Travel", "Luxury"],
 ].map(([name, price, gross, cost, driver, risk, category, tier], i) => {
   const id = "B" + (i < 10 ? i : i + 8);
   const listing=ticket(id,price,false);
@@ -37,14 +57,14 @@ export const businesses = [
     name,
     category,
     tier: tier.toLowerCase(),
-    tierLabel: tier,
+    tierLabel: ({Normal:"Budget",Premium:"Medium",Luxury:"Premium"})[tier],
     ...listing,
     gross: roundMoney(gross*scale),
     cost: roundMoney(cost*scale),
     driver,
     risk,
     kind: "Business",
-    image: id,
+    image: ["B3", "B2", "B7", "B18", "B20", "B2", "B1", "B4", "B6", "B20", "B5", "B8", "B6", "B4", "B6", "B24", "B24", "B25", "B7", "B24"][i-18] || id,
   };
 });
 
@@ -156,6 +176,26 @@ export const houses = [
   ["Cloud Nine", "Apartments", "Clifton", "Penthouse", 580000, 1943, 464, "Skyline rooftop garden", "luxury"],
   ["Port Depot", "Commercial Properties", "Korangi", "2 loading bays", 225000, 754, 180, "Industrial freight hub", "premium"],
   ["Marina Arcade", "Commercial Properties", "Seaview", "9 shops", 1240000, 4154, 992, "Waterfront retail strip", "luxury"],
+  ["Neem Cottage", "Budget Houses", "Lahore", "1 bed \u00b7 550 sq ft", 12700, 44, 11, "Courtyard access", "normal"],
+  ["Gulshan Flat", "Apartments", "Karachi", "1 bed \u00b7 730 sq ft", 17000, 45, 12, "Quiet corner unit", "normal"],
+  ["Canal Bungalow", "Budget Houses", "Multan", "1 bed \u00b7 910 sq ft", 19700, 46, 13, "Private terrace", "normal"],
+  ["Ravi Terrace", "Budget Houses", "Islamabad", "1 bed \u00b7 1090 sq ft", 22200, 47, 14, "Gated entry", "normal"],
+  ["Garden Annex", "Budget Houses", "Rawalpindi", "2 bed \u00b7 1270 sq ft", 27900, 48, 15, "Garden view", "normal"],
+  ["Clifton Studio", "Apartments", "Lahore", "2 bed \u00b7 1450 sq ft", 33300, 49, 11, "Courtyard access", "normal"],
+  ["Cedar Duplex", "Standard Houses", "Karachi", "2 bed \u00b7 1630 sq ft", 38900, 50, 12, "Quiet corner unit", "normal"],
+  ["Crescent Townhouse", "Standard Houses", "Multan", "2 bed \u00b7 1810 sq ft", 58500, 51, 13, "Private terrace", "premium"],
+  ["Midtown Suites", "Apartments", "Islamabad", "3 bed \u00b7 1990 sq ft", 75100, 52, 14, "Gated entry", "premium"],
+  ["Lakeview Court", "Standard Houses", "Rawalpindi", "3 bed \u00b7 2170 sq ft", 92100, 53, 15, "Garden view", "premium"],
+  ["Orchid Villa", "Premium Houses", "Lahore", "3 bed \u00b7 2350 sq ft", 126100, 54, 11, "Courtyard access", "premium"],
+  ["Hillcrest Residence", "Premium Houses", "Karachi", "3 bed \u00b7 2530 sq ft", 176100, 55, 12, "Quiet corner unit", "premium"],
+  ["Trade Square", "Commercial Properties", "Multan", "14 offices", 227100, 56, 13, "Private terrace", "premium"],
+  ["Pearl Apartments", "Apartments", "Islamabad", "4 bed \u00b7 2890 sq ft", 299100, 57, 14, "Gated entry", "premium"],
+  ["Bayview Manor", "Premium Houses", "Rawalpindi", "4 bed \u00b7 3070 sq ft", 428100, 58, 15, "Garden view", "luxury"],
+  ["Sandstone Estate", "Luxury Houses", "Lahore", "4 bed \u00b7 3250 sq ft", 568100, 59, 11, "Courtyard access", "luxury"],
+  ["Palm Penthouse", "Apartments", "Karachi", "5 bed \u00b7 3430 sq ft", 733100, 60, 12, "Quiet corner unit", "luxury"],
+  ["Ember Heights", "Commercial Properties", "Multan", "19 offices", 983100, 61, 13, "Private terrace", "luxury"],
+  ["Crown Galleria", "Commercial Properties", "Islamabad", "20 offices", 1353100, 62, 14, "Gated entry", "luxury"],
+  ["Seaside Palace", "Luxury Houses", "Rawalpindi", "5 bed \u00b7 3970 sq ft", 1853100, 63, 15, "Garden view", "luxury"],
 ].map(([name, category, area, size, price, rent, cost, desc, tier], i) => {
   const id = "P" + (i < 9 ? i : i + 8);
   const listing=ticket(id,price,tier==="normal");
@@ -164,7 +204,7 @@ export const houses = [
     name,
     category,
     tier,
-    tierLabel: tier[0].toUpperCase() + tier.slice(1),
+    tierLabel: ({normal:"Budget",premium:"Medium",luxury:"Premium"})[tier],
     area,
     size,
     ...listing,
@@ -174,7 +214,7 @@ export const houses = [
     desc,
     kind: "Property",
     id,
-    image: id,
+    image: ["P0", "P17", "P1", "P2", "P0", "P17", "P3", "P4", "P18", "P4", "P5", "P6", "P24", "P18", "P7", "P8", "P19", "P24", "P24", "P8"][i-17] || id,
   };
 });
 
@@ -257,6 +297,27 @@ export const vehicles = [
   ["Dassault Falcon 8X", 13300000, "Trijet", "Dealer stock", "Airplanes", "luxury"],
   ["Global 7500", 17900000, "Long-range jet", "Dealer stock", "Airplanes", "luxury"],
   ["Boeing Business Jet", 25200000, "VIP airliner", "Dealer stock", "Airplanes", "luxury"],
+  ["Kia Picanto AT", 18700, "City hatch", "Dealer stock", "Budget Cars", "normal"],
+  ["Daihatsu Mira X", 20700, "Compact", "Dealer stock", "Budget Cars", "normal"],
+  ["Nissan Dayz", 23100, "Kei car", "Dealer stock", "Budget Cars", "normal"],
+  ["Proton Saga Ace", 32500, "Sedan", "Dealer stock", "Standard Cars", "normal"],
+  ["Peugeot 2008", 82000, "Crossover", "Dealer stock", "Premium Cars", "premium"],
+  ["Hyundai Sonata N Line", 126000, "Sport sedan", "Dealer stock", "Premium Cars", "premium"],
+  ["Audi RS 6 Avant", 510000, "Performance wagon", "Dealer stock", "Luxury Cars", "luxury"],
+  ["Porsche Cayman GT4", 630000, "Track coupe", "Dealer stock", "Luxury Cars", "luxury"],
+  ["United US 100", 2200, "Commuter", "Dealer stock", "Motorcycles", "normal"],
+  ["Honda Pridor", 2600, "City bike", "Dealer stock", "Motorcycles", "normal"],
+  ["Benelli TNT 150i", 5400, "Street bike", "Dealer stock", "Motorcycles", "normal"],
+  ["Yamaha MT-03", 41000, "Twin cylinder", "Dealer stock", "Motorcycles", "premium"],
+  ["Triumph Trident 660", 84000, "Roadster", "Dealer stock", "Motorcycles", "premium"],
+  ["Aprilia RS 660", 117000, "Sport bike", "Dealer stock", "Motorcycles", "premium"],
+  ["Indian Scout Bobber", 305000, "Cruiser", "Dealer stock", "Motorcycles", "luxury"],
+  ["Luscombe 8A", 87000, "Two-seat classic", "Dealer stock", "Airplanes", "normal"],
+  ["Aeronca Champ", 96000, "Light trainer", "Dealer stock", "Airplanes", "normal"],
+  ["Cirrus SR20 G6", 230000, "Four-seat touring", "Dealer stock", "Airplanes", "premium"],
+  ["Piper M350", 590000, "Cabin cruiser", "Dealer stock", "Airplanes", "premium"],
+  ["Pilatus PC-24", 4200000, "Light jet", "Dealer stock", "Airplanes", "luxury"],
+  ["Gulfstream G700", 15800000, "Long-range jet", "Dealer stock", "Airplanes", "luxury"],
 ].map(([name, price, desc, status = "Dealer stock", category, tier], i) => {
   const id = "V" + (i < 18 ? i : i + 13);
   return {
@@ -267,9 +328,9 @@ export const vehicles = [
     status,
     category,
     tier,
-    tierLabel: tier[0].toUpperCase() + tier.slice(1),
+    tierLabel: ({normal:"Budget",premium:"Medium",luxury:"Premium"})[tier],
     kind: "Vehicle",
-    image: id,
+    image: ["V1", "V2", "V3", "V7", "V31", "V9", "V10", "V35", "V11", "V12", "V13", "V48", "V49", "V51", "V53", "V59", "V60", "V61", "V64", "V70", "V75"][i-64] || id,
   };
 });
 
@@ -302,7 +363,7 @@ export const sims = [
     kind: "SIM",
     price: 5000,
     c: "WC",
-    desc: "Priority SIM tier · Custom 9-digit number option (500 WC) & prepaid transfers",
+    desc: "Priority SIM tier · Custom 9-digit number option (500 WC)",
   },
   {
     name: "Executive SIM",
@@ -335,7 +396,7 @@ export const packs = [
     transfersPerDay: 3,
     maxPerTransfer: 10000,
     dailyAmount: 20000,
-    desc: "24h starter bundle · 500 MB data, 20 call min, 15 SMS & 3 daily SIM transfers",
+    desc: "24h starter bundle · 500 MB data, 20 call min, 15 SMS",
   },
   {
     id: "D01",
@@ -354,7 +415,7 @@ export const packs = [
     transfersPerDay: 5,
     maxPerTransfer: 25000,
     dailyAmount: 75000,
-    desc: "24h enhanced bundle · 1 GB data, 40 call min, 30 SMS & 5 daily SIM transfers",
+    desc: "24h enhanced bundle · 1 GB data, 40 call min, 30 SMS",
   },
   {
     id: "D02",
@@ -373,7 +434,7 @@ export const packs = [
     transfersPerDay: 8,
     maxPerTransfer: 50000,
     dailyAmount: 200000,
-    desc: "24h top daily tier · 2 GB data, 60 call min, 50 SMS & 8 daily SIM transfers",
+    desc: "24h top daily tier · 2 GB data, 60 call min, 50 SMS",
   },
   // Weekly Packages — Rotating BC & WC schedule support
   {
@@ -393,7 +454,7 @@ export const packs = [
     transfersPerDay: 10,
     maxPerTransfer: 50000,
     dailyAmount: 300000,
-    desc: "7-day core plan · 3 GB data, 120 call min, 100 SMS & 10 daily SIM transfers",
+    desc: "7-day core plan · 3 GB data, 120 call min, 100 SMS",
   },
   {
     id: "W01",
@@ -412,7 +473,7 @@ export const packs = [
     transfersPerDay: 15,
     maxPerTransfer: 100000,
     dailyAmount: 750000,
-    desc: "7-day growth plan · 5 GB data, 200 call min, 180 SMS & 15 daily SIM transfers",
+    desc: "7-day growth plan · 5 GB data, 200 call min, 180 SMS",
   },
   {
     id: "W02",
@@ -431,7 +492,7 @@ export const packs = [
     transfersPerDay: 20,
     maxPerTransfer: 250000,
     dailyAmount: 2000000,
-    desc: "7-day WC executive plan · 8 GB data, 300 min, 250 SMS & 2M daily SIM transfer cap",
+    desc: "7-day WC executive plan · 8 GB data, 300 min, 250 SMS",
   },
   // Monthly Packages — Rotating BC & WC schedule support
   {
@@ -451,7 +512,7 @@ export const packs = [
     transfersPerDay: 15,
     maxPerTransfer: 100000,
     dailyAmount: 1000000,
-    desc: "30-day enterprise plan · 10 GB data, 400 min, 350 SMS & 1M daily SIM transfers",
+    desc: "30-day enterprise plan · 10 GB data, 400 min, 350 SMS",
   },
   {
     id: "M01",
@@ -470,7 +531,7 @@ export const packs = [
     transfersPerDay: 25,
     maxPerTransfer: 250000,
     dailyAmount: 3000000,
-    desc: "30-day WC reserve plan · 20 GB data, 700 min, 600 SMS & 3M daily SIM transfers",
+    desc: "30-day WC reserve plan · 20 GB data, 700 min, 600 SMS",
   },
   {
     id: "M02",
@@ -489,7 +550,7 @@ export const packs = [
     transfersPerDay: 35,
     maxPerTransfer: 500000,
     dailyAmount: 7500000,
-    desc: "30-day flagship WC plan · 35 GB data, 1,200 min, 1,000 SMS & 7.5M daily SIM transfers",
+    desc: "30-day flagship WC plan · 35 GB data, 1,200 min, 1,000 SMS",
   },
 ];
 
@@ -576,7 +637,7 @@ export const ROTATING_PACK_TEMPLATES = {
       transfersPerDay: 22,
       maxPerTransfer: 300000,
       dailyAmount: 2400000,
-      desc: "Cycle-rotating Weekly WC offer · Higher benefits & transfer ceiling",
+      desc: "Cycle-rotating Weekly WC offer · Extra data and minutes",
     },
   ],
   Monthly: [
@@ -643,7 +704,7 @@ export const RARE_BC_OFFERS = {
     transfersPerDay: 16,
     maxPerTransfer: 150000,
     dailyAmount: 900000,
-    desc: "Rare 1% weekly BC drop · Strong data, call & transfer allowance without WC expense",
+    desc: "Rare 1% weekly BC drop · Data, voice and SMS without WC expense",
   },
   Monthly: {
     id: "RM_BC",
