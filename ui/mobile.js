@@ -242,12 +242,12 @@ function simPackageCard(a) {
 
 function dataPanel(sim,now){
  if(!sim)return `<div class="netPanel"><h3>Get online</h3><p>Install a SIM for Empire Pay, Contacts, Marketplace and Credit Cards.</p>${button("Choose a SIM","app:1","btnPrimary")}</div>`;
- const net=networks[sim.type],active=onData(sim,now),cost=sim.dataMb>=1?0:rates.mb;
+ const net=networks[sim.type],active=onData(sim,now),cost=sim.dataMb>=1?0:rates.internetMinute;
  return `<div class="netPanel"><small>${net.name} · ${esc(sim.id)}</small>
  <h3>${active?"Connected until "+new Date(sim.dataUntil).toLocaleTimeString():"Mobile internet"}</h3>
  <p>${formatDataMb(sim.dataMb)} · ${money(sim.prepaid||0)} BC prepaid</p>
- <p>Empire Pay, Contacts, Marketplace and Cards share one ${net.minutes}-minute session. No auto-renewal. Calls and SMS use separate allowances.</p>
- ${active?"":cost>(sim.prepaid||0)?button("Recharge prepaid","openSimTab:prepaid","btnPrimary")+button("Packages","app:2","btnGhost"):button(cost?"Connect · 1 BC prepaid":"Connect · 1 MB included","connectData:"+cost,"btnPrimary")}
+ <p>Empire Pay, Contacts, Marketplace and Cards share one timer. ${cost?"5 BC per minute from prepaid. Time starts at purchase.":"1 included MB gives "+net.minutes+" minutes. No prepaid charge."} No auto-renewal.</p>
+ ${active?"":cost>(sim.prepaid||0)?button("Recharge prepaid","openSimTab:prepaid","btnPrimary")+button("Packages","app:2","btnGhost"):button(cost?"1 minute · 5 BC prepaid":"Connect · 1 MB included","connectData:"+cost,"btnPrimary")+(cost&&sim.prepaid>=5*cost?button("5 minutes · 25 BC prepaid","connectData:"+5*cost,"btnGhost"):"")}
  </div>`;
 }
 
@@ -438,7 +438,7 @@ function renderSimWorkspace({
     }`;
 
   const prepaidView=`<div class="glassSubCard"><small>BC RECHARGE</small><h2>${money(sim.prepaid||0)} prepaid</h2>
-    <p>100–100,000 BC per load. 100 BC adds 97.50 after 2.5% tax. Included units first, then 8 BC/min, 5 BC/SMS and 1 BC per data session. No cash withdrawals.</p>
+    <p>100–100,000 BC per load. 100 BC adds 97.50 after 2.5% tax. Included units first, then 8 BC/min, 5 BC/SMS and 5 BC/min for internet. No cash withdrawals.</p>
     ${limits}
     ${sim.balance?row("Previous WC credit preserved",money(sim.balance)+" WC"):""}
     ${form("simLoad",'<input type="number" min="100" max="100000" name="qty" required placeholder="Enter BC amount">',"Review recharge")}
@@ -712,7 +712,7 @@ export function renderMobileSection({
     <div class="osShortcuts">${button(icon("Phone") + " Call", "app:5")}${button(icon("MessageCircle") + " Chats", "app:4")}${button(icon("Wallet") + " Wallet", "app:0")}</div></div>`;
   if (activeApp < 0) return launcher;
   return `<section class="deviceApp phone${activeApp}">
-    <div class="osHead">${button(icon("ChevronLeft") + " Apps", "app:-1")}<strong>${esc(apps[activeApp])}</strong>${activeApp === 0 ? button(icon("History") + " Log", "nav:6") : button(icon("Wallet") + " Pay", "app:0")}</div>
+    <div class="osHead">${button(icon("ChevronLeft") + " Apps", "app:-1")}<strong>${esc(apps[activeApp])}${online&&webApps.includes(activeApp)?`<small data-net-clock>${formatCountdown(sim.dataUntil-now)}</small>`:""}</strong>${activeApp === 0 ? button(icon("History") + " Log", "nav:6") : button(icon("Wallet") + " Pay", "app:0")}</div>
     <div class="appWindow">${needsData?dataPanel(sim,now)+(activeApp===0?button("Tax payments","openPayTax","btnGhost")+button("Withdraw BC","wallet:withdraw","btnGhost"):""):appViews[activeApp]()}</div>
     <nav class="osDock" aria-label="Phone apps">${apps.map((label, i) => `<button type="button" data-act="app:${i}" title="${esc(label)}" aria-label="${esc(label)}" aria-current="${activeApp === i}">${icon(ai[i])}</button>`).join("")}</nav>
   </section>`;

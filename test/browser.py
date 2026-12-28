@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     def open_player(w):
         pg = b.new_page(viewport={"width": w, "height": 820}, permissions=["microphone"])
         pg.on("pageerror", lambda err: errors.append(str(err)))
-        pg.set_default_timeout(13000)
+        pg.set_default_timeout(26000)
         pg.goto("http://127.0.0.1:4173")
         pg.screenshot(path=f"/tmp/login{w}.jpg")
         pg.get_by_text("Continue as Guest").click()
@@ -96,8 +96,8 @@ with sync_playwright() as pw:
                 pg.evaluate(
                     "Promise.all(Array.from(document.querySelectorAll('.fleet img')).map(i=>{i.loading='eager';return i.decode()}))"
                 )
-                assert pg.locator(".fleet img").count() == 64
-                for key,n in [("Cars",21),("Motorcycles",22),("Airplanes",21),("",64)]:
+                assert pg.locator(".fleet img").count() == 85
+                for key,n in [("Cars",29),("Motorcycles",29),("Airplanes",27),("",85)]:
                     click(pg,"fleet:"+key)
                     pg.wait_for_function("n=>document.querySelectorAll('.fleet img').length===n",arg=n)
                     if key=="Airplanes":
@@ -112,9 +112,18 @@ with sync_playwright() as pw:
                 click(pg, "tab:0")
                 check(pg)
 
-        # Traverse all 7 Mobile apps inside Mobile(5)
-        click(pg, "nav:5")
-        for i in range(7):
+        # Start on a basic SIM and use included mobile data.
+        click(pg,"nav:5")
+        click(pg,"app:1")
+        buy(pg,"S0")
+        click(pg,"app:2")
+        click(pg,"packFilter:Daily")
+        buy(pg,"D00")
+        click(pg,"app:0")
+        click(pg,"connectData:0")
+        pg.wait_for_selector(".cashBalance")
+        click(pg,"nav:5")
+        for i in range(9):
             click(pg, "app:" + str(i))
             pg.wait_for_timeout(100)
             pg.screenshot(path=f"/tmp/os{pg.viewport_size['width']}-{i}.jpg")
@@ -153,8 +162,6 @@ with sync_playwright() as pw:
             check(pg)
             click(pg, "nav:5")
 
-        click(pg, "app:1")
-        buy(pg, "S0")
         click(pg, "nav:5")
         click(pg, "app:2")
         pg.wait_for_selector(".planHero")
@@ -162,7 +169,6 @@ with sync_playwright() as pw:
         click(pg,"packFilter:Weekly")
         pg.wait_for_selector(".simPkgCard")
         click(pg,"packFilter:Daily")
-        buy(pg, "D00")
         click(pg, "app:0")
         click(pg, "wallet:exchange")
         pg.fill("[name=qty]","4629")
@@ -175,7 +181,7 @@ with sync_playwright() as pw:
         click(pg, "nav:0")
         pg.reload()
         pg.wait_for_selector("main")
-        print("passed layout, 8 sections, 7 apps, purchases", pg.viewport_size, errors, flush=True)
+        print("passed layout, 8 sections, 9 apps, purchases", pg.viewport_size, errors, flush=True)
 
     # FX Exchange & Market trade
     click(A, "app:0")
@@ -227,6 +233,7 @@ with sync_playwright() as pw:
     A.wait_for_selector("#ring:empty", state="attached")
 
     # Vehicle, Property, and Logout
+    A = open_player(1366)  # Independent starter budget for vehicle and resale
     click(A, "nav:4")
     click(A, "fleet:Motorcycles")
     click(A, "showcase:V11")

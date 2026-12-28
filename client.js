@@ -1056,6 +1056,12 @@ function updateClock() {
   }
   if (p) {
     const now = liveNow(d, syncAt);
+    const netClock=$("[data-net-clock]");
+    if(netClock){
+      const seconds=Math.max(0,Math.ceil((p.sim.dataUntil-now)/1000));
+      netClock.textContent=seconds?"Data · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"):"Data expired";
+      if(!seconds&&!queued&&!modal.open&&!$("form :focus"))render(true);
+    }
     document.querySelectorAll("[data-rent]").forEach((node) => {
       const ref = node.dataset.rent;
       const cents =

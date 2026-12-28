@@ -4,7 +4,7 @@ export const networks={
  S1:{name:"4G",minutes:12},
  S2:{name:"5G",minutes:15}
 };
-export const rates={transfer:1500,minute:800,sms:500,mb:100};
+export const rates={transfer:1500,minute:800,sms:500,internetMinute:500};
 export const webApps=[0,3,7,8];
 export const onData=(sim,t)=>!!sim&&sim.dataUntil>t;
 export function policyFor(active,sim,t){

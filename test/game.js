@@ -44,7 +44,7 @@ function fixture(seed = 1700000000000) {
 function connect(act,uid=A){
  act("buy",{ref:"S0"},uid);
  act("simLoad",{qty:100},uid);
- return act("connectData",{cost:100},uid);
+ return act("connectData",{cost:500},uid);
 }
 
 test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negative inputs", () => {
@@ -1010,7 +1010,7 @@ test("10 cards, exact debits, single active benefit, no repeat free claim",()=>{
  const before=p().BC;
  advance(60);
  assert.equal(act().me.BC,before+52000);
- act("connectData",{cost:100});
+ act("connectData",{cost:500});
  act("cardEquip",{ref:"card0"});
  advance(60);
  assert.equal(act().me.BC,before+52000+50200);
@@ -1124,22 +1124,22 @@ test("Dropped voice session stops at last mutual heartbeat and never bills ringi
 
 test("Prepaid cash fees, allowance priority, no repeat or rejected debit, UTC caps",()=>{
  const {act,p,advance,buy,now}=fixture();
- assert.throws(()=>act("connectData",{cost:100}));
+ assert.throws(()=>act("connectData",{cost:500}));
  buy("S0");act("simLoad",{qty:100});
  assert.equal(p().sim.prepaid,9750);
  assert.throws(()=>act("connectData",{cost:0}));
- const before=act("connectData",{cost:100});
- assert.equal(before.me.sim.dataUntil,now()+10*m);
- assert.equal(act("connectData",{cost:100}).me.sim.prepaid,9650);
+ const before=act("connectData",{cost:500});
+ assert.equal(before.me.sim.dataUntil,now()+m);
+ assert.equal(act("connectData",{cost:500}).me.sim.prepaid,9250);
  p().earned=1e8;
  const send={qty:100,to:B,c:"BC",id:randomUUID()};
  const original=p(B).BC;
  for(let j=0;j<2;j++)act("transfer",send);
  assert.equal(p(B).BC,original+9750);
- assert.equal(p().sim.prepaid,8150);
+ assert.equal(p().sim.prepaid,7750);
  assert.equal(act().simPolicy.remainingCount,1);
  assert.throws(()=>act("transfer",{...send,id:randomUUID(),qty:6000}),/per-transfer/i);
- assert.equal(p().sim.prepaid,8150);
+ assert.equal(p().sim.prepaid,7750);
  buy("D00");
  const balance=p().sim.prepaid;
  p().WC=1e7;
@@ -1183,16 +1183,16 @@ test("Mixed calls, SMS rollover to prepaid and network upgrades preserve counter
  buy("D00");
  p().sim.packages[0].ms=3000;p().sim.packages[0].sms=1;
  act("message",{text:"first",to:B});
- assert.equal(p().sim.prepaid,9650);
+ assert.equal(p().sim.prepaid,9250);
  advance(2/60);
  act("message",{text:"second",to:B});
- assert.equal(p().sim.prepaid,9150);
+ assert.equal(p().sim.prepaid,8750);
  const ref=act("dial",{to:B,sdp:"offer"}).calls[0].id;
  act("answer",{ref,sdp:"answer"},B);
  act("connected",{ref});act("connected",{ref},B);
  advance(9/60);act("end",{ref});
- assert.equal(p().sim.prepaid,9070);
- assert.equal(p(B).sim.prepaid,9530);
+ assert.equal(p().sim.prepaid,8670);
+ assert.equal(p(B).sim.prepaid,9130);
  const number=p().sim.id;
  p().WC=1e8;
  for(const [type,duration] of [["S1",12],["S2",15]]){
@@ -1200,7 +1200,7 @@ test("Mixed calls, SMS rollover to prepaid and network upgrades preserve counter
    assert.equal(p().sim.id,number);
    const out=act("connectData",{cost:0});
    assert.equal(out.me.sim.dataUntil,now()+duration*m);
-   assert.equal(out.me.sim.prepaid,9070);
+   assert.equal(out.me.sim.prepaid,8670);
  }
 });
 
@@ -1224,8 +1224,37 @@ test("Empty SIM cannot start a paid service or spend wallet cash automatically",
  const before=p().BC;
  assert.throws(()=>act("dial",{to:B,sdp:"offer"}),/minutes or prepaid/);
  assert.throws(()=>act("message",{to:B,text:"No funds"}),/prepaid/);
- assert.throws(()=>act("connectData",{cost:100}),/prepaid/);
+ assert.throws(()=>act("connectData",{cost:500}),/prepaid/);
  assert.throws(()=>act("cardBuy",{ref:"card1"}),/mobile data/);
  assert.equal(p().BC,before);
  assert.equal(p().sim.prepaid,0);
+});
+
+test("Prepaid internet is exactly 5 BC/minute on all SIM tiers with no silent renewal",()=>{
+ for(const type of ["S0","S1","S2"]){
+  const {act,p,now,advance,buy}=fixture();
+  p().WC=2e6;
+  buy("S0");
+  if(type!=="S0")buy(type);
+  act("simLoad",{qty:100});
+  for(const cost of [0,100,499,501,-500,1000])assert.throws(()=>act("connectData",{cost}));
+  const start=now(),id=randomUUID();
+  act("connectData",{cost:500,id});
+  advance(.99);
+  for(const cost of [500,2500])act("connectData",{cost});
+  assert.equal(p().sim.prepaid,9250);
+  assert.equal(p().sim.dataUntil,start+m);
+  advance(.01);
+  act("connectData",{cost:500,id});
+  assert.equal(p().sim.prepaid,9250);
+  assert.equal(p().sim.dataUntil,start+m);
+  const x=act("connectData",{cost:2500});
+  assert.equal(x.me.sim.prepaid,6750);
+  assert.equal(x.me.sim.dataUntil,now()+5*m);
+  advance(10);
+  assert.equal(act().me.sim.prepaid,6750);
+  p().sim.prepaid=499;
+  assert.throws(()=>act("connectData",{cost:500}),/Insufficient/);
+  assert.equal(p().sim.prepaid,499);
+ }
 });

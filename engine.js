@@ -1453,12 +1453,14 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           check(p.sim,"Install a SIM first");
           if(onData(p.sim,t))break;
           const plan=networks[p.sim.type];
-          const cost=p.sim.dataMb>=1?0:rates.mb;
+          const included=p.sim.dataMb>=1;
+          const minutes=included?plan.minutes:x.cost===rates.internetMinute*5?5:1;
+          const cost=included?0:rates.internetMinute*minutes;
           check(cost===x.cost,"Data price changed. Check your SIM.");
           if(cost)debitPrepaid(p.sim,cost);
           else consumeDataMb(p.sim,1,t);
-          p.sim.dataUntil=t+plan.minutes*min;
-          pushSimUsage(p.sim,t,"Mobile internet",plan.name+" · "+plan.minutes+" min · 1 MB",cost,{currency:"prepaid",category:"data",mb:1});
+          p.sim.dataUntil=t+minutes*min;
+          pushSimUsage(p.sim,t,"Mobile internet",plan.name+" · "+minutes+" min"+(included?" · 1 MB included":" · 5 BC/min"),cost,{currency:"prepaid",category:"data",mb:included?1:0,minutes});
           break;
         }
         case "useData": {

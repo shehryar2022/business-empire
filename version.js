@@ -1,5 +1,5 @@
 export const APP_VERSION = "1.0.0";
-export const UPDATE_NOTES = "3G, 4G and 5G SIMs, prepaid voice and SMS, included transfer limits and shared mobile data sessions.";
+export const UPDATE_NOTES = "Prepaid internet is 5 BC per minute. Shared timer, package data first. SIM voice, SMS and transfer limits apply.";
 export function getMinVersion() {
   return APP_VERSION;
 }
