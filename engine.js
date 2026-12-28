@@ -1306,7 +1306,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               owner: p.publicId,
               type: ref,
               prepaid:p.sim?.prepaid||0,
-              dataUntil:p.sim?.dataUntil||0,
+              balanceSave:!!p.sim?.balanceSave,dataUntil:p.sim?.dataUntil||0,dataSource:p.sim?.dataSource||"prepaid",
               balance: p.sim?.balance || 0,
               ms: p.sim?.ms || 0,
               sms: p.sim?.sms || 0,
@@ -1468,18 +1468,29 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           pushSimUsage(p.sim,t,"Prepaid recharge","+"+credit/100+" prepaid",v*100,{category:"sim_load",currency:"BC",txId:id});
           break;
         }
+        case "balanceSave":{
+          check(p.sim && typeof x.enabled==="boolean","Select a valid SIM setting");
+          p.sim.balanceSave=x.enabled;
+          break;
+        }
         case "connectData":{
           check(p.sim,"Install a SIM first");
           if(onData(p.sim,t))break;
           const plan=networks[p.sim.type];
           const included=p.sim.dataMb>=1;
-          const minutes=included?plan.minutes:x.cost===rates.internetMinute*5?5:1;
+          check(included || !p.sim.balanceSave,"Balance Save is on. Use a data package.");
+          const bundle=included && getActiveSimPackages(p.sim,t).find(pk=>pk.dataMb>0);
+          const until=included?Math.min(bundle.expiresAt,t+plan.minutes*min):t+min;
+          const minutes=(until-t)/min;
           const cost=included?0:rates.internetMinute*minutes;
-          check(cost===x.cost,"Data price changed. Check your SIM.");
+          if(x.autoData===true){
+            check(x.foreground===true && !p.security.awaySince,"Resume the game to use mobile data.");
+          }else check(cost===x.cost,"Data price changed. Check your SIM.");
           if(cost)debitPrepaid(p.sim,cost);
           else consumeDataMb(p.sim,1,t);
-          p.sim.dataUntil=t+minutes*min;
-          pushSimUsage(p.sim,t,"Mobile internet",plan.name+" · "+minutes+" min"+(included?" · 1 MB included":" · 5 BC/min"),cost,{currency:"prepaid",category:"data",mb:included?1:0,minutes});
+          p.sim.dataSource=included?"package":"prepaid";
+          p.sim.dataUntil=until;
+          pushSimUsage(p.sim,t,"Mobile internet",plan.name+" · "+(minutes<1?Math.ceil(minutes*60)+" sec":Number(minutes.toFixed(2))+" min")+(included?" · 1 MB included":" · 5 BC/min"),cost,{currency:"prepaid",category:"data",mb:included?1:0,minutes});
           break;
         }
         case "useData": {

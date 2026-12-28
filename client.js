@@ -1,4 +1,4 @@
-import {onData,rates} from "./telecom.js";
+import {onData,rates,webApps,canStartData} from "./telecom.js";
 import {reference} from "./ui/shared.js";
 import {cardCenter,filterAds,promotion} from "./ui/commerce.js";
 import {cards,marketFee,listingRange} from "./campaigns.js";
@@ -530,7 +530,7 @@ function buildStateSignature(res, me) {
     me?.own, me?.security?.challenge?.id, me?.security?.challenge?.attempts,
     me?.tax?.frozen,
     me?.tax?.maintenance,
-    me?.sim?.balance,me?.sim?.prepaid,me?.sim?.dataUntil,onData(me?.sim,res.t),me?.sim?.usage?.[0]?.t,
+    me?.sim?.balanceSave,me?.sim?.balance,me?.sim?.prepaid,me?.sim?.dataUntil,onData(me?.sim,res.t),me?.sim?.usage?.[0]?.t,
     me?.sim?.id,
     me?.sim?.dataMb,
     me?.sim?.ms,
@@ -1070,6 +1070,24 @@ function showBgChallengeModal() {
   if (!gate.open) gate.showModal();
 }
 
+// Only a visible online app can start the next unit. SIM time is shared across apps.
+let startingData=false, dataRetryAt=0;
+async function ensureMobileData(){
+  if(startingData || queued || section!==5 || !webApps.includes(app) ||
+     (app===0 && payTab==="tax") || document.hidden || !navigator.onLine ||
+     updateState || !p?.sim || p.namePending || p.security?.challenge ||
+     p.security?.tabConflict || onData(p.sim,liveNow(d,syncAt)) ||
+     !canStartData(p.sim) || Date.now()<dataRetryAt)return;
+  startingData=true;
+  try{
+    const cmd={op:"connectData",autoData:true};
+    if(!(await sync(cmd,true))){
+      dataRetryAt=Date.now()+5000;
+      const note=$("[data-connecting]");
+      if(note)note.textContent="Reconnecting…";
+    }
+  }finally{startingData=false}
+}
 function updateClock() {
   const el = $("#countdown");
   if (el && el.dataset.seconds !== undefined) {
@@ -1089,11 +1107,12 @@ function updateClock() {
   }
   if (p) {
     const now = liveNow(d, syncAt);
+    ensureMobileData();
     const netClock=$("[data-net-clock]");
     if(netClock){
       const seconds=Math.max(0,Math.ceil((p.sim.dataUntil-now)/1000));
-      netClock.textContent=seconds?"Data · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"):"Data expired";
-      if(!seconds&&!queued&&!modal.open&&!$("form :focus"))render(true);
+      netClock.textContent=seconds?(p.sim.dataSource==="package"?"Package data":money(p.sim.prepaid||0)+" BC · 5/min"):"Connecting…";
+      if(!seconds&&!queued&&!startingData&&!modal.open&&!$("form :focus"))render(true);
     }
     document.querySelectorAll("[data-rent]").forEach((node) => {
       const ref = node.dataset.rent;
@@ -1476,6 +1495,7 @@ async function act(action, source) {
     packFilter = id;
     return render(true);
   }
+  if(op==="balanceSave")return sync({op,enabled:id==="on"});
   if (op === "simTab") {
     app=id==="market"?2:1;
     simTab = id;
@@ -1602,10 +1622,6 @@ async function act(action, source) {
           .join("") +
         `</div>`,
     );
-  if(op==="connectData"){
-    if(await sync({op,cost:i}))toast("Mobile data connected");
-    return;
-  }
   if(op==="cards"&&!onData(p.sim,liveNow(d,syncAt)))return act("app:8");
   if(op==="cards")return dialog("Credit cards",cardCenter(p));
   if(op==="chooseCard"){

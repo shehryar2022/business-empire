@@ -122,7 +122,6 @@ with sync_playwright() as pw:
         click(pg,"packFilter:Daily")
         buy(pg,"D00")
         click(pg,"app:0")
-        click(pg,"connectData:0")
         pg.wait_for_selector(".cashBalance")
         click(pg,"nav:5")
         for i in range(9):

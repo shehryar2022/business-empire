@@ -99,7 +99,6 @@ with sync_playwright() as pw:
         pg.wait_for_selector(".slip.ok")
         click(pg,"close")
         click(pg,"app:0")
-        click(pg,"connectData:500")
         pay(pg,"deposit",1000)
         pay(pg,"withdraw",500)
         click(pg,"nav:0")

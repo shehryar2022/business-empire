@@ -1230,7 +1230,7 @@ test("Empty SIM cannot start a paid service or spend wallet cash automatically",
  assert.equal(p().sim.prepaid,0);
 });
 
-test("Prepaid internet is exactly 5 BC/minute on all SIM tiers with no silent renewal",()=>{
+test("Prepaid internet is exactly 5 BC/minute on all SIM tiers with automatic foreground billing",()=>{
  for(const type of ["S0","S1","S2"]){
   const {act,p,now,advance,buy}=fixture();
   p().WC=2e6;
@@ -1248,11 +1248,13 @@ test("Prepaid internet is exactly 5 BC/minute on all SIM tiers with no silent re
   act("connectData",{cost:500,id});
   assert.equal(p().sim.prepaid,9250);
   assert.equal(p().sim.dataUntil,start+m);
-  const x=act("connectData",{cost:2500});
-  assert.equal(x.me.sim.prepaid,6750);
-  assert.equal(x.me.sim.dataUntil,now()+5*m);
+  assert.throws(()=>act("connectData",{cost:2500}));
+  assert.throws(()=>act("connectData",{autoData:true,foreground:false}));
+  const x=act("connectData",{autoData:true,foreground:true});
+  assert.equal(x.me.sim.prepaid,8750);
+  assert.equal(x.me.sim.dataUntil,now()+m);
   advance(10);
-  assert.equal(act().me.sim.prepaid,6750);
+  assert.equal(act().me.sim.prepaid,8750);
   p().sim.prepaid=499;
   assert.throws(()=>act("connectData",{cost:500}),/Insufficient/);
   assert.equal(p().sim.prepaid,499);
@@ -1294,4 +1296,24 @@ test("Visible reload clears short absences and preserves long absence verificati
   assert.throws(()=>act("name",{text:"Blue Sky"}),/verification required/);
   advance(6);
   assert.notEqual(act("view",{foreground:true}).me.security.challenge.id,challenge.id);
+});
+
+test("Bundle expires mid-session and optional Balance Save blocks only prepaid internet",()=>{
+ const {act,buy,p,now,advance}=fixture();
+ buy("S0");
+ act("simLoad",{qty:100});
+ act("balanceSave",{enabled:true});
+ const auto=()=>act("connectData",{autoData:true,foreground:true});
+ assert.throws(auto,/Balance Save/);
+ buy("D00");
+ p().sim.packages[0].expiresAt=now()+30000;
+ const first=auto().me.sim;
+ assert.equal(first.dataUntil,now()+30000);
+ assert.equal(first.dataMb,499);
+ assert.equal(first.prepaid,9750);
+ advance(0.5);
+ assert.throws(auto,/Balance Save/);
+ act("balanceSave",{enabled:false});
+ assert.equal(auto().me.sim.prepaid,9250);
+ assert.equal(auto().me.sim.prepaid,9250);
 });

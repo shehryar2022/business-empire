@@ -49,7 +49,6 @@ with sync_playwright() as pw:
     page.wait_for_selector(".slip.ok")
     click("close")
     click("app:0")
-    click("connectData:500")
     click("wallet:deposit")
     page.fill("[name=qty]","200")
     page.click("form button")

@@ -5,6 +5,7 @@ export const networks={
  S2:{name:"5G",minutes:15}
 };
 export const rates={transfer:1500,minute:800,sms:500,internetMinute:500};
+export const canStartData=sim=>!!sim&&(sim.dataMb>=1 || (!sim.balanceSave && sim.prepaid>=rates.internetMinute));
 export const webApps=[0,3,7,8];
 export const onData=(sim,t)=>!!sim&&sim.dataUntil>t;
 export function policyFor(active,sim,t){

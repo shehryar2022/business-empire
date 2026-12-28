@@ -1,4 +1,4 @@
-import {networks,onData,webApps,rates} from "../telecom.js";
+import {networks,onData,webApps,rates,canStartData} from "../telecom.js";
 import {marketplace,cardCenter} from "./commerce.js";
 import {
   sims,
@@ -240,14 +240,15 @@ function simPackageCard(a) {
   </article>`;
 }
 
-function dataPanel(sim,now){
+function dataPanel(sim,now,summary=false){
  if(!sim)return `<div class="netPanel"><h3>Get online</h3><p>Install a SIM for Empire Pay, Contacts, Marketplace and Credit Cards.</p>${button("Choose a SIM","app:1","btnPrimary")}</div>`;
- const net=networks[sim.type],active=onData(sim,now),cost=sim.dataMb>=1?0:rates.internetMinute;
- return `<div class="netPanel"><small>${net.name} · ${esc(sim.id)}</small>
- <h3>${active?"Connected until "+new Date(sim.dataUntil).toLocaleTimeString():"Mobile internet"}</h3>
+ const available=canStartData(sim);
+ if(!summary&&!onData(sim,now)&&available)return '<p class="mutedProse" role="status" data-connecting>Connecting…</p>';
+ return `<div class="netPanel"><small>${networks[sim.type].name} · ${esc(sim.id)}</small>
+ <h3>${available||onData(sim,now)?"Automatic data":sim.balanceSave?"Balance Save is on":"Recharge to get online"}</h3>
  <p>${formatDataMb(sim.dataMb)} · ${money(sim.prepaid||0)} BC prepaid</p>
- <p>Empire Pay, Contacts, Marketplace and Cards share one timer. ${cost?"5 BC per minute from prepaid. Time starts at purchase.":"1 included MB gives "+net.minutes+" minutes. No prepaid charge."} No auto-renewal.</p>
- ${active?"":cost>(sim.prepaid||0)?button("Recharge prepaid","openSimTab:prepaid","btnPrimary")+button("Packages","app:2","btnGhost"):button(cost?"1 minute · 5 BC prepaid":"Connect · 1 MB included","connectData:"+cost,"btnPrimary")+(cost&&sim.prepaid>=5*cost?button("5 minutes · 25 BC prepaid","connectData:"+5*cost,"btnGhost"):"")}
+ <p>${sim.balanceSave?"Only bundle MBs are used. Your prepaid balance is protected.":"Online apps use package data first, then 5 BC per started minute from prepaid."}</p>
+ ${available||onData(sim,now)?"":(sim.balanceSave?button("SIM settings","openSimTab:home","btnPrimary"):button("Recharge prepaid","openSimTab:prepaid","btnPrimary"))+button("Packages","app:2","btnGhost")}
  </div>`;
 }
 
@@ -332,6 +333,10 @@ function renderSimWorkspace({
           <small>Prepaid recharge</small><strong>100–100,000 BC</strong>
         </div>
       </div>
+      <div class="glassSubCard">
+        <div class="panelHead"><strong>Balance Save</strong>${button(sim.balanceSave?"On · Turn off":"Off · Turn on","balanceSave:"+(sim.balanceSave?"off":"on"),sim.balanceSave?"btnPrimary":"btnGhost")}</div>
+        <small>${sim.balanceSave?"Internet stops when package data runs out.":"After package data, internet costs 5 BC per started minute."}</small>
+      </div>
       <div class="simMeterStack">
         <div class="glassSubCard">
           <div class="panelHead"><small>Internet Data</small><strong class="num tealText">${formatDataMb(sim.dataMb || 0)}</strong></div>
@@ -387,7 +392,7 @@ function renderSimWorkspace({
         }
       </div>
       <div class="glassSubCard">
-        ${dataPanel(sim,now)}
+        ${dataPanel(sim,now,true)}
         ${freePackCard(sim, now)}
       </div>
     </div>`;
@@ -707,13 +712,13 @@ export function renderMobileSection({
   const online=onData(sim,now);
   const needsData=webApps.includes(activeApp)&&!online&&!(activeApp===0&&payTab==="tax");
   const launcher = `<div class="osHome"><div class="osWidget"><small>EMPIRE OS · ${esc(myId(p))}</small>
-    <h2>${esc(p.name)}</h2><span>${icon("Wifi")} ${sim ? networks[sim.type].name+" · "+(online?"Online":"Data off")+" · "+money(sim.prepaid||0)+" BC prepaid · "+formatDataMb(sim.dataMb) : "SIM not installed"}</span></div>
+    <h2>${esc(p.name)}</h2><span>${icon("Wifi")} ${sim ? networks[sim.type].name+" · "+(online?"Online":"Auto data")+" · "+money(sim.prepaid||0)+" BC prepaid · "+formatDataMb(sim.dataMb)+(sim.balanceSave?" · Balance Save":sim.dataMb>=1?"":" · 5 BC/min") : "SIM not installed"}</span></div>
     <div class="osTiles">${apps.map((label, i) => button(`<i class="appGlyph glyph${i}">${i === 0 ? "EP" : icon(ai[i])}${i === 4 && d.unread ? "<b>" + d.unread + "</b>" : i === 0 && taxInfo.debtEquiv ? "<b>!</b>" : ""}</i>${esc(label)}`, "app:" + i)).join("")}</div>
     <div class="osShortcuts">${button(icon("Phone") + " Call", "app:5")}${button(icon("MessageCircle") + " Chats", "app:4")}${button(icon("Wallet") + " Wallet", "app:0")}</div></div>`;
   if (activeApp < 0) return launcher;
   return `<section class="deviceApp phone${activeApp}">
-    <div class="osHead">${button(icon("ChevronLeft") + " Apps", "app:-1")}<strong>${esc(apps[activeApp])}${online&&webApps.includes(activeApp)?`<small data-net-clock>${formatCountdown(sim.dataUntil-now)}</small>`:""}</strong>${activeApp === 0 ? button(icon("History") + " Log", "nav:6") : button(icon("Wallet") + " Pay", "app:0")}</div>
-    <div class="appWindow">${needsData?dataPanel(sim,now)+(activeApp===0?button("Tax payments","openPayTax","btnGhost")+button("Withdraw BC","wallet:withdraw","btnGhost"):""):appViews[activeApp]()}</div>
+    <div class="osHead">${button(icon("ChevronLeft") + " Apps", "app:-1")}<strong>${esc(apps[activeApp])}${online&&webApps.includes(activeApp)&&!(activeApp===0&&payTab==="tax")?`<small data-net-clock>${formatCountdown(sim.dataUntil-now)}</small>`:""}</strong>${activeApp === 0 ? button(icon("History") + " Log", "nav:6") : button(icon("Wallet") + " Pay", "app:0")}</div>
+    <div class="appWindow">${needsData?dataPanel(sim,now)+(activeApp===0&&!canStartData(sim)?button("Tax payments","openPayTax","btnGhost")+button("Withdraw BC","wallet:withdraw","btnGhost"):""):appViews[activeApp]()}</div>
     <nav class="osDock" aria-label="Phone apps">${apps.map((label, i) => `<button type="button" data-act="app:${i}" title="${esc(label)}" aria-label="${esc(label)}" aria-current="${activeApp === i}">${icon(ai[i])}</button>`).join("")}</nav>
   </section>`;
 }

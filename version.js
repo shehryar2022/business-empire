@@ -1,5 +1,5 @@
 export const APP_VERSION = "1.0.0";
-export const UPDATE_NOTES = "Claim your unique player name. Updated passport and records. Prepaid internet costs 5 BC/min after package data.";
+export const UPDATE_NOTES = "Mobile apps connect automatically. Package data first, then 5 BC per started minute from prepaid.";
 export function getMinVersion() {
   return APP_VERSION;
 }

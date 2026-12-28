@@ -89,7 +89,6 @@ with sync_playwright() as pw:
         pg.wait_for_selector(".slip.ok")
         click(pg,"close")
         click(pg,"app:7")
-        click(pg,"connectData:2500")
         pg.wait_for_selector(".bazaar")
         check(pg)
     pg=player(1366,"seller")
