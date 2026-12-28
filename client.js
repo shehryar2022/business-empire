@@ -1,3 +1,4 @@
+import {onData,rates} from "./telecom.js";
 import {reference} from "./ui/shared.js";
 import {cardCenter,filterAds,promotion} from "./ui/commerce.js";
 import {cards,marketFee,listingRange} from "./campaigns.js";
@@ -527,7 +528,7 @@ function buildStateSignature(res, me) {
     me?.own, me?.security?.challenge?.id, me?.security?.challenge?.attempts,
     me?.tax?.frozen,
     me?.tax?.maintenance,
-    me?.sim?.balance,me?.sim?.prepaid,me?.sim?.usage?.[0]?.t,
+    me?.sim?.balance,me?.sim?.prepaid,me?.sim?.dataUntil,onData(me?.sim,res.t),me?.sim?.usage?.[0]?.t,
     me?.sim?.id,
     me?.sim?.dataMb,
     me?.sim?.ms,
@@ -1097,6 +1098,7 @@ function reportSheet() {
 function wallet(op, suggested=0) {
   const transfer = op === "transfer";
   if(transfer && !local && auth.isAnonymous()) return dialog("Send money",blank("Only Google players can send funds. Guest accounts stay separate."));
+  if(transfer&&!onData(p.sim,liveNow(d,syncAt)))return act("app:0");
   if (transfer && !others(d, p).length)
     return dialog("P2P Transfer", blank("No other players online in directory yet."));
   const title =
@@ -1112,6 +1114,7 @@ function wallet(op, suggested=0) {
     title,
     row("Wallet BC / WC / BE", `<span class="num">${money(p.BC)} BC · ${money(p.WC)} WC · ${money(p.BE)} BE</span>`) +
       row("BC Bank Vault", `<span class="num">${money(p.bank)} BC</span>`) +
+      (transfer?row("SIM fee",d.simPolicy.hasActivePackage?"Included":"15 BC prepaid")+row("Transfers left today",String(d.simPolicy.remainingCount))+row("Single / remaining BC eq.",d.simPolicy.maxPerTransfer.toLocaleString()+" / "+d.simPolicy.remainingAmount.toLocaleString()):"")+
       form(
         op,
         (transfer
@@ -1300,6 +1303,7 @@ function receipt(id) {
     paySlip("Successful",l.prepaidDebit?"−"+money(l.prepaidDebit)+" prepaid":(l.delta>0?"+":"")+money(l.delta)+" "+l.c,l.txId||l.id,
     row("Settled", date(l.t)) +
       (l.prepaidCredit?row("Prepaid credit","+"+money(l.prepaidCredit)):"")+
+      (l.simFee!=null?row("SIM charge",l.simFee?money(l.simFee)+" BC prepaid":"Included"):"")+
       (l.prepaidDebit?row("Prepaid debit","−"+money(l.prepaidDebit)):"")+
 
       row("Holder", `<span class="num">${esc(myId(p))}</span>`) +
@@ -1559,6 +1563,11 @@ async function act(action, source) {
           .join("") +
         `</div>`,
     );
+  if(op==="connectData"){
+    if(await sync({op,cost:i}))toast("Mobile data connected");
+    return;
+  }
+  if(op==="cards"&&!onData(p.sim,liveNow(d,syncAt)))return act("app:8");
   if(op==="cards")return dialog("Credit cards",cardCenter(p));
   if(op==="chooseCard"){
     const card=cards.find(v=>v.id===id);
@@ -1879,7 +1888,7 @@ async function act(action, source) {
     return;
   }
   if (op === "dial") {
-    if(!p.sim||!p.sim.ms)return toast("Activate a SIM package with voice minutes first");
+    if(!p.sim||!(p.sim.ms||p.sim.prepaid))return toast("Recharge prepaid or activate a voice package");
     toast("Requesting microphone and connecting…");
     return voice.dial(id, signal).catch((err) => {
       const message=err.name==="NotAllowedError"?"Allow microphone access in browser settings to call.":err.message;
@@ -1994,6 +2003,8 @@ document.onsubmit = async (e) => {
     }
 
     if (x.op === "transfer") {
+      if(!onData(p.sim,liveNow(d,syncAt)))return act("app:0");
+      x.simFee=d.simPolicy.hasActivePackage?0:rates.transfer;
       const cur = x.c || "BC";
       const rate = getTransferTaxRate(cur, x.qty);
       const grossCents = x.qty * 100;
@@ -2002,7 +2013,8 @@ document.onsubmit = async (e) => {
       return dialog(
         "Confirm P2P Transfer",
         row("Recipient", `${playerName(d, x.to)} (${esc(x.to)})`) +
-          row("Amount Deducted", `${money(grossCents)} ${cur}`) +
+          row("SIM charge",x.simFee?"15 BC from prepaid":"Included in package")+
+        row("Amount Deducted", `${money(grossCents)} ${cur}`) +
           row(`Transfer Tax (${rate * 100}%)`, `${money(taxCents)} ${cur}`) +
           row("Recipient Receives", `<strong class="num pos">${money(netCents)} ${cur}</strong>`) +
           button("Send Transfer", "commit", "btnPrimary fullWidth"),

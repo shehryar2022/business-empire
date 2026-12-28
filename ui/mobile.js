@@ -1,3 +1,4 @@
+import {networks,onData,webApps,rates} from "../telecom.js";
 import {marketplace,cardCenter} from "./commerce.js";
 import {
   sims,
@@ -193,7 +194,7 @@ function simCatalogList(arr, p) {
       const pTax = getPurchaseTaxRate(a);
       const ownedTier = a.kind === "SIM" && p.sim?.type === a.id;
       return `<div class="glassSubCard simPkgCard">
-        <div class="simChip">${icon("CardSim")}<b>${esc(a.name)}</b><small>EMPIRE · 5G</small></div>
+        <div class="simChip">${icon("CardSim")}<b>${esc(a.name)}</b><small>EMPIRE · ${networks[a.id].name}</small></div>
         <h3>${esc(a.name)}</h3>
         <p class="mutedProse">${esc(a.desc || "")}</p>
         ${row("SIM price", `<span class="num">${a.price.toLocaleString()} ${a.c || "BC"} (+${Number((pTax.rate * 100).toFixed(2))}%)</span>`)}
@@ -232,9 +233,22 @@ function simPackageCard(a) {
     ${row("Total Checkout", `<strong class="num goldText">${money(totalCents)} ${cur}</strong>`)}
     ${row("Validity", `${a.days} Day${a.days > 1 ? "s" : ""}`)}
     ${row("Data / Call / SMS", `${formatDataMb(a.dataMb)} · ${a.minutes}m · ${a.sms} SMS`)}
+    ${row("Transfers / UTC day",a.transfersPerDay)}
+    ${row("Single / daily cap (BC eq.)",a.maxPerTransfer.toLocaleString()+" / "+a.dailyAmount.toLocaleString())}
     </details>
     ${button(icon("Package") + `Buy · ${money(totalCents)} ${cur}`, "detail:" + a.id, a.isRare ? "btnAccent" : "btnPrimary")}
   </article>`;
+}
+
+function dataPanel(sim,now){
+ if(!sim)return `<div class="netPanel"><h3>Get online</h3><p>Install a SIM for Empire Pay, Contacts, Marketplace and Credit Cards.</p>${button("Choose a SIM","app:1","btnPrimary")}</div>`;
+ const net=networks[sim.type],active=onData(sim,now),cost=sim.dataMb>=1?0:rates.mb;
+ return `<div class="netPanel"><small>${net.name} · ${esc(sim.id)}</small>
+ <h3>${active?"Connected until "+new Date(sim.dataUntil).toLocaleTimeString():"Mobile internet"}</h3>
+ <p>${formatDataMb(sim.dataMb)} · ${money(sim.prepaid||0)} BC prepaid</p>
+ <p>Empire Pay, Contacts, Marketplace and Cards share one ${net.minutes}-minute session. No auto-renewal. Calls and SMS use separate allowances.</p>
+ ${active?"":cost>(sim.prepaid||0)?button("Recharge prepaid","openSimTab:prepaid","btnPrimary")+button("Packages","app:2","btnGhost"):button(cost?"Connect · 1 BC prepaid":"Connect · 1 MB included","connectData:"+cost,"btnPrimary")}
+ </div>`;
 }
 
 function renderSimWorkspace({
@@ -248,6 +262,11 @@ function renderSimWorkspace({
 }) {
   const activePacks = getClientActivePackages(sim, now);
   const policy = getClientTransferPolicy(d, sim, now);
+  const limits=`<div class="netPanel"><small>EMPIRE PAY · DAILY LIMITS</small>
+   <h3>${policy.remainingCount} / ${policy.transfersPerDay} transfers left</h3>
+   ${row("Available today",policy.remainingAmount.toLocaleString()+" BC eq.")}
+   ${row("Per transfer",policy.maxPerTransfer.toLocaleString()+" BC eq.")}
+   <p>${policy.hasActivePackage?"Included in your package":"15 BC prepaid per transfer"} · 2.5% cash tax. Resets at 00:00 UTC. Multiple plans use the highest limits.</p></div>`;
   const simOffers = d.simOffers || {
     schedule: {},
     dailyRotating: ROTATING_PACK_TEMPLATES.Daily[0],
@@ -284,15 +303,8 @@ function renderSimWorkspace({
       .join("")}
   </div>`;
 
-  const lockedNotice = !policy.hasActivePackage
-    ? `<div class="glassSubCard simLockBanner">
-        <div>
-          <strong class="warn">Active SIM Package Required</strong>
-          <small class="mutedProse">Calls, SMS messaging, and data sessions stay locked until a package is activated.</small>
-        </div>
-        ${button(icon("Package") + "Browse Packages", "simTab:market", "btnPrimary")}
-      </div>`
-    : "";
+  const lockedNotice = `<div class="glassSubCard"><strong>Included units first</strong>
+  <p>After your minutes or SMS run out, prepaid covers calls at 8 BC/min and messages at 5 BC each. Ringing and missed calls are free.</p></div>`;
 
   const homeView = `
     <section class="simGlassHero">
@@ -309,7 +321,7 @@ function renderSimWorkspace({
         <div class="glassSubCard">
           <small class="pos">Prepaid</small>
           <strong class="num pos heroStat">${money(sim.prepaid || 0)} prepaid</strong>
-          <small class="mutedProse">Use for BC packages</small>
+          <small class="mutedProse">Packages, voice, SMS and internet</small>
         </div>
         <div class="glassSubCard">
           <small>Package Validity Window</small>
@@ -343,6 +355,7 @@ function renderSimWorkspace({
       </div>
     </section>
     ${lockedNotice}
+    ${limits}
     <div class="splitPair">
       <div class="glassSubCard">
         <div class="panelHead">
@@ -374,28 +387,7 @@ function renderSimWorkspace({
         }
       </div>
       <div class="glassSubCard">
-        <small class="kicker">Package-Based Internet Terminal</small>
-        <h3>${icon("Wifi")} Launch Data Session</h3>
-        <p class="mutedProse">Run encrypted Empire telemetry or market feeds using your active SIM data pool (${formatDataMb(sim.dataMb || 0)} left).</p>
-        ${
-          policy.hasActivePackage &&
-          (sim.dataMb || 0) >= ECONOMY_CONFIG.simTariffs.dataSessionMbMin
-            ? form(
-                "useData",
-                `<select name="text">
-                  <option value="Market Ticker Sync">Market Ticker Sync</option>
-                  <option value="Empire Cloud Backup">Empire Cloud Backup</option>
-                  <option value="Executive Video Feed">Executive Video Feed</option>
-                </select>` +
-                  input(
-                    "qty",
-                    `MB (${ECONOMY_CONFIG.simTariffs.dataSessionMbMin}–${ECONOMY_CONFIG.simTariffs.dataSessionMbMax})`,
-                    "number",
-                  ),
-                "Use Package Data (MB)",
-              )
-            : `<p class="warn">Activate a SIM package with at least ${ECONOMY_CONFIG.simTariffs.dataSessionMbMin} MB data to run Internet sessions.</p>`
-        }
+        ${dataPanel(sim,now)}
         ${freePackCard(sim, now)}
       </div>
     </div>`;
@@ -446,7 +438,8 @@ function renderSimWorkspace({
     }`;
 
   const prepaidView=`<div class="glassSubCard"><small>BC RECHARGE</small><h2>${money(sim.prepaid||0)} prepaid</h2>
-    <p>100–100,000 BC per load · 2.5% included. Spend prepaid on BC packages. No cash withdrawals.</p>
+    <p>100–100,000 BC per load. 100 BC adds 97.50 after 2.5% tax. Included units first, then 8 BC/min, 5 BC/SMS and 1 BC per data session. No cash withdrawals.</p>
+    ${limits}
     ${sim.balance?row("Previous WC credit preserved",money(sim.balance)+" WC"):""}
     ${form("simLoad",'<input type="number" min="100" max="100000" name="qty" required placeholder="Enter BC amount">',"Review recharge")}
     ${button("Browse packages","app:2","btnGhost")}</div>`;
@@ -477,6 +470,7 @@ function renderSimWorkspace({
         ["pack_buy", "Purchases"],
         ["pack_expire", "Expiries"],
         ["sim_load", "Prepaid"],
+        ["transfer","Transfers"],
         ["call", "Calls"],
         ["sms", "SMS"],
         ["data", "Data"],
@@ -629,19 +623,19 @@ export function renderMobileSection({
           .join("") || blank("No conversations yet.")
       }</div>`;
     }
-    const hasSms = sim && simActive && sim.sms > 0;
+    const hasSms = sim && (sim.sms > 0 || sim.prepaid>=rates.sms);
     return `<div class="smsRoom">
       <div class="chatBar">${button(icon("ChevronLeft") + " Chats", "app:4", "softBtn")}<strong>${playerName(d, chat)}</strong>${button(icon("Phone") + " Call", "dial:" + chat, "softBtn")}</div>
       <div id="thread" class="chatWall">
       ${d.more ? button("Earlier messages", "earlier", "softBtn") : ""}
       ${d.thread.map((m) => `<div class="bubble ${m.from === p.uid ? "mine" : ""}"><span>${esc(m.text)}</span><time>${new Date(m.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div>`).join("") || blank("Say hello to start the conversation.")}
       ${offset ? button("Later messages", "later", "softBtn") : ""}</div>
-      ${hasSms ? form("message", input("text", "Private message"), icon("Send") + " Send") + `<small>${sim.sms} SMS left</small>` : button(sim ? "Get an SMS package" : "Activate a SIM", sim ? "app:2" : "app:1", "softBtn")}
+      ${hasSms ? form("message", input("text", "Private message"), icon("Send") + " Send") + `<small>${sim.sms?sim.sms+" included SMS · then 5 BC each":"5 BC prepaid per SMS"}</small>` : button(sim ? "Recharge or get SMS" : "Activate a SIM", sim ? "app:2" : "app:1", "softBtn")}
     </div>`;
   };
   const renderCalls = () => `<div class="dialer">
     <section><small>${sim ? "SIM "+esc(sim.id)+" · "+minsLeft+"m "+secsLeft+"s left":"SIM required"}</small>
-      <p class="voiceNote">Both players need a voice package. Connected time uses minutes on both SIMs. Ringing is free.</p>
+      <p class="voiceNote">Both SIMs use included minutes first, then 8 BC prepaid per minute, billed by connected time. Ringing is free.</p>
       <form class="dialForm" data-op="phoneDial">
         <input name="number" aria-label="UID or SIM number" placeholder="UID or SIM number" maxlength="9" pattern="[0-9]{9}" required inputmode="numeric">
         <div class="dialPad">${["1", "2 ABC", "3 DEF", "4 GHI", "5 JKL", "6 MNO", "7 PQRS", "8 TUV", "9 WXYZ", "Clear", "0", "⌫"].map((key, i) => button(key.split(" ")[0] + "<small>" + (key.split(" ")[1] || "") + "</small>", "digit:" + i)).join("")}</div>
@@ -710,14 +704,16 @@ export function renderMobileSection({
     ()=>`<section class="cardVault"><small>EMPIRE PAY / MEMBER SERVICES</small><h2>Credit Cards</h2>${cardCenter(p)}</section>`,
   ];
 
+  const online=onData(sim,now);
+  const needsData=webApps.includes(activeApp)&&!online&&!(activeApp===0&&payTab==="tax");
   const launcher = `<div class="osHome"><div class="osWidget"><small>EMPIRE OS · ${esc(myId(p))}</small>
-    <h2>${esc(p.name)}</h2><span>${icon("Wifi")} ${simActive ? formatDataMb(sim.dataMb) + " · " + minsLeft + "m " + secsLeft + "s · " + sim.sms + " SMS" : sim ? "Choose a package" : "SIM not installed"}</span></div>
+    <h2>${esc(p.name)}</h2><span>${icon("Wifi")} ${sim ? networks[sim.type].name+" · "+(online?"Online":"Data off")+" · "+money(sim.prepaid||0)+" BC prepaid · "+formatDataMb(sim.dataMb) : "SIM not installed"}</span></div>
     <div class="osTiles">${apps.map((label, i) => button(`<i class="appGlyph glyph${i}">${i === 0 ? "EP" : icon(ai[i])}${i === 4 && d.unread ? "<b>" + d.unread + "</b>" : i === 0 && taxInfo.debtEquiv ? "<b>!</b>" : ""}</i>${esc(label)}`, "app:" + i)).join("")}</div>
     <div class="osShortcuts">${button(icon("Phone") + " Call", "app:5")}${button(icon("MessageCircle") + " Chats", "app:4")}${button(icon("Wallet") + " Wallet", "app:0")}</div></div>`;
   if (activeApp < 0) return launcher;
   return `<section class="deviceApp phone${activeApp}">
     <div class="osHead">${button(icon("ChevronLeft") + " Apps", "app:-1")}<strong>${esc(apps[activeApp])}</strong>${activeApp === 0 ? button(icon("History") + " Log", "nav:6") : button(icon("Wallet") + " Pay", "app:0")}</div>
-    <div class="appWindow">${appViews[activeApp]()}</div>
+    <div class="appWindow">${needsData?dataPanel(sim,now)+(activeApp===0?button("Tax payments","openPayTax","btnGhost")+button("Withdraw BC","wallet:withdraw","btnGhost"):""):appViews[activeApp]()}</div>
     <nav class="osDock" aria-label="Phone apps">${apps.map((label, i) => `<button type="button" data-act="app:${i}" title="${esc(label)}" aria-label="${esc(label)}" aria-current="${activeApp === i}">${icon(ai[i])}</button>`).join("")}</nav>
   </section>`;
 }

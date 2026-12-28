@@ -46,7 +46,9 @@ Each asset has its own anniversary. Pausing operations stops shift income and ex
 - **Late Penalty & Freeze**: Day 1 due -> Days 2–6 accrue `+5%/day` late penalty (strictly **capped at 50%** of principal) -> Day 7+ unpaid freezes account (`buy`, `upgrade`, `trade`, `sell`, outgoing `transfer` blocked; `EMPIRE PAY`, tax payment, incoming cash, messages & support remain active). Full payment automatically restores `Active` status.
 
 ## 6. SIM packages and prepaid service
-- **Active Package Requirement**: An active (unexpired) SIM package is mandatory for outgoing connected Calls, SMS/messages, and package-based Internet Data sessions.
+- Both SIMs consume included minutes by earliest expiry, then prepaid at 8 BC per connected minute, rounded up to the nearest cent per call. SMS uses one included unit or 5 BC from the sender.
+- Empire Pay transfers consume one daily count plus gross BC equivalent. Without a package, each costs 15 prepaid BC with 2 transfers/day, 5,000 BC per send and 10,000 BC/day. Active packages include the service fee. Highest active limits apply. Resets at 00:00 UTC. Wallet tax remains 2.5%.
+- Empire Pay, Contacts, Marketplace and Cards share an explicitly started session. It costs 1 MB first or 1 BC prepaid and lasts 10, 12 or 15 minutes for 3G, 4G or 5G. No auto-renewal. SIM management, tax recovery, withdrawals, calls, SMS and local settings remain accessible.
 - **Prepaid** accepts 100–100,000 BC per load. The 2.5% fee comes out of the amount loaded. 100 BC adds 97.50 prepaid for BC packages. Legacy WC balances remain separate.
 - **Daily Packages (BC Only)**: `Daily Basic` (`3,000 BC`, 500 MB / 20m / 15 SMS), `Daily Plus` (`5,000 BC`, 1 GB / 40m / 30 SMS), `Daily Premium` (`8,000 BC`, 2 GB / 60m / 50 SMS).
 - **Weekly & Monthly Packages**: Base + schedule-rotating offers alternating between `BC` and `WC` (`Weekly Basic` 22.5k BC, `Weekly Plus` 37.5k BC, `Weekly Premium` 500 WC; `Monthly Basic` 75k BC, `Monthly Plus` 2,000 WC, `Monthly Premium` 4,000 WC), each + `2.5%` purchase tax.

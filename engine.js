@@ -1,3 +1,4 @@
+import {policyFor,onData,rates,networks} from "./telecom.js";
 import {activeCard,cards,marketFee,listingRange,campaign,dayMs,rewards,needMs} from "./campaigns.js";
 import {financialReport,eventAt,notify,begin,complete,finishInsights,reputation,tasks} from "./insights.js";
 import { random } from "./entropy.js";
@@ -249,40 +250,18 @@ export function syncSimPackages(sim, t) {
   sim.pack = active.length ? active[0].id : "";
 }
 
-export function effectiveTransferPolicy(sim, t) {
-  syncSimPackages(sim, t);
-  const active = getActiveSimPackages(sim, t);
-  // Multi-package transfer policy: MAX_ACTIVE_TIER (never stack daily counts or limits)
-  const transfersPerDay = active.reduce(
-    (m, pk) => Math.max(m, pk.transfersPerDay || 0),
-    0,
-  );
-  const maxPerTransfer = active.reduce(
-    (m, pk) => Math.max(m, pk.maxPerTransfer || 0),
-    0,
-  );
-  const dailyAmount = active.reduce(
-    (m, pk) => Math.max(m, pk.dailyAmount || 0),
-    0,
-  );
-  const usedTodayCount = sim?.dailyTransfer?.count || 0;
-  const usedTodayAmount = sim?.dailyTransfer?.amount || 0;
-  return {
-    policy: ECONOMY_CONFIG.simMultiPackageTransferPolicy,
-    hasActivePackage: active.length > 0,
-    activeCount: active.length,
-    transfersPerDay,
-    maxPerTransfer,
-    dailyAmount,
-    usedTodayCount,
-    usedTodayAmount,
-    remainingCount: Math.max(0, transfersPerDay - usedTodayCount),
-    remainingAmount: Math.max(0, dailyAmount - usedTodayAmount),
-  };
+export function effectiveTransferPolicy(sim,t){
+  syncSimPackages(sim,t);
+  return policyFor(getActiveSimPackages(sim,t),sim,t);
 }
 
-// Spend earliest-expiring minutes first, stopping at each real expiry boundary.
-function callCapacity(sim,start,limit,debit=false) {
+function debitPrepaid(sim,cents){
+  check(sim&&Number.isSafeInteger(cents)&&cents>=0&&(sim.prepaid||0)>=cents,"Insufficient prepaid balance. Recharge your SIM.");
+  sim.prepaid=(sim.prepaid||0)-cents;
+}
+
+// Integer milliseconds and cumulative rounding make the price independent of polling frequency.
+function voiceEnd(sim,start,limit,c,side,debit=false){
   let cursor=start;
   for(const pk of getActiveSimPackages(sim,start)){
     if(cursor>=limit)break;
@@ -291,25 +270,26 @@ function callCapacity(sim,start,limit,debit=false) {
     if(debit&&take)pk.ms-=take;
     cursor+=take;
   }
-  return cursor;
+  const previous=c[side+"Ms"]||0;
+  const billed=c[side+"Cost"]||0;
+  const available=Math.floor(((sim.prepaid||0)+billed)*min/rates.minute)-previous;
+  const paid=Math.max(0,Math.min(limit-cursor,available));
+  if(debit&&paid){
+    const total=Math.ceil((previous+paid)*rates.minute/min);
+    debitPrepaid(sim,total-billed);
+    c[side+"Ms"]=previous+paid;
+    c[side+"Cost"]=total;
+  }
+  return cursor+paid;
 }
 
-function consumeSms(sim, count, t) {
-  syncSimPackages(sim, t);
-  check(
-    sim && getActiveSimPackages(sim, t).length > 0 && (sim.sms || 0) >= count,
-    "Active SIM package with remaining SMS required",
-  );
-  let left = count;
-  for (const pk of getActiveSimPackages(sim, t)) {
-    if (left <= 0) break;
-    const avail = Math.max(0, pk.sms || 0);
-    if (avail <= 0) continue;
-    const take = Math.min(avail, left);
-    pk.sms -= take;
-    left -= take;
-  }
-  syncSimPackages(sim, t);
+function consumeSms(sim,t){
+  syncSimPackages(sim,t);
+  const pk=getActiveSimPackages(sim,t).find(k=>k.sms>0);
+  if(!pk){debitPrepaid(sim,rates.sms);return rates.sms}
+  pk.sms--;
+  syncSimPackages(sim,t);
+  return 0;
 }
 
 function consumeDataMb(sim, mb, t) {
@@ -790,7 +770,7 @@ function worth(p, q) {
 function hasCallFunds(p, t) {
   if (!p.sim) return false;
   syncSimPackages(p.sim, t);
-  return getActiveSimPackages(p.sim, t).some((pk) => (pk.ms || 0) > 0);
+  return p.sim.ms>0 || p.sim.prepaid>0;
 }
 
 function finish(c, t, reason, db = null) {
@@ -807,8 +787,8 @@ function finish(c, t, reason, db = null) {
         t,
         "Call Connected",
         `To ${pB?.sim?.id || pB?.publicId || c.to} · ${secs}s`,
-        0,
-        { category: "call", durationSec: secs, peer: c.to },
+        c.aCost||0,
+        { category: "call",currency:"prepaid",durationSec:secs,peer:c.to },
       );
     }
     if (pB?.sim) {
@@ -817,8 +797,8 @@ function finish(c, t, reason, db = null) {
         t,
         "Call Connected",
         `From ${pA?.sim?.id || pA?.publicId || c.from} · ${secs}s`,
-        0,
-        { category: "call", durationSec: secs, peer: c.from },
+        c.bCost||0,
+        { category: "call",currency:"prepaid",durationSec:secs,peer:c.from },
       );
     }
   }
@@ -840,17 +820,17 @@ function meter(db, c, t) {
   }
   if(t<c.last)return;
   const deadline=Math.min(t,c.pingA+15000,c.pingB+15000);
-  const until=Math.min(callCapacity(simA,c.last,deadline),callCapacity(simB,c.last,deadline));
+  const until=Math.min(voiceEnd(simA,c.last,deadline,c,"a"),voiceEnd(simB,c.last,deadline,c,"b"));
   const d=until-c.last;
   for(const sim of [simA,simB]){
-    callCapacity(sim,c.last,until,true);
+    voiceEnd(sim,c.last,until,c,sim===simA?"a":"b",true);
     syncSimPackages(sim,t);
   }
   if (d > 0) {
     c.billedMs = (c.billedMs || 0) + d;
   }
   c.last += d;
-  if (until < t || (simA.ms || 0) <= 0 || (simB.ms || 0) <= 0)
+  if (until < t || !(simA.ms||simA.prepaid) || !(simB.ms||simB.prepaid))
     finish(c, c.last, "Ended", db);
 }
 
@@ -1062,6 +1042,8 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         );
       }
 
+      if(["listAd","buyAd","cardBuy","cardEquip","contact"].includes(op))
+        check(onData(p.sim,t),"Connect mobile data first");
       const post = (label, c, d, f = 0, extra = {}) =>
         journal(p, id, t, label, c, d, a ? ref : "", f, extra);
 
@@ -1305,6 +1287,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
               owner: p.publicId,
               type: ref,
               prepaid:p.sim?.prepaid||0,
+              dataUntil:p.sim?.dataUntil||0,
               balance: p.sim?.balance || 0,
               ms: p.sim?.ms || 0,
               sms: p.sim?.sms || 0,
@@ -1464,6 +1447,18 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           check(Number.isSafeInteger((p.sim.prepaid||0)+credit),"Prepaid limit reached");
           p.sim.prepaid=(p.sim.prepaid||0)+credit;
           pushSimUsage(p.sim,t,"Prepaid recharge","+"+credit/100+" prepaid",v*100,{category:"sim_load",currency:"BC",txId:id});
+          break;
+        }
+        case "connectData":{
+          check(p.sim,"Install a SIM first");
+          if(onData(p.sim,t))break;
+          const plan=networks[p.sim.type];
+          const cost=p.sim.dataMb>=1?0:rates.mb;
+          check(cost===x.cost,"Data price changed. Check your SIM.");
+          if(cost)debitPrepaid(p.sim,cost);
+          else consumeDataMb(p.sim,1,t);
+          p.sim.dataUntil=t+plan.minutes*min;
+          pushSimUsage(p.sim,t,"Mobile internet",plan.name+" · "+plan.minutes+" min · 1 MB",cost,{currency:"prepaid",category:"data",mb:1});
           break;
         }
         case "useData": {
@@ -1822,8 +1817,21 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             p.earned >= v * (c === "BC" ? 1 : ECONOMY_CONFIG.currencyInBC.WC),
             "Transfer limit is based on earned operating income",
           );
+          check(onData(p.sim,t),"Connect mobile data first");
+          const limit=effectiveTransferPolicy(p.sim,t);
+          const units=qty*(c==="BC"?1:ECONOMY_CONFIG.currencyInBC.WC);
+          check(limit.remainingCount>0,"Daily transfer count limit reached");
+          check(units<=limit.maxPerTransfer,"Per-transfer limit exceeded");
+          check(units<=limit.remainingAmount,"Daily transfer volume limit exceeded");
+          const fee=limit.hasActivePackage?0:rates.transfer;
+          if(x.simFee!==undefined)check(x.simFee===fee,"SIM fee changed. Review transfer.");
+          debitPrepaid(p.sim,fee);
+          p.sim.dailyTransfer.count++;
+          p.sim.dailyTransfer.amount+=units;
+          pushSimUsage(p.sim,t,"Empire Pay transfer",qty+" "+c+" · "+(limit.remainingCount-1)+" left today",fee,{currency:"prepaid",category:"transfer",txId:id});
           p.earned -= v * (c === "BC" ? 1 : ECONOMY_CONFIG.currencyInBC.WC);
-          post("Transfer to " + to, c, -v, taxCents, {
+          post("Transfer to " + r.publicId, c, -v, taxCents, {
+            simFee:fee,
             baseCents: v,
             taxCents,
             taxRate,
@@ -1831,7 +1839,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             isTaxReceipt: true,
             taxType: `Cash transfer tax (2.5%)`,
           });
-          journal(r, "in" + uid + id, t, "Transfer from " + uid, c, netCents, "", 0, {
+          journal(r, "in" + uid + id, t, "Transfer from " + p.publicId, c, netCents, "", 0, {
             grossSent: v,
             taxDeducted: taxCents,
           });
@@ -1924,9 +1932,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           peer();
           check(!p.sent || t - p.sent >= 1200, "Please slow down");
           check(p.sim, "Install a SIM card before sending messages");
-          consumeSms(p.sim, 1, t);
-          pushSimUsage(p.sim, t, "SMS Sent", `To ${r.publicId} (${r.name})`, 0, {
-            category: "sms",
+          const smsFee=consumeSms(p.sim,t);
+          pushSimUsage(p.sim, t, "SMS Sent", `To ${r.publicId} (${r.name})`, smsFee, {
+            category: "sms",currency:"prepaid",
             peer: r.uid,
           });
           p.sent = t;
@@ -1938,7 +1946,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           peer();
           check(
             hasCallFunds(p, t) && hasCallFunds(r, t),
-            "Both players need an active SIM package with call minutes",
+            "Both players need a SIM with minutes or prepaid credit",
           );
           check(
             !calls.some(
@@ -1974,7 +1982,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
             );
             break;
           }
-          check(hasCallFunds(db.users[b.from],t)&&hasCallFunds(db.users[b.to],t),"Active SIM package call minutes exhausted");
+          check(hasCallFunds(db.users[b.from],t)&&hasCallFunds(db.users[b.to],t),"Insufficient minutes or prepaid credit");
           if (op === "answer") {
             check(uid === b.to && !b.answer);
             b.answer = clean(x.sdp, 18000);

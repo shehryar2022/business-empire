@@ -41,6 +41,12 @@ function fixture(seed = 1700000000000) {
   };
 }
 
+function connect(act,uid=A){
+ act("buy",{ref:"S0"},uid);
+ act("simLoad",{qty:100},uid);
+ return act("connectData",{cost:100},uid);
+}
+
 test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negative inputs", () => {
   let { act, buy, p } = fixture(),
     id = randomUUID();
@@ -216,6 +222,7 @@ test("6. Daily 24h ownership tax across BC/WC/BE, +5%/day capped 50% penalty, 7-
 
   // Frozen STILL allows collectProfit, withdraw, receiving transfers, and payTax
   assert.ok(act("collectProfit", { ref: "B8" }).me.BC > 0);
+  connect(act,B);
   p(B).earned = 50000;
   const bcBeforeIn = p().BC;
   act("transfer", { to: A, c: "BC", qty: 10 }, B);
@@ -272,6 +279,7 @@ test("8. P2P transfer 2.5% tax, earned cap, Google verification, and frozen-rece
 
   // Make B frozen, confirm A can STILL send transfer to B, and B receives net after 2.5% tax
   p(B).tax.frozen = true;
+  connect(act);
   p().earned=10000;
   const bBefore = p(B).BC;
   act("transfer", { to: B, c: "BC", qty: 100 }); // 100 BC <= 10,000 BC -> 2% slab tax (2 BC)
@@ -280,6 +288,7 @@ test("8. P2P transfer 2.5% tax, earned cap, Google verification, and frozen-rece
   // Large sends use the same rate
   p().BC = 100000000;
   p().earned = 100000000;
+  p().WC=1000000;buy("M02");
   const bMid = p(B).BC;
   act("transfer", { to: B, c: "BC", qty: 300000 }); // 2.5% tax -> 292,500 BC delivered
   assert.equal(p(B).BC, bMid + 29250000);
@@ -384,7 +393,7 @@ test("10. SIM tiers, custom 9-digit number, prepaid load, retired SIM transfers,
   assert.throws(() => act("claimFreePack"));
 });
 
-test("11. Call, SMS & Data metering: active package strictly required; ZERO charge on missed/rejected/cancelled; WC balance untouched", () => {
+test("11. Call, SMS & Data metering: prepaid or package required; ZERO charge on missed/rejected/cancelled; WC balance untouched", () => {
   let { act, p, advance } = fixture();
   p(A).WC = 500000;
   p(B).WC = 500000;
@@ -393,11 +402,9 @@ test("11. Call, SMS & Data metering: active package strictly required; ZERO char
     act("simLoad", { qty: 1000 }, uid); // 1,000 BC recharge SIM each, NO package
   }
 
-  // Even with 1,000 BC loaded, calls, SMS, and Data MUST be rejected without an active package
-  assert.throws(() => act("dial", { to: B, sdp: "offer" }), /active sim package/i);
-  assert.throws(() => act("message", { to: B, text: "No package" }), /active sim package/i);
-  assert.throws(() => act("useData", { qty: 50, text: "Market Feed" }), /active sim package/i);
-  assert.equal(p(A).sim.prepaid, 97500);
+  // A data-only bulk operation cannot silently consume prepaid.
+  assert.throws(()=>act("useData",{qty:50}),/active sim package/i);
+  assert.equal(p().sim.prepaid,97500);
 
   // Activate D00 (500 MB, 20 min, 15 SMS) on both players
   act("buy", { ref: "D00" }, A);
@@ -960,6 +967,7 @@ test("Demand event, reputation history and milestone persistence",()=>{
 
 test("Player exchange locks one asset, invalidates edits, prevents wash trades and duplicate payouts",()=>{
  const {act,buy,p,advance}=fixture();
+ connect(act);connect(act,B);connect(act,C);
  const ref="V11";
  buy(ref);
  const list=(qty,listing)=>{
@@ -980,7 +988,7 @@ test("Player exchange locks one asset, invalidates edits, prevents wash trades a
  const id=randomUUID();
  for(let i=0;i<2;i++)act("buyAd",{...args,id},B);
  assert.equal(p().BC,before+87750);
- assert.equal(p(B).BC,910000);
+ assert.equal(p(B).BC,910000-51250-10000);
  assert.equal(p(B).own[ref].paidPrice,900);
  assert.ok(!p().own[ref]);
  assert.throws(()=>act("buyAd",args,C));
@@ -990,6 +998,7 @@ test("10 cards, exact debits, single active benefit, no repeat free claim",()=>{
  const {p,act,advance}=fixture();
  p().BC=1e9;
  p().WC=p().BE=1e8;
+ connect(act);
  const start=p().BC;
  for(let i=0;i<10;i++)act("cardBuy",{ref:"card"+i});
  assert.equal(Object.keys(p().cards).length,10);
@@ -1001,6 +1010,7 @@ test("10 cards, exact debits, single active benefit, no repeat free claim",()=>{
  const before=p().BC;
  advance(60);
  assert.equal(act().me.BC,before+52000);
+ act("connectData",{cost:100});
  act("cardEquip",{ref:"card0"});
  advance(60);
  assert.equal(act().me.BC,before+52000+50200);
@@ -1029,6 +1039,7 @@ test("Global event admin, daily server time, inactivity, unique claims and expir
 test("Three active listing limit, 150% ceiling, cancel frees slot",()=>{
  const {act,buy,p,advance}=fixture();
  p().BC=p().WC=1e9;
+ connect(act);
  function list(ref,qty){
   const offer=act("prepareSale",{ref,ask:qty}).me.saleOffer.id;
   advance(5/60);
@@ -1046,6 +1057,7 @@ test("Crown card bonus respects eligibility and never multiplies losses",()=>{
  function run(card){
   const {act,buy,p,advance}=fixture();
   p().BC=p().WC=p().BE=1e8;
+  connect(act);
   if(card)act("cardBuy",{ref:"card9"});
   act("deposit",{qty:8000});
   buy("B0");advance(1440);
@@ -1108,4 +1120,112 @@ test("Dropped voice session stops at last mutual heartbeat and never bills ringi
  const call=act().calls[0];
  assert.equal(call.state,"Ended");assert.equal(call.billedMs,15000);
  assert.equal(p(A).sim.ms,p(B).sim.ms);assert.equal(p(A).sim.ms,1185000);
+});
+
+test("Prepaid cash fees, allowance priority, no repeat or rejected debit, UTC caps",()=>{
+ const {act,p,advance,buy,now}=fixture();
+ assert.throws(()=>act("connectData",{cost:100}));
+ buy("S0");act("simLoad",{qty:100});
+ assert.equal(p().sim.prepaid,9750);
+ assert.throws(()=>act("connectData",{cost:0}));
+ const before=act("connectData",{cost:100});
+ assert.equal(before.me.sim.dataUntil,now()+10*m);
+ assert.equal(act("connectData",{cost:100}).me.sim.prepaid,9650);
+ p().earned=1e8;
+ const send={qty:100,to:B,c:"BC",id:randomUUID()};
+ const original=p(B).BC;
+ for(let j=0;j<2;j++)act("transfer",send);
+ assert.equal(p(B).BC,original+9750);
+ assert.equal(p().sim.prepaid,8150);
+ assert.equal(act().simPolicy.remainingCount,1);
+ assert.throws(()=>act("transfer",{...send,id:randomUUID(),qty:6000}),/per-transfer/i);
+ assert.equal(p().sim.prepaid,8150);
+ buy("D00");
+ const balance=p().sim.prepaid;
+ p().WC=1e7;
+ const out=act("transfer",{to:B,c:"WC",qty:10});
+ assert.equal(out.simPolicy.remainingCount,1);
+ assert.equal(out.simPolicy.remainingAmount,20000-100-40);
+ assert.equal(p().sim.prepaid,balance);
+ act("transfer",{to:B,c:"BC",qty:10});
+ assert.throws(()=>act("transfer",{to:B,c:"BC",qty:10}),/count limit/);
+ assert.equal(p().sim.prepaid,balance);
+ advance(1440-now()/m%1440+.01);
+ assert.equal(act().simPolicy.remainingCount,3);
+ assert.throws(()=>act("transfer",{to:B,c:"BC",qty:10}),/mobile data/);
+ assert.equal(act("connectData",{cost:0}).me.sim.dataMb,499);
+ assert.equal(act("connectData",{cost:0}).me.sim.dataMb,499);
+});
+
+test("Calls use mutual prepaid capacity, charge elapsed time once and respect last cent",()=>{
+ const {act,p,advance,buy}=fixture();
+ for(const uid of [A,B]){buy("S0",{},uid);act("simLoad",{qty:100},uid)}
+ const ref=act("dial",{to:B,sdp:"offer"}).calls[0].id;
+ advance(12/60);act("answer",{ref,sdp:"answer"},B);
+ act("connected",{ref});act("connected",{ref},B);
+ for(let i=0;i<12;i++){
+   advance(5/60);act("ping",{ref});act("ping",{ref},B);
+ }
+ assert.equal(p().sim.prepaid,8950);
+ assert.equal(p(B).sim.prepaid,8950);
+ p(B).sim.prepaid=1;
+ advance(1/60);
+ const ended=act();
+ assert.equal(ended.calls[0].billedMs,60075);
+ assert.equal(p(B).sim.prepaid,0);
+ assert.equal(p().sim.prepaid,8949);
+ assert.equal(ended.calls[0].state,"Ended");
+});
+
+test("Mixed calls, SMS rollover to prepaid and network upgrades preserve counters",()=>{
+ const {act,p,advance,buy,now}=fixture();
+ for(const uid of [A,B])connect(act,uid);
+ buy("D00");
+ p().sim.packages[0].ms=3000;p().sim.packages[0].sms=1;
+ act("message",{text:"first",to:B});
+ assert.equal(p().sim.prepaid,9650);
+ advance(2/60);
+ act("message",{text:"second",to:B});
+ assert.equal(p().sim.prepaid,9150);
+ const ref=act("dial",{to:B,sdp:"offer"}).calls[0].id;
+ act("answer",{ref,sdp:"answer"},B);
+ act("connected",{ref});act("connected",{ref},B);
+ advance(9/60);act("end",{ref});
+ assert.equal(p().sim.prepaid,9070);
+ assert.equal(p(B).sim.prepaid,9530);
+ const number=p().sim.id;
+ p().WC=1e8;
+ for(const [type,duration] of [["S1",12],["S2",15]]){
+   advance(16);buy(type);
+   assert.equal(p().sim.id,number);
+   const out=act("connectData",{cost:0});
+   assert.equal(out.me.sim.dataUntil,now()+duration*m);
+   assert.equal(out.me.sim.prepaid,9070);
+ }
+});
+
+test("Package volume cap stops a transfer without charging the account or bypassing limits",()=>{
+ const {act,p,buy}=fixture();
+ p().BC=p().earned=1e8;
+ connect(act);buy("D00");
+ const send=qty=>act("transfer",{to:B,c:"BC",qty});
+ send(10000);send(10000);
+ const snapshot=structuredClone(p().sim),before=p(B).BC;
+ assert.throws(()=>send(1),/volume limit/);
+ assert.deepEqual(p().sim,snapshot);
+ assert.equal(p(B).BC,before);
+ assert.equal(act().simPolicy.remainingCount,1);
+ assert.equal(act().simPolicy.remainingAmount,0);
+});
+
+test("Empty SIM cannot start a paid service or spend wallet cash automatically",()=>{
+ const {act,p,buy}=fixture();
+ for(const uid of [A,B])buy("S0",{},uid);
+ const before=p().BC;
+ assert.throws(()=>act("dial",{to:B,sdp:"offer"}),/minutes or prepaid/);
+ assert.throws(()=>act("message",{to:B,text:"No funds"}),/prepaid/);
+ assert.throws(()=>act("connectData",{cost:100}),/prepaid/);
+ assert.throws(()=>act("cardBuy",{ref:"card1"}),/mobile data/);
+ assert.equal(p().BC,before);
+ assert.equal(p().sim.prepaid,0);
 });

@@ -1154,3 +1154,10 @@ dialog .deed .btnPrimary{background:#1a3264;color:white}
 #ring button{min-height:44px;min-width:72px;border-radius:25px;color:white;background:#304978;border:0}
 #ring [data-act="voice:accept"]{background:#087458}
 #ring [data-act="voice:end"]{background:#cb244b}
+.netPanel{background:linear-gradient(128deg,#11244f,#12396a 65%,#0e5260);color:#f4faff;border-radius:18px;box-shadow:inset 0 0 0 1px #6bcdff45;padding:18px;line-height:1.48;min-width:0;margin-bottom:12px}
+.deviceApp .netPanel :is(h3,.kvVal,.kvKey,p){color:#f5faff}
+.deviceApp .netPanel small{color:#79f6cd;letter-spacing:1px;font-weight:800}
+.netPanel h3{margin:6px 0;font-size:20px}
+.netPanel p{font-size:13px;margin:8px 0}
+.deviceApp .netPanel button{background:#97f3d3;color:#082342;border:0;font-weight:800;min-height:44px;width:100%;border-radius:13px;margin:6px 0}
+.deviceApp .netPanel .kvRow{flex-wrap:wrap}

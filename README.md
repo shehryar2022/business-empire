@@ -24,7 +24,7 @@ For the lost-response regression run a fresh local server with PORT=4174 and an 
 
 ### Voice calls
 
-Both players need an active package and microphone access over HTTPS. Billing starts after both peers confirm a connection. Connected time consumes both voice allowances in expiry order. The server stops charging after a missing heartbeat, with a 15-second grace period.
+Both players need SIM minutes or prepaid credit and microphone access over HTTPS. Billing starts after both peers confirm a connection. Connected time consumes both voice allowances in expiry order, followed by prepaid at 8 BC per minute. The server stops charging after a missing heartbeat, with a 15-second grace period.
 
 For cellular networks that block direct WebRTC, configure a TURN REST provider with EMPIRE_TURN_URLS (comma-separated turn: and turns: endpoints including transport where needed) and EMPIRE_TURN_SECRET in the server environment. Only short-lived credentials reach authenticated players with minutes. Without these settings calls use direct WebRTC and STUN. No Realtime Database rules are required.
 

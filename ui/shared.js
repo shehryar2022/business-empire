@@ -354,40 +354,9 @@ export function getClientActivePackages(sim, now) {
   return [];
 }
 
-export function getClientTransferPolicy(d, sim, now) {
-  const active = getClientActivePackages(sim, now);
-  const serverPolicy = d?.simPolicy;
-  const dayEpoch = Math.floor(now / 86400000);
-  const sameDay = sim?.dailyTransfer?.dayEpoch === dayEpoch;
-  const usedCount = sameDay ? sim.dailyTransfer.count || 0 : 0;
-  const usedAmount = sameDay ? sim.dailyTransfer.amount || 0 : 0;
-  const transfersPerDay = active.reduce(
-    (m, pk) => Math.max(m, pk.transfersPerDay || 0),
-    0,
-  );
-  const maxPerTransfer = active.reduce(
-    (m, pk) => Math.max(m, pk.maxPerTransfer || 0),
-    0,
-  );
-  const dailyAmount = active.reduce(
-    (m, pk) => Math.max(m, pk.dailyAmount || 0),
-    0,
-  );
-  if (serverPolicy && sameDay && serverPolicy.activeCount === active.length) {
-    return serverPolicy;
-  }
-  return {
-    policy: ECONOMY_CONFIG.simMultiPackageTransferPolicy,
-    hasActivePackage: active.length > 0,
-    activeCount: active.length,
-    transfersPerDay,
-    maxPerTransfer,
-    dailyAmount,
-    usedTodayCount: usedCount,
-    usedTodayAmount: usedAmount,
-    remainingCount: Math.max(0, transfersPerDay - usedCount),
-    remainingAmount: Math.max(0, dailyAmount - usedAmount),
-  };
+import {policyFor} from "../telecom.js";
+export function getClientTransferPolicy(d,sim,now){
+  return policyFor(getClientActivePackages(sim,now),sim,now);
 }
 
 export function studioArtwork(a) {

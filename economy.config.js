@@ -80,7 +80,7 @@ export const ECONOMY_CONFIG = {
   // Prepaid SIM system & configurable package/transfer/offer parameters
   simLoadMinBC: 100,
   simLoadMaxBC: 100000,
-  simTransferTaxRate: 0.025, // 2.5% configurable SIM-to-BC-Bank transfer fee
+
   simPackagePurchaseTaxRate: 0.025, // 2.5% mandatory purchase tax on every SIM package
   simRareOfferChancePct: 1, // 1% appearance probability per cycle (NOT a 1% discount)
   simMultiPackageTransferPolicy: "MAX_ACTIVE_TIER", // Highest active package tier limits apply without stacking counts/amounts
@@ -90,8 +90,7 @@ export const ECONOMY_CONFIG = {
     Monthly: 24 * 30,
   },
   simTariffs: {
-    callWcPerMin: 2,
-    smsWcPerMsg: 0.5,
+
     dataSessionMbMin: 10,
     dataSessionMbMax: 2000,
   },

@@ -350,28 +350,28 @@ export const FREE_EXEC_PACK = {
 
 export const sims = [
   {
-    name: "Basic SIM",
+    name: "Basic SIM · 3G",
     id: "S0",
     kind: "SIM",
     price: 500,
     c: "BC",
-    desc: "Random 9-digit SIM number assigned automatically · Supports prepaid WC balance & all packages",
+    desc: "Random 9-digit SIM number assigned automatically · BC prepaid and all packages · 10-minute internet sessions",
   },
   {
-    name: "Premium SIM",
+    name: "Premium SIM · 4G",
     id: "S1",
     kind: "SIM",
     price: 5000,
     c: "WC",
-    desc: "Priority SIM tier · Custom 9-digit number option (500 WC)",
+    desc: "12-minute internet sessions · Custom 9-digit number option (500 WC)",
   },
   {
-    name: "Executive SIM",
+    name: "Executive SIM · 5G",
     id: "S2",
     kind: "SIM",
     price: 10000,
     c: "WC",
-    desc: "Executive tier · Custom number (500 WC) & Daily Complimentary Pack (15m / 20 SMS / 250 MB / 2h)",
+    desc: "15-minute internet sessions · Custom number (500 WC) & Daily Complimentary Pack (15m / 20 SMS / 250 MB / 2h)",
   },
 ];
 
