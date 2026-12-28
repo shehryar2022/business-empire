@@ -989,6 +989,9 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     }
   }
 
+  // A visible reload may arrive without a visibilitychange event.
+  if (op === "view" && x.foreground === true && !tabConflict && !p.security.challenge)
+    p.security.awaySince = 0;
   if (p.security.challenge && t > p.security.challenge.expiresAt && op === "view") createChallenge(p,t);
   const mine = (m) => m.from === uid || m.to === uid;
   let calls = Object.values(db.calls);

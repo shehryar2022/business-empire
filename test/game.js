@@ -1279,3 +1279,19 @@ test("Founder names are permanent across guest and Google accounts and shared ac
   assert.throws(()=>act("name",{text:"Replacement"},C),/permanent/);
   assert.equal(p(C).BC,1000000);
 });
+
+test("Visible reload clears short absences and preserves long absence verification",()=>{
+  const {act,advance}=fixture();
+  act("bgLeave");
+  advance(1);
+  act("view",{foreground:true});
+  advance(2);
+  assert.equal(act("view",{foreground:true}).me.security.challenge,null);
+  act("bgLeave");
+  advance(3);
+  const challenge=act("view",{foreground:true}).me.security.challenge;
+  assert.ok(challenge.id);
+  assert.throws(()=>act("name",{text:"Blue Sky"}),/verification required/);
+  advance(6);
+  assert.notEqual(act("view",{foreground:true}).me.security.challenge.id,challenge.id);
+});

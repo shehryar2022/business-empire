@@ -2354,3 +2354,15 @@ body,.desktopShell,.mobileShell{background:radial-gradient(ellipse at 68% 4%,#33
 .archiveBanner .founderCrest{background:linear-gradient(#a1fbff,#57acff);color:#092248}
 @media(max-width:480px){.founderCard header{padding-block:22px}.panelHead.founderBanner{padding:12px;gap:8px}.founderBanner h2{font-size:18px}}
 .osWidget h2,.cashBrand small,.myContact strong,.cmdTopSectionLabel{overflow-wrap:anywhere}
+
+#resumeGate{width:min(390px,calc(100vw - 24px));overflow:auto;background:linear-gradient(155deg,#1d3963,#09132d 76%);border:1px solid #8aaeff88;border-radius:22px}
+#resumeGate .bgVerifyBox{padding:22px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#resumeGate h2,#resumeGate p{margin:0}
+#resumeGate p,.resumeStatus{color:#c2d4ed;font-size:14px;line-height:1.45}
+#resumeGate svg{max-width:100%;height:auto}
+#resumeGate .gameForm{display:grid;grid-template-columns:1fr;margin:0;gap:12px}
+#resumeGate input{font-size:17px;text-align:center;text-transform:uppercase;width:100%}
+#resumeGate button{min-height:46px}
+#resumeTries{float:right}
+#resumeError{color:#ffacac;font-size:14px}
+#resumeError:empty{display:none}

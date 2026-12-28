@@ -267,6 +267,7 @@ window.addEventListener("unhandledrejection", (ev) => {
 
 function renderUpdateGate() {
   if (!updateState) return;
+  $("#resumeGate")?.remove();
   if (modal.open) modal.close();
   root.innerHTML = `<section class="gateCenter"><div class="glassPanel gatePanel">
     ${logo}
@@ -397,6 +398,7 @@ function dialog(title, s) {
 }
 
 function login(reason = "", isError = false) {
+  $("#resumeGate")?.remove();
   if (updateState) return renderUpdateGate();
   const signed = !!user && !local;
   root.innerHTML = loginScreen(APP_VERSION,signed,reason,isError);
@@ -613,7 +615,7 @@ async function sendSync(x,quiet) {
           },
         );
       x.id ??= crypto.randomUUID();
-      if (x.op!=="name" && p?.uid && (!previous || previous.x.id===x.id)) localStorage.retry = JSON.stringify({ uid:p.uid,x,at:previous?.at || Date.now(),build:previous?.build || BUILD_ID });
+      if (!["name","bgVerify"].includes(x.op) && p?.uid && (!previous || previous.x.id===x.id)) localStorage.retry = JSON.stringify({ uid:p.uid,x,at:previous?.at || Date.now(),build:previous?.build || BUILD_ID });
       showSync();
     }
     const result = await api({ ...x, page, thread: chat, offset });
@@ -633,6 +635,7 @@ async function sendSync(x,quiet) {
     p = d.me;
     syncAt = Date.now();
 
+    showBgChallengeModal();
     const sig = buildStateSignature(d, p);
     const urgentChange =
       Boolean(prev?.me?.security?.tabConflict) !== Boolean(p.security?.tabConflict) ||
@@ -682,7 +685,11 @@ async function sendSync(x,quiet) {
       render(true);
     }
     if (!d) login(`[${e.code || "ERR"}] ${e.message}`, true);
-    if (!quiet && x.op!=="name") reportError(e, e.source || "Sync", `op: ${x.op}`);
+    if (/background verification required/i.test(e.message) && x.op!=="view") {
+      setTimeout(()=>sync({op:"view"},true),0);
+      return false;
+    }
+    if (!quiet && !["name","bgVerify"].includes(x.op)) reportError(e, e.source || "Sync", `op: ${x.op}`);
   } finally {
     busy = false;
   }
@@ -711,7 +718,7 @@ function notify(msg) {
 
 function buildBannersHtml() {
   const activeErr =
-    errorLog.length && errorLog[0].id !== dismissedErrorId ? errorLog[0] : null;
+    errorLog.length && !/background verification required/i.test(errorLog[0].message) && errorLog[0].id !== dismissedErrorId ? errorLog[0] : null;
   const freezeAlert = p.tax?.frozen
     ? `<div class="alertStrip freezeStrip" role="alert">
         <div class="alertBody">${icon("Lock")}<div><strong>Account Frozen · Taxes 7+ Days Overdue</strong><small>Acquisitions, market trades, FX, transfers, and SIM balance loads stay paused until settled.</small></div></div>
@@ -1029,33 +1036,38 @@ async function render(force = false) {
   const threadEl = $("#thread");
   if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
 
-  if (p.security?.challenge) {
-    showBgChallengeModal();
-  }
 }
 
+// Separate from purchase dialogs and the name form. Never replace typed input on a heartbeat.
 function showBgChallengeModal() {
   const ch = p?.security?.challenge;
-  if (!ch) return;
-  const secsLeft = Math.max(
-    0,
-    Math.ceil((ch.expiresAt - liveNow(d, syncAt)) / 1000),
-  );
-  const attemptsLeft = Math.max(0, (ch.maxAttempts || 5) - (ch.attempts || 0));
-  dialog(
-    "Session Verification Required",
-    `<div class="bgVerifyBox">
-      <p class="mutedProse">You were inactive for over 2 minutes. Enter the 6-character code below to resume gameplay actions.</p>
+  let gate = $("#resumeGate");
+  if (!ch || p.security.tabConflict || updateState) {
+    gate?.remove();
+    return;
+  }
+  if (!gate) {
+    gate = document.createElement("dialog");
+    gate.id = "resumeGate";
+    gate.setAttribute("aria-labelledby","resumeTitle");
+    gate.oncancel = event => event.preventDefault();
+    document.body.append(gate);
+  }
+  if (gate.dataset.challenge !== ch.id) {
+    gate.dataset.challenge = ch.id;
+    gate.innerHTML = `<div class="bgVerifyBox">
+      <small class="kicker">Empire security</small>
+      <h2 id="resumeTitle">Welcome back</h2>
+      <p>After 2 minutes away, enter the six characters shown here to resume. No SMS or email needed.</p>
       <div class="challengeSvgWrap">${ch.svg}</div>
-      ${row("Code expires in", `<span id="bgCountdown" class="num" data-exp="${ch.expiresAt}">${secsLeft}s</span>`)}
-      ${row("Attempts remaining", `<span class="num">${attemptsLeft}</span>`)}
-      ${form(
-        "bgVerify",
-        `<input required name="code" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Enter 6-character code" aria-label="Verification code">`,
-        "Verify & Resume",
-      )}
-    </div>`,
-  );
+      <div class="resumeStatus">Time left <b id="bgCountdown" data-exp="${ch.expiresAt}">${Math.max(0,Math.ceil((ch.expiresAt-liveNow(d,syncAt))/1000))}s</b>
+      <span id="resumeTries"></span></div>
+      <div role="alert" id="resumeError"></div>
+      ${form("bgVerify",'<input required name="code" type="text" minlength="6" maxlength="6" spellcheck="false" autocomplete="off" autocapitalize="characters" placeholder="6-character code" aria-label="Verification code">',"Verify & Resume")}
+    </div>`;
+  }
+  $("#resumeTries").textContent = Math.max(0,(ch.maxAttempts||5)-(ch.attempts||0))+" tries left";
+  if (!gate.open) gate.showModal();
 }
 
 function updateClock() {
@@ -1999,10 +2011,21 @@ document.onsubmit = async (e) => {
   }
 
   if (x.op === "bgVerify") {
-    if (await sync({ op: "bgVerify", code: x.code })) {
-      modal.close();
+    const submit=f.querySelector("button");
+    if(submit.disabled)return;
+    submit.disabled=true;
+    const attempt={op:"bgVerify",code:x.code};
+    if(await sync(attempt)){
       toast("Verification accepted. Session resumed.");
-    }else if(navigator.onLine){await sync();}
+    }else{
+      const message=failures.get(attempt)?.message;
+      if(navigator.onLine)await sync({op:"view"},true);
+      if($("#resumeError"))$("#resumeError").textContent=message || "Try again with the displayed code.";
+      if(f.isConnected){
+        submit.disabled=false;
+        f.elements.code.select();
+      }
+    }
     return;
   }
 
@@ -2223,6 +2246,7 @@ document.addEventListener(
 );
 
 document.onkeydown = (e) => {
+  if ($("#resumeGate")?.open) return;
   if (e.code === "Space" && !e.repeat) startHold(e);
   const tag = e.target?.tagName;
   const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(tag);
