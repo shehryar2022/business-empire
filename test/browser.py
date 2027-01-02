@@ -94,12 +94,27 @@ with sync_playwright() as pw:
                         click(pg,"window:"+str(minutes))
                         pg.wait_for_function("n=>document.querySelector('.pricePlot polyline')?.points.length===n",arg=minutes)
                         check(pg)
+                pg.fill("#tickerSearch","Hydroponics")
+                assert pg.locator('[data-act^="selectMarket:"]:visible').count()==1
+                click(pg,"selectMarket:AGR6")
+                pg.wait_for_selector('[data-act="Buy:AGR6"]')
+                plot=pg.locator(".scrubArea")
+                plot.scroll_into_view_if_needed()
+                pos=plot.bounding_box()
+                pg.mouse.move(pos["x"]+2,pos["y"]+50)
+                pg.mouse.down()
+                pg.mouse.move(pos["x"]+pos["width"]*.5,pos["y"]+50)
+                pg.wait_for_selector(".scrubArea output:visible")
+                assert "WC" in pg.locator(".scrubArea output").inner_text()
+                pg.screenshot(path=f"/tmp/chart{pg.viewport_size['width']}.jpg")
+                pg.mouse.up()
+                click(pg,"selectMarket:KSE")
             if i == 4:  # Vehicles
                 pg.evaluate(
                     "Promise.all(Array.from(document.querySelectorAll('.fleet img')).map(i=>{i.loading='eager';return i.decode()}))"
                 )
-                assert pg.locator(".fleet img").count() == 85
-                for key,n in [("Cars",29),("Motorcycles",29),("Airplanes",27),("",85)]:
+                assert pg.locator(".fleet img").count() == 190
+                for key,n in [("Cars",74),("Motorcycles",64),("Airplanes",52),("",190)]:
                     click(pg,"fleet:"+key)
                     pg.wait_for_function("n=>document.querySelectorAll('.fleet img').length===n",arg=n)
                     if key=="Airplanes":

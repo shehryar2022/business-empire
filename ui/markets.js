@@ -96,6 +96,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     firstPt > 0 ? (((active.quote - firstPt) / firstPt) * 100).toFixed(2) : "0.00";
   const up = Number(deltaPct) >= 0;
 
+  const search=`<div class="tickerSearch"><input type="search" id="tickerSearch" aria-label="Search market" placeholder="Search by symbol, company or sector" autocomplete="off"><small hidden id="noTicker">No matching instruments</small></div>`;
   const risers=instruments.filter(m=>m.quote>m.history[0]).length;
   const remaining=Math.max(0,ECONOMY_CONFIG.dailyMarketCapBC*100-(p.tradeVolume||0));
   const ribbon=`<div class="spotRibbon"><div><small>${tab?"DIGITAL ASSETS":"EQUITIES"} · SPOT</small><strong>${tab?"Crypto":"Shares"}</strong></div>
@@ -105,7 +106,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
   if (isMobile) {
     return `<div class="mobSectionStack exchange spot ${tab?"digital":"stock"}">${ribbon}
       ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
-      <div class="mobChipScroller">
+      ${search}<div class="mobChipScroller">
         ${instruments
           .map((m) =>
             button(
@@ -129,7 +130,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
                   <small class="num ${up ? "pos" : "neg"}">${up ? "+" : ""}${deltaPct}% (${chartMinutes}m)</small>
                 </div>
               </div>
-              ${pricePlot(series,chartMinutes,up)}
+              ${pricePlot(series,chartMinutes,up,targetCur)}
               <div class="mobSnapRail">
                 <div class="snapCell"><small>${chartMinutes}m Low</small><strong class="num">${money(Math.min(...series))} ${active.c}</strong></div>
                 <div class="snapCell"><small>${chartMinutes}m High</small><strong class="num">${money(Math.max(...series))} ${active.c}</strong></div>
@@ -156,7 +157,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     <div class="terminalGrid">
       <div class="glassPanel termWatchCol">
         <small class="kicker">Watchlist (${targetCur})</small>
-        <div class="rosterList">
+        ${search}<div class="rosterList">
           ${instruments
             .map((m) => {
               const base = m.history?.[0] ?? m.quote;
@@ -184,7 +185,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
                   <small class="num ${up ? "pos" : "neg"}">${up ? "+" : ""}${deltaPct}% · ${chartMinutes}m window</small>
                 </div>
               </div>
-              ${pricePlot(series,chartMinutes,up)}
+              ${pricePlot(series,chartMinutes,up,targetCur)}
               <div class="kpiStrip">
                 <div><small>${chartMinutes}m Low</small><strong class="num">${money(Math.min(...series))} ${active.c}</strong></div>
                 <div><small>${chartMinutes}m High</small><strong class="num">${money(Math.max(...series))} ${active.c}</strong></div>
@@ -212,12 +213,13 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
 }
 
 
-function pricePlot(series,minutes,up){
+function pricePlot(series,minutes,up,currency){
  const lo=Math.min(...series),hi=Math.max(...series),tone=up?"#26e3a8":"#ff5975";
  const pts=series.map((v,i)=>[i*494/(series.length-1),hi===lo?100:184-168*(v-lo)/(hi-lo)]);
  const y=pts.at(-1)[1];
  return `<div class="pricePlot">
  <div class="windows"><b>● 60s ticks</b>${[5,15,30].map(n=>button(n+"m","window:"+n,n===minutes?"current":"")).join("")}</div>
+ <div class="scrubArea" data-prices="${series.join(',')}" data-currency="${currency}">
  <svg viewBox="0 0 500 200" preserveAspectRatio="none" role="img" aria-label="${minutes} minute price history">
  <defs><linearGradient id="priceWash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${tone}" stop-opacity=".34"/><stop offset="1" stop-color="${tone}" stop-opacity=".01"/></linearGradient></defs>
  ${pts.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="2" fill="${tone}"/>`).join("")}
@@ -225,5 +227,6 @@ function pricePlot(series,minutes,up){
  <path stroke="${tone}" stroke-dasharray="4 4" opacity=".6" d="M0 ${y}H500"/>
  <polyline fill="none" stroke="${tone}" stroke-width="2.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts.join(" ")}"/>
  <circle cx="494" cy="${y}" r="5" fill="${tone}"/></svg>
+ <i hidden></i><output hidden></output></div>
  <div class="axis"><span>${minutes-1}m ago</span><span>Now</span></div></div>`
 }

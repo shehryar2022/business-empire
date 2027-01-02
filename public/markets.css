@@ -95,3 +95,20 @@
 .spot .pricePlot svg{background-size:10% 20%;background-image:linear-gradient(#97b0da14 1px,transparent 1px),linear-gradient(90deg,#97b0da14 1px,transparent 1px)}
 .microTrend{display:block;width:56px;height:22px;flex-shrink:1;min-width:24px}.spot .chipBtn{display:grid;grid-template-columns:auto 52px;align-items:center;gap:3px 8px;text-align:left}.spot .chipBtn small{grid-column:1/-1;color:#dce5ff}
 @media(max-width:760px){.spotRibbon{display:grid;grid-template-columns:1fr 1fr;padding:11px;font-size:13px;gap:7px}.spotRibbon strong{font-size:16px}.spotRibbon small{font-size:10px}.spot .pricePlot svg{height:175px}.spot .mobChipScroller{padding:3px}.spot .panelHead{flex-wrap:wrap}}
+
+.tickerSearch{margin:8px 0;min-width:0}
+.tickerSearch input{width:100%;border:1px solid #5478a477;background:#08162d;color:#f2f8ff;font-size:16px;padding:10px 12px;border-radius:12px}
+.tickerSearch small{display:block;padding:8px 0;color:#ffbf83}
+.exchange [hidden]{display:none!important}
+.scrubArea{position:relative;touch-action:pan-y;cursor:crosshair;user-select:none}
+.scrubArea svg,.scrubArea output,.scrubArea i{pointer-events:none}
+.scrubArea i{position:absolute;inset-block:0;border-left:1px dashed #ffe092}
+.scrubArea output{position:absolute;top:5px;width:150px;text-align:center;border-radius:7px;padding:6px 2px;background:#ffe195;color:#231b0d;font:600 12px Rubik,sans-serif}
+#stage .shopItem,#stage .vehicle{content-visibility:auto;contain-intrinsic-size:auto 255px}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.still) :is(.railItem,.mobTabBtn,.chipBtn,.shopItem,.vehicle,.osTiles button){transition:transform .16s ease,box-shadow .2s ease,background-color .2s ease}
+ body:not(.still) :is(.mobTabBtn,.chipBtn,.vehicle,.shopItem,.osTiles button):active{transform:scale(.96)}
+ body:not(.still) :is(.mobTabBtn,.railItem).active svg{animation:empireLift .24s ease-out}
+ @media(hover:hover){body:not(.still) :is(.shopItem,.vehicle,.osTiles button):hover{transform:translateY(-3px);box-shadow:0 10px 22px #02091e48}}
+}
+@keyframes empireLift{50%{transform:translateY(-3px) scale(1.15)}}

@@ -1,5 +1,5 @@
 export const APP_VERSION = "1.0.0";
-export const UPDATE_NOTES = "Mobile apps connect automatically. Package data first, then 5 BC per started minute from prepaid.";
+export const UPDATE_NOTES = "105 new vehicles, 105 businesses, 105 shares and 24 properties. Search markets and drag across price charts.";
 export function getMinVersion() {
   return APP_VERSION;
 }

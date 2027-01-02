@@ -146,7 +146,8 @@ export function computeDailyAssetTax(asset, ownedState) {
 // Return principal in the original quote currency. Only realized crypto gains settle in WC.
 export function saleBreakdown(holding,qty,net,currency){
  const basis=holding?.basis||0;
- const remaining=holding?.qty ? Math.round(basis*(holding.qty-qty)/holding.qty) : 0;
+ // Multiply as integers so large partial sales preserve the exact cost basis.
+ const remaining=holding?.qty ? Number((BigInt(basis)*BigInt(holding.qty-qty)+BigInt(Math.floor(holding.qty/2)))/BigInt(holding.qty)) : 0;
  const gain=currency==="BC"?Math.max(0,net-(basis-remaining)):0;
  return {remaining,principal:net-gain,profitWC:Math.floor(gain/4),remainder:gain%4};
 }

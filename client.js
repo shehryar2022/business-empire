@@ -423,6 +423,7 @@ async function api(x) {
       },
       body: JSON.stringify({
         ...x,
+        quoteTick: d?.q?.length ? Math.floor(d.t/60000) : undefined,
         foreground:!document.hidden, interaction:touched,
         tabId: TAB_ID,
         clientVersion: APP_VERSION,
@@ -631,6 +632,7 @@ async function sendSync(x,quiet) {
       return;
     }
     const prev = d;
+    if(result.sameQuotes && prev?.q)result.q=prev.q;
     d = result;
     p = d.me;
     syncAt = Date.now();
@@ -1000,6 +1002,7 @@ async function render(force = false) {
   }
   lastStageSignature = sig;
 
+  const prevTicker=$("#tickerSearch")?.value;
   stageEl.innerHTML = renderer({
     d,
     p,
@@ -1033,6 +1036,15 @@ async function render(force = false) {
   paint(stageEl);
   refreshListings();
   updateClock();
+  if($("#tickerSearch")){
+    if(prevTicker&&!force){$("#tickerSearch").value=prevTicker;filterTickers($("#tickerSearch"))}
+    const picked=$(".rosterRow.selected, .exchange .mobChipScroller .chipBtn.active");
+    if(picked&&!picked.hidden){
+      const parent=picked.parentElement;
+      parent.scrollLeft=picked.offsetLeft-parent.offsetLeft-(parent.clientWidth-picked.offsetWidth)/2;
+      parent.scrollTop=picked.offsetTop-parent.offsetTop-(parent.clientHeight-picked.offsetHeight)/2;
+    }
+  }
   const threadEl = $("#thread");
   if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
 
@@ -1968,7 +1980,40 @@ document.onclick = (e) => {
   },350);
 };
 
+function filterTickers(input){
+ const query=input.value.trim().toLowerCase();
+ const hits=new Set(d.q.filter(m=>(m.id+" "+m.name).toLowerCase().includes(query)).map(m=>m.id));
+ let count=0;
+ for(const el of document.querySelectorAll('[data-act^="selectMarket:"]')){
+   el.hidden=!hits.has(el.dataset.act.split(":")[1]);
+   if(!el.hidden)count++;
+ }
+ $("#noTicker").hidden=!!count;
+}
+function scrubPrice(e){
+ const area=e.target.closest?.(".scrubArea");
+ if(!area)return;
+ if(e.type==="pointerdown")area.setPointerCapture(e.pointerId);
+ const {left,width}=area.getBoundingClientRect();
+ const values=area.dataset.prices.split(",").map(Number);
+ const last=values.length-1;
+ const index=Math.max(0,Math.min(last,Math.round((e.clientX-left)/width*last*500/494)));
+ const line=area.querySelector("i"),tip=area.querySelector("output");
+ line.hidden=tip.hidden=false;
+ const x=index/last*98.8;
+ line.style.left=x+"%";
+ tip.style.left=Math.max(0,Math.min(width-150,width*x/100-75))+"px";
+ tip.textContent=(index===last?"Now":(last-index)+"m ago")+" · "+money(values[index])+" "+area.dataset.currency;
+}
+document.addEventListener("pointerdown",scrubPrice);
+document.addEventListener("pointermove",scrubPrice);
+for(const type of ["pointercancel","pointerup","pointerout"])document.addEventListener(type,e=>{
+ const area=e.target.closest?.(".scrubArea");
+ if(!area||(type==="pointerout"&&area.contains(e.relatedTarget)))return;
+ area.querySelector("i").hidden=area.querySelector("output").hidden=true;
+});
 document.oninput = (e) => {
+  if(e.target.id==="tickerSearch")return filterTickers(e.target);
   if(e.target.id==="adSearch")return filterAds();
   if(e.target.id==="findListing"){queryText=e.target.value;return refreshListings()}
   if (e.target.name === "search")
@@ -2056,6 +2101,7 @@ document.onsubmit = async (e) => {
 
   if (x.qty) {
     x.qty = Number(x.qty);
+    if (x.quote && (!Number.isSafeInteger(x.qty) || x.qty<1 || x.qty>1e8))return toast("Enter a positive whole quantity");
     if (x.quote) x.quote = Number(x.quote);
 
     if(x.op==="askPrice"){

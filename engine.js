@@ -63,9 +63,9 @@ function uniqueNineDigit(db, seed, prefix, existsFn, excludeUid = "") {
   return candidate;
 }
 
-const item = (id) =>
-  assets.find((a) => a.id === id) || (Object.hasOwn(legacyCatalog,id) ? legacyCatalog[id] : undefined);
-const activeItem = (id) => assets.find((a) => a.id === id);
+const catalogById = new Map(assets.map(a=>[a.id,a]));
+const activeItem = id => catalogById.get(id);
+const item = id => activeItem(id) || (Object.hasOwn(legacyCatalog,id) ? legacyCatalog[id] : undefined);
 
 // Same minute, same world and same prices for every player.
 let priceCache;
@@ -1000,7 +1000,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   begin(p,t,journal);
   if(!tabConflict){
     settle(p,t);
-    p.activeAt=(op==="bgLeave"||op==="logout"||p.security.challenge||(p.security.awaySince&&op!=="bgReturn"))?0:t;
+    p.activeAt=(x.foreground===false||op==="bgLeave"||op==="logout"||p.security.challenge||(p.security.awaySince&&op!=="bgReturn"))?0:t;
   }
 
   db.listings??={};
@@ -1144,11 +1144,17 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           settle(r,t);
           r.activeAt=0;
           check(!r.tax.frozen&&!held.arrears&&resale(a,held)&&held.condition>=ad.floor,"Seller must refresh this listing");
+          const [minimum,maximum]=listingRange(a,held);
+          check(amount()>=minimum&&qty<=maximum&&held.paidCurrency===a.c,"Seller must refresh this listing");
           const price=qty*100,fee=marketFee(price);
           post("Marketplace purchase · "+a.name,a.c,-price,0,{baseCents:price,marketBuy:true,taxCents:0});
           const sid="deal"+ad.key;
           journal(r,sid,t,"Marketplace sale · "+a.name,a.c,price-fee,ref,fee,{marketSale:true,isTaxReceipt:true,taxCents:fee,baseCents:price,taxRate:.025});
-          if(held.uncollected)journal(r,sid+"net",t,"Final operating balance · "+a.name,"WC",held.uncollected,ref);
+          if(held.uncollected){
+            journal(r,sid+"net",t,"Final operating balance · "+a.name,"WC",held.uncollected,ref);
+            r.earned+=held.uncollected*ECONOMY_CONFIG.currencyInBC.WC;
+            r.stats[a.driver?"collectedProfit":"collectedRent"]+=held.uncollected;
+          }
           p.own[ref]={id:ref,t,last:t,taxAt:held.taxAt,level:held.level,condition:held.condition,receipt:id,paidCurrency:a.c,paidPrice:qty,traded:true,uncollected:0,...(a.c==="WC"&&(a.driver||a.rent)?{rewardAt:t+day}:{})};
           delete r.own[ref];delete db.listings[ad.key];
           notify(r,sid,t,"Sold · "+a.name,5);
@@ -2149,7 +2155,8 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
     simOffers,
     simPolicy,
     t,
-    q,
+    // Suppress unchanged history only on the wire. Orders always use server prices.
+    ...(x.quoteTick===Math.floor(t/min)?{sameQuotes:true}:{q}),
     directory,
     worth: worth(p, q),
     logs: logs.slice(page * 40, page * 40 + 40),

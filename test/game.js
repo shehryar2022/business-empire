@@ -80,13 +80,13 @@ test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negativ
   assert.ok(act().taxReceipts.length >= 1);
 });
 
-test("2. Catalog verification: 38 businesses, 6 property categories, 6 vehicle categories", () => {
-  assert.equal(businesses.length, 38);
+test("2. Catalog verification: 143 businesses, 6 property categories, 6 vehicle categories", () => {
+  assert.equal(businesses.length, 143);
   const propCats = new Set(houses.map((h) => h.category));
   assert.equal(propCats.size, 6);
   const vehCats = new Set(vehicles.map((v) => v.category));
   assert.equal(vehCats.size, 6);
-  assert.equal(vehicles.length, 85);
+  assert.equal(vehicles.length, 190);
 });
 
 test("3. Business shifts accrue uncollected profit; manual collectProfit pays strictly in WC; 1..10 upgrades (no XP/Rank)", () => {
@@ -298,7 +298,12 @@ test("9. Shared market: 8% crypto and 2.5% shares, no round-trip profit", () => 
   let { act, p, advance } = fixture();
   p().WC = 5000000;
   p().BC = 5000000;
-  for (let {id} of act().q) { advance(2-5/60);const a=act().q.find(v=>v.id===id);
+  const instruments=act().q;
+  assert.equal(instruments.filter(m=>m.c==="WC").length,122);
+  assert.equal(new Set(instruments.map(m=>m.id)).size,139);
+  for (let {id} of instruments) {
+    // Separate trading days so the daily limit remains in force for all 139 quotes.
+    advance(1440-5/60);const a=act().q.find(v=>v.id===id);
     let x = { ref: a.id, quote: a.quote, qty: 1, side: "Buy" };
     assert.equal(
       act("view", {}, B).q.find((s) => s.id === a.id).quote,
@@ -660,7 +665,7 @@ test("All listed assets have local artwork and a server-priced purchase",async()
     assert.ok(paid.own[a.id]);
     assert.throws(()=>buy(a.id));
   }
-  assert.equal(ids.size,160);
+  assert.equal(ids.size,394);
 });
 
 test("Repeated reads and daily settlement agree to the cent",()=>{
@@ -708,11 +713,11 @@ test("Repeated payment acknowledgement does not spend again or consume rate quot
 });
 
 test("Fleet sizes and BC-only package repricing",()=>{
-  assert.deepEqual(["Cars","Motorcycles","Airplanes"].map(x=>vehicles.filter(v=>v.category.endsWith(x)).length),[29,29,27]);
+  assert.deepEqual(["Cars","Motorcycles","Airplanes"].map(x=>vehicles.filter(v=>v.category.endsWith(x)).length),[74,64,52]);
   for(const [id,amount] of Object.entries({W00:22500,W01:37500,M00:75000,WR_BC:33000,MR_BC:102000,RW_BC:27000,RM_BC:112500,D00:3000,W02:500,M01:2000,M02:4000,WR_WC:650,MR_WC:3000}))assert.equal(assets.find(a=>a.id===id).price,amount,id);
 });
 
-test("Two unverified guests, all 160 listings each, exact charges, independent clocks, ledger and WC collection",()=>{
+test("Two unverified guests, all 394 listings each, exact charges, independent clocks, ledger and WC collection",()=>{
  const {act,p,advance,db}=fixture();
  for(const uid of [A,B]){
    const guest=(op,detail={})=>act(op,detail,uid,false);
@@ -728,14 +733,14 @@ test("Two unverified guests, all 160 listings each, exact charges, independent c
      assert.equal(before-out.me[a.c],base+Math.round(base*receipt.taxRate));
      assert.ok(receipt.taxCents>0);
    }
-   assert.equal(Object.keys(p(uid).own).length,160);
-   if(uid===A)advance(30-66/60);
+   assert.equal(Object.keys(p(uid).own).length,394);
+   if(uid===A)advance(30-165/60);
  }
  const eligible=[...businesses,...houses].filter(a=>a.c==="WC").length;
  const before=[p(A).BE,p(B).BE];
- advance(1408);
+ advance(1407);
  assert.equal(act("view",{},A,false).me.BE,before[0]);
- advance(2);
+ advance(3);
  for(const [idx,uid] of [A,B].entries()){
    const guest=(op,detail={})=>act(op,detail,uid,false);
    if(idx){
@@ -803,7 +808,7 @@ test("Crypto partial sales return basis and convert only after-fee profit to WC"
  assert.throws(()=>act("trade",{ref:id,quote,side:"Buy",qty:5000}),/limit/);
 });
 
-test("160 purchases: native refund, 5s server approval, duplicate suppression, no BE liquidation",()=>{
+test("394 purchases: native refund, 5s server approval, duplicate suppression, no BE liquidation",()=>{
  for(const a of [...businesses,...houses,...vehicles]){
   const {act,p,advance,buy}=fixture();
   p()[a.c]=1e10;
@@ -1071,8 +1076,8 @@ test("Crown card bonus respects eligibility and never multiplies losses",()=>{
 
 test("Expansion: every purchase settles once at the displayed rate with stable ownership",()=>{
  const all=[...businesses,...houses,...vehicles];
- assert.equal(new Set(all.map(a=>a.name)).size,160);
- assert.equal(new Set(all.map(a=>a.id)).size,160);
+ assert.equal(new Set(all.map(a=>a.name)).size,394);
+ assert.equal(new Set(all.map(a=>a.id)).size,394);
  for(const group of [businesses,houses,vehicles]){
   assert.equal(new Set(group.map(a=>a.tierLabel)).size,3);
   for(const a of group.slice(group===vehicles?64:group===houses?17:18)){
@@ -1316,4 +1321,36 @@ test("Bundle expires mid-session and optional Balance Save blocks only prepaid i
  act("balanceSave",{enabled:false});
  assert.equal(auto().me.sim.prepaid,9250);
  assert.equal(auto().me.sim.prepaid,9250);
+});
+
+test("Same-minute sync saves bandwidth without accepting stale trading prices",()=>{
+ const {act,now,advance}=fixture();
+ const quoteTick=Math.floor(now()/60000),q=act().q;
+ const row=act("view",{quoteTick});
+ assert.equal(row.sameQuotes,true);
+ assert.equal(row.q,undefined);
+ const stock=q.find(a=>a.id==="AGR6");
+ assert.throws(()=>act("trade",{quoteTick,ref:stock.id,quote:1,qty:1,side:"Buy"}),/Quote changed/);
+ advance(1);
+ assert.equal(act("view",{quoteTick}).q.length,q.length);
+});
+test("Legacy marketplace prices outside the permitted range cannot settle",()=>{
+ const {act,buy,db,p,advance}=fixture();
+ connect(act);connect(act,B);buy("V11");
+ const offer=act("prepareSale",{ref:"V11",ask:900}).me.saleOffer.id;
+ advance(5/60);
+ const ad=act("listAd",{ref:"V11",qty:900,offer}).listings[0];
+ db().listings[ad.key].qty=9999;
+ const before=p(B).BC;
+ assert.throws(()=>act("buyAd",{listing:ad.key,ref:"V11",qty:9999,to:A},B),/refresh/);
+ assert.equal(p(B).BC,before);
+ assert.ok(p().own.V11);
+});
+test("Background polling cannot extend full-rate business earnings",()=>{
+ const {act,p,advance,buy}=fixture();
+ p().WC=1e6;buy("B0");
+ for(let i=0;i<10;i++){
+   advance(0.1);act("view",{foreground:false});
+   assert.equal(p().activeAt,0);
+ }
 });
