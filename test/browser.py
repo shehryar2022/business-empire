@@ -94,7 +94,7 @@ with sync_playwright() as pw:
                         click(pg,"window:"+str(minutes))
                         pg.wait_for_function("n=>document.querySelector('.pricePlot polyline')?.points.length===n",arg=minutes)
                         check(pg)
-                pg.fill("#tickerSearch","Hydroponics")
+                pg.fill("#tickerSearch","Verdant")
                 assert pg.locator('[data-act^="selectMarket:"]:visible').count()==1
                 click(pg,"selectMarket:AGR6")
                 pg.wait_for_selector('[data-act="Buy:AGR6"]')

@@ -518,7 +518,7 @@ function settle(p, t) {
         o.last += days * day;
         o.condition = Math.max(
           50,
-          Math.round((o.condition - (days-insured*.6) * ECONOMY_CONFIG.vehicleWearPerDay) * 10) / 10,
+          Math.round((o.condition - (days-insured*.6) * (a.wear??ECONOMY_CONFIG.vehicleWearPerDay)) * 10) / 10,
         );
       }
       continue;
@@ -554,7 +554,10 @@ function settle(p, t) {
         const priorGross=gross, priorExpense=expense;
         if (a.driver) {
           const cycle=1+0.08*Math.sin(((at/shift+Number(id.slice(1)))*a.risk)/10);
-          const factor=demand(id,at,(Math.floor(at/shift)%20+.5)/20);
+          // Six peak hours and eighteen standard hours average 1.0 across each day.
+          const localHour=(new Date(at).getUTCHours()+5)%24;
+          const factor=a.peak==null?demand(id,at,(Math.floor(at/shift)%20+.5)/20):
+            (localHour-a.peak+24)%24<6?1.12:.96;
           const event=eventAt(at);
           const sales=Math.round(100*a.gross*factor*cycle*(event.active?1+event.bonus:1)*
             (1+ECONOMY_CONFIG.businessLevelRevenueBonus*((o.level||1)-1)))/100;
@@ -567,7 +570,7 @@ function settle(p, t) {
                 (1 + ECONOMY_CONFIG.businessLevelExpenseGrowth * ((o.level || 1) - 1)),
             ) / 100;
         } else {
-          if (o.tenant && r < ECONOMY_CONFIG.propertyTurnoverRate) {
+          if (o.tenant && r < (a.vacancy??ECONOMY_CONFIG.propertyTurnoverRate)) {
             changes.push("Vacated " + o.tenant);
             o.tenant = "";
           }

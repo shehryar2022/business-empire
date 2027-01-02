@@ -96,6 +96,8 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     firstPt > 0 ? (((active.quote - firstPt) / firstPt) * 100).toFixed(2) : "0.00";
   const up = Number(deltaPct) >= 0;
 
+  const ranked=instruments.map(m=>({...m,move:100*(m.quote/m.history[0]-1)})).sort((a,b)=>b.move-a.move);
+  const pulse='<div class="pulse">'+[ranked[0],ranked.at(-1),ranked.find((m,i)=>i>0&&i<ranked.length-1&&p.hold[m.id]?.qty)||ranked[Math.floor(ranked.length/2)]].map((m,i)=>button("<small>"+(i===0?"STRONGEST":i===1?"WEAKEST":p.hold[m.id]?.qty?"OWNED":"MIDPOINT")+" · 29M</small><b>"+esc(m.id)+"</b><span class='"+(m.move>=0?"pos":"neg")+"'>"+(m.move>=0?"+":"")+m.move.toFixed(1)+"%</span>","openQuote:"+m.id)).join("")+'</div>';
   const search=`<div class="tickerSearch"><input type="search" id="tickerSearch" aria-label="Search market" placeholder="Search by symbol, company or sector" autocomplete="off"><small hidden id="noTicker">No matching instruments</small></div>`;
   const risers=instruments.filter(m=>m.quote>m.history[0]).length;
   const remaining=Math.max(0,ECONOMY_CONFIG.dailyMarketCapBC*100-(p.tradeVolume||0));
@@ -104,13 +106,13 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
   <div><small>Rising · 29m</small><b>${risers} / ${instruments.length}</b></div>
   <div><small>Buy limit left</small><b>${money(remaining)} BC eq.</b></div></div>`;
   if (isMobile) {
-    return `<div class="mobSectionStack exchange spot ${tab?"digital":"stock"}">${ribbon}
+    return `<div class="mobSectionStack exchange spot ${tab?"digital":"stock"}">${ribbon}${pulse}
       ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
       ${search}<div class="mobChipScroller">
         ${instruments
           .map((m) =>
             button(
-              `<b>${esc(m.id)}</b>${spark(m)}<small>${money(m.quote)} ${m.c}</small>`,
+              `<b>${esc(m.id)}</b>${spark(m)}<span class="issuer">${esc(m.name.split(" · ")[0])}</span><small>${money(m.quote)} ${m.c}</small>`,
               "selectMarket:" + m.id,
               `chipBtn ${active?.id === m.id ? "active" : ""}`,
             ),
@@ -148,7 +150,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
     </div>`;
   }
 
-  return `<div class="workspaceShell exchange spot ${tab?"digital":"stock"}">${ribbon}
+  return `<div class="workspaceShell exchange spot ${tab?"digital":"stock"}">${ribbon}${pulse}
     <div class="sectorToolbar glassPanel">
       ${tabs(["Shares · WC", "Crypto · BC", "Portfolio"], tab)}
       <small class="mutedProse">Live minute quotes · ${pct} tax per trade</small>
@@ -163,7 +165,7 @@ export function renderMarkets({ d, p, tab, selectedMarket, chartMinutes=30, isMo
               const base = m.history?.[0] ?? m.quote;
               const pct = base > 0 ? (((m.quote - base) / base) * 100).toFixed(1) : "0.0";
               return button(
-                `<div class="rosterMeta"><strong>${esc(m.id)}</strong><small>${esc(m.event)}</small></div>${spark(m)}<div class="rightStack"><strong class="num">${money(m.quote)} ${m.c}</strong><small class="num ${Number(pct) >= 0 ? "pos" : "neg"}">${Number(pct) >= 0 ? "+" : ""}${pct}%</small></div>`,
+                `<div class="rosterMeta"><strong>${esc(m.id)}</strong><small>${esc(m.name.split(" · ")[0])}</small></div>${spark(m)}<div class="rightStack"><strong class="num">${money(m.quote)} ${m.c}</strong><small class="num ${Number(pct) >= 0 ? "pos" : "neg"}">${Number(pct) >= 0 ? "+" : ""}${pct}%</small></div>`,
                 "selectMarket:" + m.id,
                 `rosterRow ${active?.id === m.id ? "selected" : ""}`,
               );

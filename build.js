@@ -1,3 +1,5 @@
+import {illustrate} from "./illustrate.js";
+import {vehicles,houses,businesses} from "./catalog.js";
 import {Landmark, Store, ShieldCheck} from "lucide";
 import {loginScreen} from "./ui/login.js";
 import { build } from "esbuild";
@@ -14,6 +16,8 @@ const minVersion = getMinVersion();
 
 fs.rmSync("dist", { recursive: true, force: true });
 fs.cpSync("public", "dist", { recursive: true });
+for(const a of [...vehicles,...houses,...businesses])
+ if(a.vector)fs.writeFileSync("dist/art/"+a.id+".svg",illustrate(a));
 const startPage=fs.readFileSync("public/index.html","utf8");
 // Render the same icons before the browser receives the JS bundle.
 const loginIcons={Landmark,Store,ShieldCheck};

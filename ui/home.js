@@ -90,14 +90,23 @@ export function renderHome({ d, p, now, isMobile }) {
   const firstTip=starter.name+" · "+money(checkout)+" BC incl. tax · 10 min per shift";
   const movers=d.q.map(a=>({...a,change:100*(a.quote/a.history[0]-1)})).sort((a,b)=>Math.abs(b.change)-Math.abs(a.change)).slice(0,isMobile?3:6);
   return `<div class="night">
-    <section class="panorama">
-     <div><small>${m.totalAssets?"WELCOME BACK":"START YOUR EMPIRE"}</small><h1>${esc(p.name)}</h1>
-     ${button(m.readyProfit?"Collect "+money(m.readyProfit)+" WC":m.readyRent?"Collect "+money(m.readyRent)+" WC":lead?"Grow my empire  →":offer,m.readyProfit?"collectProfit:all":m.readyRent?"collectRent:all":m.primaryAction,"btnPrimary")}</div>
-     <button class="fortune" data-act="nav:7">${gem(13)}<span>Net worth<b>${d.worth.toLocaleString()} BC</b></span></button>
-    </section>
+    <div class="commander">
+      <div>${gem(13)}<span><small>EMPIRE OF</small><h1>${esc(p.name)}</h1></span></div>
+      ${button("<small>NET WORTH</small><b>"+d.worth.toLocaleString()+" BC</b>","nav:7")}
+    </div>
+    <div class="districtBoard">
+      <section class="cityMap" aria-label="City districts">
+       ${button("Exchange","marketTab:0","pin stocks")}${button("Estates","nav:2","pin property")}
+       ${button("Ventures","nav:1","pin stores")}${button("Motors","nav:4","pin garage")}
+      </section>
+      <section class="briefing">
+       <small>${m.totalAssets?m.active.length+" OPERATING  /  "+m.occupiedCount+" LEASED":"YOUR FIRST MOVE"}</small>
+       ${button(m.readyProfit?"Collect "+money(m.readyProfit)+" WC":m.readyRent?"Collect "+money(m.readyRent)+" WC":lead?"Expand your empire →":offer,m.readyProfit?"collectProfit:all":m.readyRent?"collectRent:all":m.primaryAction,"btnPrimary")}
+       <div class="hubActions">${button("Goals "+Object.keys(p.daily.done).length+"/5","goals")}${button("Finance","finance")}${button("Events","events")}${button("Alerts · "+(p.alerts||[]).filter(a=>!a.read).length,"alerts")}</div>
+      </section>
+    </div>
     ${rankStrip(p,d.t)}
     <div class="earnNote">Profit &amp; rent · Online 100% · Offline 20% up to 24h</div>
-    <div class="hubActions">${button("Daily goals · "+Object.keys(p.daily.done).length+"/5","goals")}${button("Financial plan","finance")}${button("Events","events")}${button("Alerts · "+(p.alerts||[]).filter(a=>!a.read).length,"alerts")}</div>
     <div class="prisms">
     ${tile(1,"Empire Pay","Open wallet ↗","app:0")}
     ${tile(2,"Businesses",m.ownBiz.length+" / "+businesses.length,"bizTab:1")}
@@ -113,6 +122,6 @@ export function renderHome({ d, p, now, isMobile }) {
       ${button(gem(3)+(m.readyRent?"Collect rent":m.occupiedCount+" tenants"),m.readyRent?"collectRent:all":"nav:2","signal")}
       </div></section>
     </div>
-    <section class="glassPanel tape"><h3>Market movers · 29 min</h3>${movers.map(a=>button(esc(a.id)+"<b class='"+(a.change>=0?"pos":"neg")+"'>"+(a.change>=0?"+":"")+a.change.toFixed(1)+"%</b>","marketTab:"+(a.c==="BC"?1:0),"ticker")).join("")}</section>
+    <section class="glassPanel tape"><h3>Market movers · 29 min</h3>${movers.map(a=>button(esc(a.id)+"<b class='"+(a.change>=0?"pos":"neg")+"'>"+(a.change>=0?"+":"")+a.change.toFixed(1)+"%</b>","openQuote:"+a.id,"ticker")).join("")}</section>
   </div>`;
 }

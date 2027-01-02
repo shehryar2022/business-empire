@@ -1,5 +1,5 @@
 import {gradeTabs, reference} from "./shared.js";
-import {discover} from "./shared.js";
+import {discover,shortcuts} from "./shared.js";
 import { businesses, upgrade } from "../catalog.js";
 import {
   ECONOMY_CONFIG,
@@ -103,7 +103,7 @@ function businessStageHtml(d, p, a) {
             ${button(o.paused ? "Resume Operations" : "Pause Operations", "pause:" + a.id, "btnGhost")}
             ${!o.end && o.level < 10 ? button(`Upgrade → L${o.level + 1}`, "upgrade:" + a.id, "btnAccent") : ""}
             ${(o.condition??100)<100?button("Maintain","repairBusiness:"+a.id,"btnGhost"):""}
-            ${a.c!=="BE"&&!a.legacy&&!o.end?button("Sell business","reviewSale:"+a.id,"btnAccent"):""}
+            ${(o.paidCurrency||a.c)!=="BE"&&!a.legacy&&!o.end?button("Sell business","reviewSale:"+a.id,"btnAccent"):""}
             ${button("Full Dossier & Deed", "detail:" + a.id, "btnGhost")}
           </div>`
         : `<div class="actionCluster">
@@ -125,9 +125,13 @@ export function renderBusinesses({ grade="", d, p, tab, selectedBiz, isMobile })
  ${tabs(["Marketplace · "+list.length,"My stores · "+ownBiz.length],tab)}
  ${gradeTabs(businesses,grade)}
  ${discover("Venture Market","Search stores or sectors",list.length)}
- <div class="shopGrid">${list.map(a=>`<button class="shopItem" data-price="${a.sortBC}" data-listing="${esc(a.name+" "+a.category)}" data-act="detail:${a.id}">
- ${art(a)}<small>${esc(a.category)} · ${a.tierLabel}</small><strong>${esc(a.name)}</strong>
- <b>${a.price.toLocaleString()} ${a.c}</b><small>Base net / 10m</small><span>+${(a.gross-a.cost).toFixed(2)} WC</span>${(p.own[a.id]?.paidCurrency||a.c)==="WC"?"<small>+1 BE / day</small>":""}<em>${p.own[a.id]?"Manage":"View deal"} ↗</em></button>`).join("")}</div>
+ ${shortcuts(list.map(a=>a.category))}
+ <div class="shopGrid">${list.map(a=>`<button class="shopItem" data-price="${a.sortBC}" data-listing="${esc(a.name+" "+a.category+" "+a.driver)}" data-act="detail:${a.id}">
+ ${art(a)}<div><small>${esc(a.category)} · ${a.tierLabel}</small><strong>${esc(a.name)}</strong>
+ <small>${a.peak==null?esc(a.driver):"Peak "+a.peak+"–"+((a.peak+6)%24)+"h PKT"}</small>
+ <span>+${(a.gross-a.cost).toFixed(2)} WC base / 10m</span>
+ ${(p.own[a.id]?.paidCurrency||a.c)==="WC"?"<small>+1 BE / day</small>":""}</div>
+ <b>${p.own[a.id]?"Manage":a.price.toLocaleString()+" "+a.c} ↗</b></button>`).join("")}</div>
  </div>`;
   if (isMobile) {
     return `<div class="mobSectionStack ventures"><small class="earnNote">Offline profit 20% · 24h cap · Full daily tax</small>

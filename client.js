@@ -1252,6 +1252,9 @@ function detail(id) {
       ((o?.paidCurrency||cur)==="WC"&&(a.driver||a.rent)?row("Ownership bonus",o?.rewardAt?"1 BE on "+date(o.rewardAt):"1 BE every 24 hours"):"")+
       ((o?.paidCurrency||a.c)==="BE"?row("Resale","Permanent · cannot sell"):!o&&(a.driver||a.rent||a.kind==="Vehicle")?row("Resale after tax","35–40% of base price in "+cur+" · depends on condition"):"")+
       (dailyStr ? row("Base daily tax before card discount", `<span class="num">${dailyStr}</span>`) : "") +
+      (a.peak!=null?row("Peak sales · Pakistan",a.peak+":00–"+((a.peak+6)%24)+":00 · +12%") +row("Off peak","−4% sales"):"")+
+      (a.vacancy?row("Tenant turnover per shift",(a.vacancy*100).toFixed(1)+"%"):"")+
+      (a.wear?row("Wear per day",+a.wear.toFixed(2)+" pts"):"")+
       (a.driver&&o?analysis(o):"")+
       (a.driver
         ? row("Demand driver", esc(a.driver)) +
@@ -1446,6 +1449,7 @@ function refreshListings(){
  if(!q)return;
  if(q.value!==queryText)q.value=queryText;
  $("#priceOrder").value=priceOrder;
+ for(const b of document.querySelectorAll(".shortcuts button"))b.classList.toggle("chosen",b.dataset.act==="narrow:"+queryText);
  const cards=[...document.querySelectorAll("[data-listing]")];
  let hits=0;
  for(const c of cards){
@@ -1475,6 +1479,17 @@ async function act(action, source) {
   if (op === "close") {
     pending = null;
     return modal.close();
+  }
+  if(op==="narrow"){
+    queryText=id;
+    refreshListings();
+    return;
+  }
+  if(op==="openQuote"){
+    const asset=d.q.find(q=>q.id===id);
+    if(!asset)return;
+    go(3);tab=asset.c==="WC"?0:1;selectedMarket=id;
+    return render(true);
   }
   if(op==="club")return dialog("Empire Club",club(d,p,i));
   if(op==="plan"){

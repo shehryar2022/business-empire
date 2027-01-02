@@ -1,5 +1,5 @@
 import {gradeTabs, reference} from "./shared.js";
-import {discover} from "./shared.js";
+import {discover,shortcuts} from "./shared.js";
 import { houses } from "../catalog.js";
 import { ECONOMY_CONFIG, getPurchaseTaxRate } from "../economy.config.js";
 import {
@@ -66,7 +66,7 @@ function renderSpotlight(a, p, now) {
                 ? button(icon("Coins") + "Collect Rent", "collectRent:" + a.id, "btnPrimary")
                 : o.tenant ? "<small>Next 10-minute shift pending</small>" : button(icon("User") + "Find Tenant", "lease:" + a.id, "btnPrimary")) +
               (cond < 100 ? button(icon("Wrench") + "Repair", "repairProperty:" + a.id, "btnGhost") : "") +
-              button("Sell property","reviewSale:"+a.id,"btnAccent")+button("Property Dossier", "detail:" + a.id, "btnGhost")
+              ((o.paidCurrency||a.c)==="BE"?"":button("Sell property","reviewSale:"+a.id,"btnAccent"))+button("Property Dossier", "detail:" + a.id, "btnGhost")
             : button(icon("ArrowUpRight") + "Inspect & Acquire", "detail:" + a.id, "btnPrimary")
         }
       </div>
@@ -88,7 +88,7 @@ function renderPropertyCard(a, p, now, isSelected) {
         <div>
           <small class="kicker">${esc(a.category)} · ${esc(a.tierLabel)}</small>
           <h3>${esc(a.name)}</h3>
-          <small>${esc(a.area)} · +${net10m} WC / 10m${(o?.paidCurrency||a.c)==="WC"?" · +1 BE / day":""}</small>
+          <small>${esc(a.area)} · ${esc(a.size)}</small><small>+${net10m} WC / 10m${(o?.paidCurrency||a.c)==="WC"?" · +1 BE / day":""}</small>
         </div>
         ${o ? button("Focus", "selectProp:" + a.id, "btnText") : ""}
       </div>
@@ -101,7 +101,7 @@ function renderPropertyCard(a, p, now, isSelected) {
               )}
               <div class="actionCluster">
                 ${ready ? button("Collect Rent", "collectRent:" + a.id, "btnPrimary") : o.tenant ? "" : button("Find Tenant", "lease:" + a.id, "btnPrimary")}
-                ${button("Sell","reviewSale:"+a.id,"btnAccent")}
+                ${(o.paidCurrency||a.c)==="BE"?"":button("Sell","reviewSale:"+a.id,"btnAccent")}
                 ${cond < 100 ? button("Repair", "repairProperty:" + a.id, "btnGhost") : button("Inspect", "detail:" + a.id, "btnGhost")}
               </div>
             </div>`
@@ -139,7 +139,7 @@ export function renderProperties({ grade="", p, tab, filter, selectedProp, now, 
           : ""
       }
     </div>
-  </div>${filtered.length?discover("Empire Estates","Search area or property",filtered.length):""}`;
+  </div>${filtered.length?discover("Empire Estates","Search area or property",filtered.length)+shortcuts(filtered.map(a=>a.area)):""}`;
 
   if (isMobile) {
     return `<div class="mobSectionStack estates">

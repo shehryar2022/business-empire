@@ -49,3 +49,74 @@ body,.desktopShell,.mobileShell{background:radial-gradient(ellipse at 88% 0,#422
  @keyframes arrive{from{opacity:.6;transform:translateY(5px)}}
  @media(hover:hover){.launcher:hover,.night .prism:hover,.rankStrip button:hover,.railItem:hover{transform:translateY(-3px);background-color:#415187}}
 }
+
+/* City view */
+.commander,.commander>div{display:flex;align-items:center;gap:10px;min-width:0}
+.commander{justify-content:space-between;padding:1px 6px}
+.commander .jewel{width:52px}
+.commander small,.briefing>small{font:700 11px Outfit;letter-spacing:.13em;color:#93c5fc}
+.commander h1{font-size:clamp(18px,2vw,30px);overflow-wrap:anywhere;margin:0}
+.commander button{display:grid;text-align:right;background:none;border:0;padding:0;color:#ffdc83;font:800 clamp(15px,2vw,23px) Outfit}
+.districtBoard{display:grid;grid-template-columns:minmax(0,3fr) minmax(225px,1fr);gap:12px}
+.cityMap{isolation:isolate;position:relative;min-height:260px;aspect-ratio:2.35;width:100%;border-radius:24px;background:center 54%/cover url(/art/districts.webp);box-shadow:inset 0 0 0 1px #ffedb98c,inset 0 -8px 26px #11102866}
+.cityMap .pin{position:absolute;display:block;transform:translate(-50%,-50%);background:#0c142df5;color:#fff;font:800 clamp(12px,1.2vw,18px) Outfit;padding:7px 13px;border:1px solid var(--t);border-radius:13px;box-shadow:0 3px 0 var(--t),0 6px 12px #020419b8}
+.cityMap .pin:after{position:absolute;content:"";bottom:-11px;left:calc(50% - 7px);border:7px solid transparent;border-top-color:var(--t);border-bottom:0}
+.cityMap .pin:hover,.cityMap .pin:focus-visible{color:var(--t);background:#15113c}
+.cityMap .stocks{left:46%;top:18%;--t:#78e8f8}
+.cityMap .property{left:82%;top:26%;--t:#7ff7c2}
+.cityMap .stores{left:20%;top:57%;--t:#ffb066}
+.cityMap .garage{left:64%;top:62%;--t:#ff7b97}
+.briefing{display:flex;flex-direction:column;justify-content:center;gap:15px;border-radius:20px;background:linear-gradient(145deg,#382258,#111b3c);border:1px solid #ae9bff44;padding:18px}
+.briefing .hubActions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.briefing .hubActions button{font-size:13px;min-height:42px;padding:6px;border-radius:12px}
+.shortcuts{display:flex;overflow:auto;gap:7px;max-width:100%;padding:3px 0;scrollbar-width:thin}
+.shortcuts button{font:600 13px Outfit;flex:none;color:#d6ddff;background:#151d3a;border:1px solid #43547b;padding:9px 14px;border-radius:24px}
+.shortcuts .chosen{background:var(--hot);color:#12112a}
+#stage .ventures .shopGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,335px),1fr));gap:10px}
+#stage .ventures .shopItem{display:grid;grid-template-columns:30% 1fr;gap:4px 12px;align-items:center;background:linear-gradient(120deg,#382553,#181834);border:1px solid #be91ff44;color:#fff;padding:12px}
+#stage .ventures .shopItem .mediaBox{grid-row:span 2;width:100%;height:auto;aspect-ratio:1;border-radius:22px;overflow:hidden}
+#stage .shopItem .mediaBox img{object-fit:cover;height:100%;width:100%}
+#stage .shopItem>div:not(.mediaBox){display:grid;gap:2px}
+#stage .shopItem small{color:#d2bdff}
+#stage .shopItem span{color:#81f7c9;font-size:12px}
+#stage .shopItem b{color:#ffd174;font:800 16px Outfit;grid-column:2}
+#stage .estates .propCard{border-radius:21px;overflow:hidden;padding:0;background:linear-gradient(145deg,#19363f,#09202b);border:1px solid #4ed7bb66;color:white}
+#stage .estates .propCard :is(.kvKey,small){display:block;color:#bad8d6}
+#stage .estates .propCard :is(.kvVal,h3,.kicker,.pos,.btnText){color:#88ffe0}
+#stage .estates .propCardBody{padding:12px}
+#stage .estates .propCardMedia .mediaBox{border-radius:0}
+#stage .motors .showroomStage,#stage .motors .vehicle{background:linear-gradient(155deg,#33233a,#14172b);border:1px solid #f9809644;color:white}
+#stage .motors :is(.vehicle small,.mutedProse,.kvKey){color:#dbc7d3}
+#stage .motors :is(.showroomSpec h2,.kvVal,.heroMetaLine,.btnGhost),#stage .motors .vehicle .goldText{color:#ffb5bd}
+#stage .motors :is(.btnPrimary,.segTab.active){background:#ee5366;color:#160b25}
+#stage .motors .vehicle{border-radius:16px}
+#stage .motors .vehicle.selected{outline-color:#fd7287}
+#stage .motors .showroomMedia{background:#11142a}
+#stage .motors .showroomStage .mediaBox{aspect-ratio:1.82}
+.pulse{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pulse button{display:grid;grid-template-columns:auto auto;align-items:center;gap:5px;padding:10px;color:white;background:var(--panel);border:1px solid var(--edge);border-radius:13px;text-align:left}
+.pulse small{grid-column:1/-1;font:700 11px Outfit;color:var(--hot);letter-spacing:.05em}
+.pulse span{justify-self:end}
+.issuer{grid-column:1/-1;font-size:12px;color:#c3d6e4;text-align:left}
+@media(max-width:900px){
+ .districtBoard{grid-template-columns:100%;gap:9px}
+ .cityMap{min-height:0;aspect-ratio:1.86;border-radius:18px}
+ .cityMap .pin{padding:6px 9px;border-radius:10px}
+ .commander .jewel{width:36px}
+ .commander small{font-size:9px}
+ .briefing{display:grid;padding:0;gap:9px;background:none;border:0}
+ .briefing>small{display:none}
+ .briefing .hubActions{grid-template-columns:repeat(4,1fr);gap:4px}
+ .briefing .hubActions button{font-size:12px;min-height:35px;padding:2px}
+ .pulse{gap:4px}
+ .pulse button{font-size:12px;padding:7px;gap:3px}
+ .pulse small{font-size:9px;letter-spacing:0}
+ #stage .grade{font-size:11px;padding:7px 3px;white-space:normal}
+}
+@media(max-width:380px){.pulse button{grid-template-columns:1fr}.pulse span{justify-self:start}.briefing .hubActions button{font-size:10px}}
+#stage .grades .grade{display:grid;place-content:center;gap:2px;min-height:44px;line-height:1.16}
+#stage .grades b{white-space:nowrap;overflow-wrap:normal}
+#stage .cityMap .pin{min-height:32px}
+#stage .cityMap .pin:active{filter:brightness(1.45)}
+#stage .motors .showroomArrow{background:#081127ac;border:1px solid #ffffff48}
+#stage .shortcuts .chosen{color:#0a1832}

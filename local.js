@@ -243,7 +243,7 @@ http
         return res.end();
       }
       if (
-        !/^\/(?:index.html|[\w.-]+\.(?:css|js|json|svg|woff2)|art\/\w+.webp)?$/.test(
+        !/^\/(?:index.html|[\w.-]+\.(?:css|js|json|svg|woff2)|art\/\w+\.(?:webp|svg))?$/.test(
           path,
         )
       ) {

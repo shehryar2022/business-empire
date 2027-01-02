@@ -52,6 +52,7 @@ export function renderVehicles({ grade="", p, tab, filter, featured, isMobile })
           <p class="mutedProse">${esc(a.desc)} · ${ownVeh ? `Condition ${cond}%` : esc(a.status)}</p>
         </div>
         <div>
+          ${row("Daily wear",Number(a.wear.toFixed(2))+" pts")}
           ${row("Asking price", `<span class="num">${a.price.toLocaleString()} ${a.c}</span>`)}
           ${row("Purchase tax", `<span class="num">${+(pTax.rate * 100).toFixed(2)}%</span>`)}
           ${ownVeh ? row("Status", `<span class="pos">Registered · BE-${reference(ownVeh.receipt || a.id).slice(-9)}</span>`) : ""}
@@ -73,7 +74,7 @@ export function renderVehicles({ grade="", p, tab, filter, featured, isMobile })
       ${chosen
         .map(
           (v) =>
-            `<button data-listing="${esc(v.name+" "+v.desc+" "+v.category)}" data-price="${v.sortBC}" type="button" class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<strong>${esc(v.name)}</strong><small>${esc(v.desc)}</small><span class="num goldText">${p.own[v.id] ? "Owned · " + Math.round(p.own[v.id].condition ?? 100) + "%" : v.price.toLocaleString() + " "+v.c}</span></button>`,
+            `<button data-listing="${esc(v.name+" "+v.desc+" "+v.category)}" data-price="${v.sortBC}" type="button" class="vehicle ${v.id === a.id ? "selected" : ""}" data-act="showcase:${v.id}">${art(v)}<strong>${esc(v.name)}</strong><small>${esc(v.desc)} · ${+v.wear.toFixed(2)} wear/day</small><span class="num goldText">${p.own[v.id] ? "Owned · " + Math.round(p.own[v.id].condition ?? 100) + "%" : v.price.toLocaleString() + " "+v.c}</span></button>`,
         )
         .join("")}
     </div>

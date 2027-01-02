@@ -655,8 +655,11 @@ test("All listed assets have local artwork and a server-priced purchase",async()
   for(const a of [...businesses,...houses,...vehicles]){
     assert.ok(!ids.has(a.id));
     ids.add(a.id);
-    const art=readFileSync("public/art/"+a.image+".webp");
-    assert.equal(art.toString("ascii",8,12),"WEBP");
+    assert.equal(a.id,a.image);
+    if(a.vector){
+      const {illustrate}=await import("../illustrate.js");
+      assert.match(illustrate(a),/^<svg/);
+    }else assert.equal(readFileSync("public/art/"+a.image+".webp").toString("ascii",8,12),"WEBP");
     const {p,buy}=fixture();
     p()[a.c]=2e10;
     const cents=a.price*100;
@@ -1410,4 +1413,15 @@ test("Catalog grades use their assigned wallet and older WC receipts retain thei
  advance(1440);act();
  assert.equal(p().BE,100);assert.equal(p().tax.principal.WC,630);
  assert.ok(p().own.B0.originalTerms);
+});
+test("City listings keep distinct issuer names and correctly assigned artwork",async()=>{
+ const {markets}=await import("../catalog.js");
+ const {illustrate}=await import("../illustrate.js");
+ const names=[...businesses,...houses,...vehicles,...markets].map(a=>a.name.split(" · ")[0].trim().toLowerCase());
+ assert.equal(names.length,new Set(names).size);
+ const vector=[...businesses,...vehicles,...houses].filter(a=>a.vector);
+ assert.equal(vector.length,295);
+ assert.equal(new Set(vector.map(illustrate)).size,vector.length);
+ for(const v of vehicles)assert.ok(v.wear>=1.9&&v.wear<=3.1);
+ for(const a of houses)assert.ok(a.vacancy>0&&a.vacancy<.1);
 });

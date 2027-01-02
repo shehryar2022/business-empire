@@ -1,4 +1,4 @@
-import {ventures,fleet,estates} from "./expansion.js";
+import {ventures,fleet,estates,equities} from "./expansion.js";
 import { ECONOMY_CONFIG } from "./economy.config.js";
 
 // Preserve permanent catalog IDs. Currency is determined by the displayed grade.
@@ -59,11 +59,12 @@ export const businesses = [
   ["Indus Wind Farm", 980000, 161, 79, "Kilowatts", 6, "Energy", "Luxury"],
   ["Cloudline Data Centre", 1350000, 164, 80, "Contracts", 7, "Technology", "Luxury"],
   ["Harbour Cruise Line", 1850000, 167, 81, "Cabins", 8, "Travel", "Luxury"],
-  ...ventures.map(v=>[v.name,v.base,100+v.risk*6,36+v.risk*4,v.driver,v.risk,v.category,v.tier,v.image]),
-].map(([name, price, gross, cost, driver, risk, category, tier, art], i) => {
+  ...ventures.map(v=>[v.name,v.base,100+v.risk*6,36+v.risk*4,v.driver,v.risk,v.category,v.tier]),
+].map(([name, price, gross, cost, driver, risk, category, tier], i) => {
   const id = "B" + (i < 10 ? i : i + 8);
   const listing=ticket(id,price,tier.toLowerCase());
-  const scale=(listing.sortBC/4)*0.00034/(gross-cost);
+  const peak=i<18?null:(i*7+3)%24;
+  const scale=(listing.sortBC/4)*(i<18 ? .00034 : .00032+(i*13%41)/1000000)/(gross-cost);
   return {
     id,
     name,
@@ -73,10 +74,10 @@ export const businesses = [
     ...listing,
     gross: roundMoney(gross*scale),
     cost: roundMoney(cost*scale),
-    driver,
-    risk,
+    driver,peak,
+    risk:i<18?risk:2+(i*17%61)/10,
     kind: "Business",
-    image: art || ["B3", "B2", "B7", "B18", "B20", "B2", "B1", "B4", "B6", "B20", "B5", "B8", "B6", "B4", "B6", "B24", "B24", "B25", "B7", "B24"][i-18] || id,
+    image:id, vector:i>=18,
   };
 });
 
@@ -209,7 +210,7 @@ export const houses = [
   ["Crown Galleria", "Commercial Properties", "Islamabad", "20 offices", 1353100, 62, 14, "Gated entry", "luxury"],
   ["Seaside Palace", "Luxury Houses", "Rawalpindi", "5 bed \u00b7 3970 sq ft", 1853100, 63, 15, "Garden view", "luxury"],
   ...estates,
-].map(([name, category, area, size, price, rent, cost, desc, tier, art], i) => {
+].map(([name, category, area, size, price, rent, cost, desc, tier], i) => {
   const id = "P" + (i < 9 ? i : i + 8);
   const listing=ticket(id,price,tier);
   const scale=(listing.sortBC/4)*0.00025/(rent-cost);
@@ -221,13 +222,14 @@ export const houses = [
     area,
     size,
     ...listing,
+    vacancy:i<17 ? .065 : .04+(i*17%49)/1000,
     rent: roundMoney(rent*scale),
     cost: roundMoney(cost*scale),
     rentCurrency: ECONOMY_CONFIG.rentCurrency,
     desc,
     kind: "Property",
     id,
-    image: art || ["P0", "P17", "P1", "P2", "P0", "P17", "P3", "P4", "P18", "P4", "P5", "P6", "P24", "P18", "P7", "P8", "P19", "P24", "P24", "P8"][i-17] || id,
+    image:id, vector:i>=17,
   };
 });
 
@@ -332,7 +334,7 @@ export const vehicles = [
   ["Pilatus PC-24", 4200000, "Light jet", "Dealer stock", "Airplanes", "luxury"],
   ["Gulfstream G700", 15800000, "Long-range jet", "Dealer stock", "Airplanes", "luxury"],
   ...fleet,
-].map(([name, price, desc, status = "Dealer stock", category, tier, art], i) => {
+].map(([name, price, desc, status = "Dealer stock", category, tier], i) => {
   const id = "V" + (i < 18 ? i : i + 13);
   return {
     id,
@@ -343,8 +345,9 @@ export const vehicles = [
     category,
     tier,
     tierLabel: ({normal:"Budget",premium:"Medium",luxury:"Premium"})[tier],
+    wear:i<64?2.5:1.9+(i*43%121)/100,
     kind: "Vehicle",
-    image: art || ["V1", "V2", "V3", "V7", "V31", "V9", "V10", "V35", "V11", "V12", "V13", "V48", "V49", "V51", "V53", "V59", "V60", "V61", "V64", "V70", "V75"][i-64] || id,
+    image:id, vector:i>=64,
   };
 });
 
@@ -802,7 +805,7 @@ export const markets = [
   ["RON", "Rondo", 221],
   ["OAS", "Oasis", 181],
   ["FRO", "Frost", 98],
-  ...ventures.map((v,i)=>[v.symbol,v.name+" · "+v.category,24+(i*47)%327,"WC"]),
+  ...equities,
 ].map(([id, name, price, currency], i) => ({ id, name, price, c: currency || (i < 5 || (i>=10 && i<22) ? "WC" : "BC") }));
 
 export function upgrade(a, l) {

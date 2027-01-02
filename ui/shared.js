@@ -392,7 +392,7 @@ export function studioArtwork(a) {
 export function art(a, eager = false) {
   const fallback = studioArtwork(a);
   return a?.image
-    ? `<div class="mediaBox"><img ${eager ? 'loading="eager"' : 'loading="lazy"'} decoding="async" src="/art/${a.image}.webp" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.parentElement.querySelector('.studioArt').style.display='block';this.remove()">${fallback.replace('class="studioArt"', 'style="display:none" class="studioArt"')}</div>`
+    ? `<div class="mediaBox"><img ${eager ? 'loading="eager"' : 'loading="lazy"'} decoding="async" src="/art/${a.image}.${a.vector?"svg":"webp"}" alt="${esc(a.name)}" referrerpolicy="no-referrer" onerror="this.parentElement.querySelector('.studioArt').style.display='block';this.remove()">${fallback.replace('class="studioArt"', 'style="display:none" class="studioArt"')}</div>`
     : fallback;
 }
 
@@ -460,6 +460,9 @@ export function history(logs) {
 
 export const matchesFleet = (a,f) => !f || a.category === f || (f==="Cars" && a.category.endsWith("Cars"));
 
+export function shortcuts(values){
+ return '<div class="shortcuts">'+["",...new Set(values)].map(v=>button(esc(v||"Show all"),"narrow:"+esc(v))).join("")+'</div>';
+}
 export function discover(title, hint, count){
  return `<div class="discover"><div class="shopTitle"><i></i>${title}<small>${count} listings</small></div>
  <div class="findRow"><input type="search" placeholder="${hint}" aria-label="${hint}" id="findListing" maxlength="60">
@@ -468,7 +471,11 @@ export function discover(title, hint, count){
 }
 
 export function gradeTabs(items, grade) {
- return '<div class="grades">'+["","Budget","Medium","Premium"].map(k=>button((({Budget:"BC",Medium:"WC",Premium:"BE"})[k]||"All")+" <b>"+items.filter(a=>!k||a.tierLabel===k).length+"</b>","grade:"+k,"grade "+(grade===k?"chosen":""))).join("")+'</div>';
+ return '<div class="grades">'+["","Budget","Medium","Premium"].map(k=>{
+   const currency=({Budget:"BC",Medium:"WC",Premium:"BE"})[k];
+   const total=items.filter(a=>!k||a.tierLabel===k).length;
+   return button((k||"All")+"<b>"+(currency?currency+" · ":"")+total+"</b>","grade:"+k,"grade "+(grade===k?"chosen":""));
+ }).join("")+'</div>';
 }
 // Display alias only. Lookups, authorization and retries use the complete original identifier.
 export function reference(id){
