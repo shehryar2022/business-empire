@@ -10,7 +10,7 @@ for (let strategy of ["Grocery", "Coffee", "Rental", "Reinvest"]) {
       uid = "founder-" + i;
     let act = (op = "view", ref, level, extra = {}) =>
       execute(db, uid, { id: randomUUID(), op, ref, level, ...extra }, t);
-    if(strategy!=="Rental")act("exchange",undefined,undefined,{from:"BC",to:"WC",qty:9000});
+    if(strategy!=="Rental")act("exchange",undefined,undefined,{from:"BC",to:"WC",qty:1500});
     act(
       "buy",
       strategy === "Rental" ? "P0" : strategy === "Coffee" ? "B1" : "B0",
@@ -22,6 +22,7 @@ for (let strategy of ["Grocery", "Coffee", "Rental", "Reinvest"]) {
         v = act(strategy === "Rental" ? "collectRent" : "collectProfit", "all");
       } catch {}
       try {
+        if(v.me.daily.done.collect)v=act("claimGoal","collect",undefined,{day:v.me.daily.day});
         v = act("payTax", "all");
       } catch {}
       if (strategy === "Reinvest") {

@@ -1,3 +1,5 @@
+import {club} from "./ui/club.js";
+import {service,bidTax} from "./empire.js";
 import {onData,rates,webApps,canStartData} from "./telecom.js";
 import {reference} from "./ui/shared.js";
 import {cardCenter,filterAds,promotion} from "./ui/commerce.js";
@@ -18,7 +20,7 @@ import {
   CURRENCIES,
   getPurchaseTaxRate,
   getTransferTaxRate,
-  computeDailyAssetTax, fxQuote,resale,saleBreakdown,marketRate,maintenance,
+  ownershipTerms, computeDailyAssetTax, fxQuote,resale,saleBreakdown,marketRate,maintenance,
 } from "./economy.config.js";
 import * as voice from "./voice.js";
 import {
@@ -504,7 +506,7 @@ async function api(x) {
 
 function buildStateSignature(res, me) {
   return JSON.stringify([
-    res.listings,res.promotion,me.cards,me.activeCard,me.alerts?.[0]?.key,me.daily,me.supportInbox?.[0]?.t,
+    me.invite,me.company,me.bid,res.listings,res.promotion,me.cards,me.activeCard,me.alerts?.[0]?.key,me.daily,me.supportInbox?.[0]?.t,
     section,
     tab,
     app,
@@ -616,7 +618,7 @@ async function sendSync(x,quiet) {
           },
         );
       x.id ??= crypto.randomUUID();
-      if (!["name","bgVerify"].includes(x.op) && p?.uid && (!previous || previous.x.id===x.id)) localStorage.retry = JSON.stringify({ uid:p.uid,x,at:previous?.at || Date.now(),build:previous?.build || BUILD_ID });
+      if (!["name","bgVerify","launchCashback"].includes(x.op) && p?.uid && (!previous || previous.x.id===x.id)) localStorage.retry = JSON.stringify({ uid:p.uid,x,at:previous?.at || Date.now(),build:previous?.build || BUILD_ID });
       showSync();
     }
     const result = await api({ ...x, page, thread: chat, offset });
@@ -635,6 +637,12 @@ async function sendSync(x,quiet) {
     if(result.sameQuotes && prev?.q)result.q=prev.q;
     d = result;
     p = d.me;
+    if(modal.open&&modal.querySelector("#campaign")&&d.promotion&&(d.promotion.locked||d.t<d.promotion.start+259200000)){
+      const panel=modal.querySelector("#campaign"),html=promotion(d,p);
+      if(panel.dataset.last!==html){panel.innerHTML=html;panel.dataset.last=html}
+    }
+    const bidForm=modal.querySelector('[data-op="offerBid"]');
+    if(modal.open&&bidForm&&prev?.auction?.period!==d.auction?.period)dialog("Empire Club",club(d,p,2));
     syncAt = Date.now();
 
     showBgChallengeModal();
@@ -691,7 +699,7 @@ async function sendSync(x,quiet) {
       setTimeout(()=>sync({op:"view"},true),0);
       return false;
     }
-    if (!quiet && !["name","bgVerify"].includes(x.op)) reportError(e, e.source || "Sync", `op: ${x.op}`);
+    if (!quiet && !["name","bgVerify","launchCashback"].includes(x.op)) reportError(e, e.source || "Sync", `op: ${x.op}`);
   } finally {
     busy = false;
   }
@@ -1177,7 +1185,7 @@ function wallet(op, suggested=0) {
       : op === "withdraw"
         ? "Bank Withdraw (BC)"
         : op === "exchange"
-          ? "Currency Conversion (2% Tax)"
+          ? "Currency Conversion (5% Tax)"
           : "P2P Transfer (2.5% tax)";
 
   dialog(
@@ -1200,7 +1208,7 @@ function wallet(op, suggested=0) {
             " BC eq.</p>"
           : op === "exchange"
             ? `<input type="hidden" name="from" value="BC"><input type="hidden" name="c" value="WC">
-              <p class="mutedProse">100 BC → 24.50 WC after tax. One way only. Keep BC for taxes. BE is earned only. Daily cap: ${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq.</p>`
+              <p class="mutedProse">100 BC → 23.75 WC after tax. One way only. Keep BC for taxes. BE is earned only. Daily cap: ${ECONOMY_CONFIG.dailyConversionCapBC.toLocaleString()} BC eq.</p>`
             : op === "deposit"
               ? '<p class="mutedProse">Move Black Cash (BC) into your Personal BC Bank Vault.</p>'
               : '<p class="mutedProse">Withdraw Black Cash (BC) from your Personal BC Bank Vault.</p>') +
@@ -1227,7 +1235,7 @@ function detail(id) {
   const thisSimTier = isSim ? Number(id.slice(1)) : -1;
   const pTax = getPurchaseTaxRate(a);
   const taxPriceCents = Math.round(a.price * 100 * pTax.rate);
-  const bcNeeded=Math.max(0,Math.ceil((a.price*100+taxPriceCents-p.WC)/24.5));
+  const bcNeeded=Math.max(0,Math.ceil((a.price*100+taxPriceCents-p.WC)/23.75));
   const dailyTax = computeDailyAssetTax(a, o || { level: 1 });
   const dailyStr = CURRENCIES.filter((c) => dailyTax[c] > 0)
     .map((c) => `${money(dailyTax[c])} ${c}`)
@@ -1236,11 +1244,13 @@ function detail(id) {
   dialog(
     esc(a.name),
     row(esc(a.category || a.kind), `${id}${a.tierLabel ? " · " + esc(a.tierLabel) : ""}`) +
-      row("Base price", `<span class="num">${a.price.toLocaleString()} ${cur}</span>`) +
+      (o?.paidCurrency?row("Purchase record",money(o.paidPrice*100)+" "+o.paidCurrency):"")+
+      (o?.edition?row("Auction edition",o.edition):"")+
+      row(o?"Current catalog price":"Base price", `<span class="num">${a.price.toLocaleString()} ${cur}</span>`) +
       row(`Purchase tax (${Number((pTax.rate * 100).toFixed(2))}%)`, `<span class="num">${money(taxPriceCents)} ${cur}</span>`) +
       row("Total checkout price", `<strong class="num goldText">${money(a.price * 100 + taxPriceCents)} ${cur}</strong>`) +
-      (cur==="WC"&&(a.driver||a.rent)?row("Ownership bonus",o?.rewardAt?"1 BE on "+date(o.rewardAt):"1 BE every 24 hours"):"")+
-      (a.c==="BE"?row("Resale","Permanent · cannot sell"):!o&&(a.driver||a.rent||a.kind==="Vehicle")?row("Resale after tax","35–40% of base price in "+cur+" · depends on condition"):"")+
+      ((o?.paidCurrency||cur)==="WC"&&(a.driver||a.rent)?row("Ownership bonus",o?.rewardAt?"1 BE on "+date(o.rewardAt):"1 BE every 24 hours"):"")+
+      ((o?.paidCurrency||a.c)==="BE"?row("Resale","Permanent · cannot sell"):!o&&(a.driver||a.rent||a.kind==="Vehicle")?row("Resale after tax","35–40% of base price in "+cur+" · depends on condition"):"")+
       (dailyStr ? row("Base daily tax before card discount", `<span class="num">${dailyStr}</span>`) : "") +
       (a.driver&&o?analysis(o):"")+
       (a.driver
@@ -1466,6 +1476,26 @@ async function act(action, source) {
     pending = null;
     return modal.close();
   }
+  if(op==="club")return dialog("Empire Club",club(d,p,i));
+  if(op==="plan"){
+    const ref=action.split(":")[2],a=find(ref),plan=service(a,p.own[ref],id);
+    return dialog(plan.title,row("Asset",esc(a.name))+row("Term",plan.days+" days")+row("Prepaid",money(plan.base)+" "+plan.c)+row("Service tax",money(plan.tax)+" "+plan.c)+button("Confirm · "+money(plan.total)+" "+plan.c,"sign:"+id+":"+ref,"btnPrimary"));
+  }
+  if(op==="sign"){
+    if(await sync({op:id,ref:action.split(":")[2]}))return act("club:0");
+    return;
+  }
+  if(op==="depart")return dialog("Leave company?",'<p>Both partners lose the 1% bonus. You keep your own assets.</p>'+button("Confirm departure","leaveCompany","btnPrimary"));
+  if(["acceptPartner","declinePartner","leaveCompany"].includes(op)){
+    const cmd=op==="declinePartner"?{op}:op==="leaveCompany"?{op,to:p.company?.uid}:{op,to:p.invite?.uid,invite:p.invite?.id};
+    if(await sync(cmd))return act("club:1");
+    return;
+  }
+  if(op==="bid"){
+    const [,period,ref,n]=action.split(":");
+    if(await sync({op,period:+period,ref,qty:+n}))return act("club:2");
+    return;
+  }
   if(op==="grade"){grade=id;queryText=priceOrder="";return render(true)}
   if(op==="baz"){$("#adKind").value=id;return filterAds()}
   if (op === "toggleMask") {
@@ -1651,9 +1681,8 @@ async function act(action, source) {
     }else paymentError(cmd);
     return;
   }
-  if(op==="launchReview")return dialog("Activate for all players?",'<p>Three consecutive 24-hour periods begin immediately. Cannot restart while active.</p>'+button("Start cashback","launchNow","btnPrimary"));
-  if(op==="launchNow"||op==="takeCash"){
-    if(await sync(op==="launchNow"?{op:"launchCashback"}:{op:"cashback",start:p.cashback.start,day:p.cashback.day}))return act("events");
+  if(op==="takeCash"){
+    if(await sync({op:"cashback",start:p.cashback.start,day:p.cashback.day}))return act("events");
     return;
   }
   if(op==="adEdit"){
@@ -1679,7 +1708,7 @@ async function act(action, source) {
     if(await sync({op:"claimGoal",ref:id,day:p.daily.day}))dialog("Daily goals",goals(p,d));
     return;
   }
-  if(op==="events")return dialog("Global events",eventPanel(d.t)+promotion(d,p));
+  if(op==="events")return dialog("Global events",'<div id="campaign">'+promotion(d,p)+"</div>"+eventPanel(d.t));
   if(op==="finance"){
     if(await sync({op:"view",month:id||"current"})&&d.report)dialog("Monthly financial plan",reports(p,d.report));
     return;
@@ -1792,14 +1821,15 @@ async function act(action, source) {
     const a = find(id);
     const o = p.own[id];
     const {base:baseCents,tax:taxCents}=maintenance(a,o);
+    const repairCur=ownershipTerms(a,o).c;
     pending = { op, ref: id };
     return dialog(
       "Confirm "+a.kind+" maintenance",
       row("Asset", esc(a?.name || id)) +
         row("Condition", `${o?.condition ?? 100}% → 100%`) +
-        row("Service Base Cost", money(baseCents) + " "+a.c) +
-        row("Purchase Tax (2.5%)", money(taxCents) + " "+a.c) +
-        row("Total Payable", `<strong class="num goldText">${money(baseCents + taxCents)} ${a.c}</strong>`) +
+        row("Service Base Cost", money(baseCents) + " "+repairCur) +
+        row("Purchase Tax (2.5%)", money(taxCents) + " "+repairCur) +
+        row("Total Payable", `<strong class="num goldText">${money(baseCents + taxCents)} ${repairCur}</strong>`) +
         button("Confirm Repair", "commit", "btnPrimary fullWidth"),
     );
   }
@@ -2040,6 +2070,23 @@ document.onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target,
     x = { op: f.dataset.op, ...Object.fromEntries(new FormData(f)) };
+  if(x.op==="offerBid"){
+    const {period,ref}=d.auction,n=Number(x.qty);
+    return dialog("Confirm binding bid",row("Edition",esc(find(ref).name)+" · "+period)+row("Bid",n+" BE")+row("Tax · 12%",money(bidTax(n))+" BE")+button("Reserve "+money(100*n+bidTax(n))+" BE","bid:"+period+":"+ref+":"+n,"btnPrimary"));
+  }
+  if(x.op==="schedule"||x.op==="invitePartner"){
+    const submit=f.querySelector("button"),error=f.querySelector("[role=alert]");
+    if(submit.disabled)return;
+    submit.disabled=true;
+    const cmd=x.op==="schedule"?{op:"launchCashback",eventKey:x.eventKey,start:x.when?Date.parse(x.when+"+05:00"):0}:x;
+    if(await sync(cmd)){
+      if(x.op==="schedule")return act("events");
+      return dialog("Invitation sent","<p>Your partner has 24 hours to accept in Empire Club.</p>");
+    }
+    submit.disabled=false;
+    error.textContent=failures.get(cmd)?.message||"Please retry.";
+    return;
+  }
   if (x.op === "name") {
     const submit=f.querySelector("button"), error=f.querySelector("[role=alert]");
     if(submit.disabled)return;
@@ -2120,7 +2167,7 @@ document.onsubmit = async (e) => {
       return dialog(
         "Confirm Currency Conversion",
         row("Total debit", `${x.qty.toLocaleString()} ${fromCur}`) +
-          row("Exchange tax (2%)", `${money(tax)} ${fromCur}`) +
+          row("Exchange tax (5%)", `${money(tax)} ${fromCur}`) +
           row("Net credited", `<strong class="num goldText">+${money(credit)} ${toCur}</strong>`) +
           button("Confirm Conversion", "commit", "btnPrimary fullWidth"),
       );

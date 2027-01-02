@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 150" preserveAspectRatio="xMaxYMid slice">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#312182"/><stop offset=".56" stop-color="#ab5ddd"/><stop offset="1" stop-color="#ffc186"/></linearGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffefac"/><stop offset="1" stop-color="#ff6684"/></linearGradient>
+<pattern id="tower" width="10" height="9" patternUnits="userSpaceOnUse"><path fill="#17194c" d="M0 0h10v9H0z"/><path stroke="#48baff" d="M2 2h5"/><path stroke="#ff96bf" d="M3 6h3"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0h560v150H0z"/>
+<circle cx="452" cy="72" r="52" fill="url(#sun)"/>
+<path fill="#663987" d="M200 100h60V77h22v18h28V60h18v25h29V65h30v30h23V71h21v35h30V72h17v20h30V54h20v26h32v70H200"/>
+<path fill="url(#tower)" stroke="#9686ff" d="M200 150v-32h100V87l32-14v42h18V60h9V37h7V8l6 29h6v23h8v48h18V82h34v46h28V65l32-21v71h15V75h18V36l29 16v98z"/>
+<path fill="#111839" d="M0 150v-21h314v-15h54v14h39v-25h19v24h58v-15h35V86h23v25h18v39"/>
+<path stroke="#72ffe5" stroke-width="3" d="M330 140h200m-28-9h60m-163-7h-20"/>
+<path fill="white" d="M320 25l2 6 6 2-6 2-2 6-2-6-6-2 6-2zm190-15 2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
+</svg>

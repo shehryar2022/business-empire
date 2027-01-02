@@ -71,7 +71,7 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
         button(`<i>${icon(glyph)}</i>${label}`, act, "cashAction"),
       )
       .join("");
-  const overviewBody = `${button("My debit card","empireCard","btnGhost")}<small>Bank · 0.25% per completed hour on the minimum held balance. Interest pays to BC wallet.</small><div class="cashMenu">${shortcuts(4)}</div>`;
+  const overviewBody = `${button("My debit card","empireCard","btnGhost")}<small>Bank · 0.01% per completed hour on the minimum held balance. Interest pays to BC wallet.</small><div class="cashMenu">${shortcuts(4)}</div>`;
   const recent = d.logs.filter((entry) => !entry.shifts).slice(0, 6);
   const activity = `<section class="cashActivity"><div class="panelHead"><strong>Recent activity</strong>${button("See all", "nav:6", "cashLink")}</div>
     ${
@@ -94,8 +94,8 @@ function renderEmpirePay({ d, p, payTab, hideBalance }) {
         button(icon("Send") + "Send Money", "wallet:transfer", "btnPrimary"),
     )}
     ${box(
-      "FX Desk · 2% tax",
-      `<p class="mutedProse">100 BC → 24.50 WC · One way only · Keep BC for taxes. Each WC business or WC property earns 1 BE per 24h. Daily FX cap left: <strong class="num">${Math.max(0, ECONOMY_CONFIG.dailyConversionCapBC - (p.used || 0)).toLocaleString()} BC</strong>.</p>` +
+      "FX Desk · 5% tax",
+      `<p class="mutedProse">100 BC → 23.75 WC · One way only · Keep BC for taxes. Each WC business or WC property earns 1 BE per 24h. Daily FX cap left: <strong class="num">${Math.max(0, ECONOMY_CONFIG.dailyConversionCapBC - (p.used || 0)).toLocaleString()} BC</strong>.</p>` +
         button(
           icon("ArrowLeftRight") + "Convert Currency",
           "wallet:exchange",

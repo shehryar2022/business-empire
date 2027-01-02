@@ -243,7 +243,7 @@ http
         return res.end();
       }
       if (
-        !/^\/(?:index.html|[\w.-]+\.(?:css|js|json|woff2)|art\/\w+.webp)?$/.test(
+        !/^\/(?:index.html|[\w.-]+\.(?:css|js|json|svg|woff2)|art\/\w+.webp)?$/.test(
           path,
         )
       ) {
@@ -263,7 +263,7 @@ http
               ? "text/css"
               : path.endsWith(".woff2")
                 ? "font/woff2"
-                : path.endsWith(".webp")
+                : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".webp")
                   ? "image/webp"
                   : "text/html",
       );

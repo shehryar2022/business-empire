@@ -85,6 +85,7 @@ export async function runWorld({
       seed: randomBytes(32).toString("hex"),
     };
     const oldIndex = JSON.stringify(index);
+    if(cmd.op==="bid"&&index.auction?.uid)parties.add(index.auction.uid);
     const resolvedCmd = { ...cmd };
     if (
       resolvedCmd.to &&
@@ -115,7 +116,7 @@ export async function runWorld({
       if (peer) parties.add(peer);
     }
     await read([...parties].map(person));
-    const world = { listings:index.listings||{},promotion:index.promotion,users: {}, messages: {}, calls: {} };
+    const world = { auction:index.auction,listings:index.listings||{},promotion:index.promotion,users: {}, messages: {}, calls: {} };
     for (const id of parties) {
       const rec = records.get(person(id));
       if (!rec) continue;
@@ -146,6 +147,7 @@ export async function runWorld({
       result = execute(world, uid, resolvedCmd, Date.now(), google);
       world.users[uid].loginType = provider;
       index.listings=world.listings;
+      if(world.auction)index.auction=world.auction;
       if(world.promotion)index.promotion=world.promotion;
     } catch (e) {
       if (!e.challengeChanged || cmd.op!=="bgVerify") return {error:e.message};

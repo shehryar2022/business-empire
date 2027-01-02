@@ -4,7 +4,7 @@ All currency values are virtual game units (`BC` Black Cash, `WC` White Cash, `B
 
 ## 1. Currencies & Conversion Engine
 - Starting capital: **10,000 BC** once per new account (`WC = 0`, `BE = 0`, `Bank = 0`).
-- Exchange is one-way. 100 BC pays 2 BC tax and credits 24.50 WC. Daily cap is 500,000 BC. Net operating results use 100% foreground and 20% offline weighting per shift, capped at 24 hours of shift catch-up. Ownership taxes and BE clocks are unchanged.
+- Exchange is one-way. 100 BC pays 5 BC tax and credits 23.75 WC. Daily cap is 500,000 BC. Net operating results use 100% foreground and 20% offline weighting per shift, capped at 24 hours of shift catch-up. Ownership taxes and BE clocks are unchanged.
 - BE cannot be traded through FX or sent to a player. Each WC business and each WC property independently credits 1 BE per completed 24 hours of ownership. Vehicles and BE-priced assets do not qualify. Existing WC listings owned before the update begin their reward clock on the first settlement after migration.
 - For reporting, 1 BE contributes 800 BC to net worth. This valuation is not redeemable.
 - Purchases of shares and crypto share a daily 12,500 BC equivalent limit. Sales are unrestricted by this limit. Crypto trades cost 8% per side. Share trades cost 2.5% per side. Shares settle in WC. Crypto returns the recovered cost basis in BC, including the original purchase tax. Positive gains after fees convert to WC at 4 to 1. Fractional WC cents carry forward.
@@ -14,7 +14,7 @@ The market lists 122 shares and 17 crypto instruments. The 105 new shares use fi
 ## 2. Businesses (143 businesses, B0–B9 and B18–B150)
 - 143 businesses across approved categories, each with 10 upgrade levels (`1..10`).
 - Unlock purely by purchase price (+ purchase tax) — no Player Rank, XP, or Level unlock gates.
-- Most businesses cost WC. The arena, mall and solar business cost BE. Every 10 minutes, revenue and operating expenses settle against a WC reserve. Arrears must be recovered before further profit can be collected.
+- Budget assets cost BC, medium assets cost WC and premium assets cost BE. Every 10 minutes, revenue and operating expenses settle against a WC reserve. Arrears must be recovered before further profit can be collected.
 - Revenue scales by 7.5% and expenses by 6% per level above level one. Early upgrades charge WC. Later upgrades require earned BE. Duration is 10 minutes times the current level squared.
 
 ## 3. Properties (6 Approved Categories, P0–P8 and P17–P68)
@@ -44,11 +44,11 @@ Each asset has its own anniversary. Pausing operations stops shift income and ex
 - Businesses pay 0.60% per day with 5% scaling per upgrade level.
 - Properties pay 0.40%, 0.60% or 0.80% according to tier.
 - Vehicles pay 0.30%, 0.50% or 0.75% according to tier.
-- Rates apply in the listing currency. BE businesses instead pay 0.03 BE daily, and BE vehicles pay 0.01 BE daily.
+- Rates apply in the listing currency. BE businesses instead pay 0.03 BE daily, and BE properties and vehicles pay 0.01 BE daily.
 - **Late Penalty & Freeze**: Day 1 due -> Days 2–6 accrue `+5%/day` late penalty (strictly **capped at 50%** of principal) -> Day 7+ unpaid freezes account (`buy`, `upgrade`, `trade`, `sell`, outgoing `transfer` blocked; `EMPIRE PAY`, tax payment, incoming cash, messages & support remain active). Full payment automatically restores `Active` status.
 
 ## 6. SIM packages and prepaid service
-- Both SIMs consume included minutes by earliest expiry, then prepaid at 8 BC per connected minute, rounded up to the nearest cent per call. SMS uses one included unit or 5 BC from the sender.
+- All three SIMs consume included minutes by earliest expiry, then prepaid at 8 BC per connected minute, rounded up to the nearest cent per call. SMS uses one included unit or 5 BC from the sender.
 - Empire Pay transfers consume one daily count plus gross BC equivalent. Without a package, each costs 15 prepaid BC with 2 transfers/day, 5,000 BC per send and 10,000 BC/day. Active packages include the service fee. Highest active limits apply. Resets at 00:00 UTC. Wallet tax remains 2.5%.
 - Empire Pay, Contacts, Marketplace and Cards connect automatically and share data. One included MB gives 10, 12 or 15 minutes on 3G, 4G or 5G. Without package data, prepaid costs 5 BC per minute on every tier. Each started minute costs 5 BC. Unexpired time is shared. Bundle access ends at package expiry. Optional Balance Save blocks out-of-bundle data charges and defaults to off. Another unit starts only while an online app is in the foreground. SIM management, tax recovery, withdrawals, calls, SMS and local settings remain accessible.
 - **Prepaid** accepts 100–100,000 BC per load. The 2.5% fee comes out of the amount loaded. 100 BC adds 97.50 prepaid for BC packages. Legacy WC balances remain separate.
@@ -72,4 +72,11 @@ Google players can list up to three eligible assets at up to 150% of original pr
 
 One of ten cards can be active. Benefits require the qualifying bank deposit. Crown reduces daily ownership tax by 8% of the bill and boosts positive business income by 1.5%.
 
-The admin can start a three-day event. Five active hours per event day unlock that day's reward (50,000 BC, 5,000 WC and 1 BE respectively).
+The first valid schedule locks the global campaign permanently. A blank time starts immediately. Entered times use Pakistan time. Three consecutive 24-hour windows each require five hours of active play. Rewards are 2,000 BC, 450 WC and 1 BE respectively.
+
+## Empire Club
+
+- Daily goals pay 125 BC once for claiming the collection goal. Base bank interest is 0.01% per completed hour.
+- Managers cost 3% for 30 days and boost positive business shifts by 6%. Property and vehicle insurance costs 0.75% for seven days and reduces wear by 60%. The minimum fee is one unit. Both contracts charge 2.5% service tax.
+- Google founders with businesses can form pairs with separate funds and earn 1% more on positive shifts.
+- At 10 reputation, Google players can bid on a limited edition each UTC day. The top offer and 12% tax are reserved. Outbid players receive their full reserve. The winner receives the edition on their next sync. At 80 reputation, Empire VIP unlocks a gold crest.

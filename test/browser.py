@@ -187,7 +187,7 @@ with sync_playwright() as pw:
         click(pg,"packFilter:Daily")
         click(pg, "app:0")
         click(pg, "wallet:exchange")
-        pg.fill("[name=qty]","4629")
+        pg.fill("[name=qty]","1000")
         pg.click("form button")
         click(pg, "commit")
         pg.wait_for_selector('dialog:has-text("Settled")')

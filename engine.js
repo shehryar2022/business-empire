@@ -1,3 +1,4 @@
+import {service,prestige,auctionAt,bidTax} from "./empire.js";
 import {policyFor,onData,rates,networks} from "./telecom.js";
 import {activeCard,cards,marketFee,listingRange,campaign,dayMs,rewards,needMs} from "./campaigns.js";
 import {financialReport,eventAt,notify,begin,complete,finishInsights,reputation,tasks} from "./insights.js";
@@ -8,7 +9,7 @@ import {
   CURRENCIES,
   getPurchaseTaxRate,
   getTransferTaxRate,
-  computeDailyAssetTax, resale, saleBreakdown, fxQuote, conditionFactor, maintenance, marketRate,
+  ownershipTerms, computeDailyAssetTax, resale, saleBreakdown, fxQuote, conditionFactor, maintenance, marketRate,
 } from "./economy.config.js";
 import {
   assets,
@@ -487,12 +488,17 @@ function migrateSettlement(p,t){
 function settle(p, t) {
   // Only credit time bracketed by recent foreground requests. No client clock.
   const start=p.activeAt && t>=p.activeAt && t-p.activeAt<=15000 ? p.activeAt : t;
+  // Existing receipts retain their currency, tax and resale rights after repricing.
+  if(!p.gradeMigration){
+    for(const o of Object.values(p.own))if(o.paidCurrency&&o.paidCurrency!=="BE")o.originalTerms=true;
+    p.gradeMigration=true;
+  }
   migrateSettlement(p,t);
   let rewards=0;
   for(const o of Object.values(p.own)){
     if(!o.rewardAt || t<o.rewardAt)continue;
     const a=item(o.id);
-    if(a?.c!=="WC"||(!a.driver&&!a.rent))continue;
+    if(!a||o.paidCurrency!=="WC"||(!a.driver&&!a.rent))continue;
     const periods=1+Math.floor((t-o.rewardAt)/day);
     o.rewardAt+=periods*day;
     rewards+=periods;
@@ -508,10 +514,11 @@ function settle(p, t) {
       const elapsedShifts = Math.floor((t - (o.last || t)) / shift);
       if (elapsedShifts >= 144) {
         const days = Math.floor(elapsedShifts / 144);
+        const insured=o.policy?Math.max(0,Math.min(days,Math.floor((o.policy.end-o.last)/day))-Math.max(0,Math.ceil((o.policy.start-o.last)/day))):0;
         o.last += days * day;
         o.condition = Math.max(
           50,
-          Math.round((o.condition - days * ECONOMY_CONFIG.vehicleWearPerDay) * 10) / 10,
+          Math.round((o.condition - (days-insured*.6) * ECONOMY_CONFIG.vehicleWearPerDay) * 10) / 10,
         );
       }
       continue;
@@ -591,12 +598,20 @@ function settle(p, t) {
           o.cardDust=bonus%1000;
           net+=Math.floor(bonus/1000);
         }
+        if(a.driver&&net>0){
+          const managed=o.manager?.start<=at-shift&&o.manager.end>=at;
+          const boost=(managed?6:0)+(p.company?.start<=at-shift?1:0);
+          const extra=net*boost+(o.staffDust||0);
+          o.staffDust=extra%100;
+          net+=Math.floor(extra/100);
+        }
         const units=net*(shift+4*active)+(o.netDust||0);
         const paid=Math.round(units/(5*shift));
         o.netDust=units-paid*5*shift;
         gross+=(paid-rawNet)/100;
         if(a.driver)reputation(o,at,paid);
-        const wear=a.driver?ECONOMY_CONFIG.businessWearPerShift:ECONOMY_CONFIG.propertyWearPerShift;
+        const insured=o.policy?.start<=at-shift&&o.policy.end>=at;
+        const wear=a.driver?ECONOMY_CONFIG.businessWearPerShift:ECONOMY_CONFIG.propertyWearPerShift*(insured?.4:1);
         o.condition=Math.max(50,Math.round(((o.condition??100)-wear)*100)/100);
       }
       gross = Math.round(gross * 100) / 100;
@@ -889,7 +904,7 @@ const FROZEN_BLOCKED_OPS = new Set([
   "repairProperty",
   "transfer",
   "simLoad",
-  "cardBuy","listAd","buyAd",
+  "cardBuy","listAd","buyAd","insure","hire","invitePartner","acceptPartner","bid",
   "useData",
   "customSim",
   "deposit",
@@ -996,6 +1011,17 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
   const mine = (m) => m.from === uid || m.to === uid;
   let calls = Object.values(db.calls);
 
+  // High bidders have already funded their bid including tax. Outbid players are refunded atomically.
+  if(p.bid && p.bid.until<=t && !tabConflict){
+    const b=p.bid, prize=item(b.ref);
+    check(prize && !p.own[b.ref],"Auction settlement conflict");
+    p.own[b.ref]={id:b.ref,t:b.until,last:b.until,level:1,receipt:b.receipt,taxAt:b.until+day,
+      paidPrice:b.amount,paidCurrency:"BE",edition:b.period,uncollected:0,condition:100};
+    if(p.log[b.receipt])Object.assign(p.log[b.receipt],{label:"Auction won · "+prize.name,fee:b.tax,taxCents:b.tax,isTaxReceipt:true,auctionWon:true});
+    recordTax(p,"BE",b.tax);
+    notify(p,"win"+b.period,t,"Auction won · "+prize.name,prize.rent?2:4);
+    delete p.bid;
+  }
   p.opening={BC:p.BC,WC:p.WC,BE:p.BE,bank:p.bank,assets:Object.keys(p.own).length,value:worth(p,q)};
   begin(p,t,journal);
   if(!tabConflict){
@@ -1066,7 +1092,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       const post = (label, c, d, f = 0, extra = {}) =>
         journal(p, id, t, label, c, d, a ? ref : "", f, extra);
 
-      if(o?.listing&&["sellVehicle","sellAsset","upgrade","repairVehicle","repairProperty","repairBusiness"].includes(op))throw Error("Cancel the listing first");
+      if(o?.listing&&["hire","insure","sellVehicle","sellAsset","upgrade","repairVehicle","repairProperty","repairBusiness"].includes(op))throw Error("Cancel the listing first");
       function confirmSale(kind){
         const offer=p.saleOffer;
         check(offer && offer.kind===kind && offer.ref===ref && x.offer===offer.id,"Review the sale again");
@@ -1081,10 +1107,71 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         delete p.saleOffer;
       }
       switch (op) {
+        case "insure":
+        case "hire":{
+          check(o&&a&&(op==="hire"?a.driver:(a.rent||a.kind==="Vehicle")),"Ineligible asset");
+          const plan=service(a,o,op);
+          check(!(o[plan.field]?.end>t),"Contract is already active");
+          post(plan.title+" · "+a.name,plan.c,-plan.total,plan.tax,{baseCents:plan.base,taxCents:plan.tax,isTaxReceipt:true});
+          o[plan.field]={start:t,end:t+plan.days*day};
+          break;
+        }
+        case "invitePartner":{
+          peer();
+          check(verified&&!p.company&&!r.company&&r.loginType!=="guest","Two independent Google players required");
+          check(!r.invite||r.invite.end<=t,"Player already has an invitation");
+          check(!p.invitedAt||t-p.invitedAt>=60000,"Wait a minute before inviting again");
+          check(Object.keys(p.own).some(k=>item(k)?.driver),"Own a business first");
+          check(typeof x.companyName==="string"&&/^[\p{L}\p{N} _-]{3,24}$/u.test(x.companyName.trim()),"Choose a 3–24 character company name");
+          p.invitedAt=t;
+          r.invite={uid,name:p.name,brand:x.companyName.trim(),end:t+day,id};
+          notify(r,id,t,p.name+" invited you to "+r.invite.brand,0);
+          break;
+        }
+        case "declinePartner":delete p.invite;break;
+        case "acceptPartner":{
+          peer();
+          const invite=p.invite;
+          check(verified&&invite&&invite.uid===to&&invite.id===x.invite&&invite.end>t&&!p.company&&!r.company&&!r.tax.frozen,"Invitation unavailable");
+          check(Object.keys(p.own).some(k=>item(k)?.driver)&&Object.keys(r.own).some(k=>item(k)?.driver),"Both founders must own a business");
+          p.company={uid:to,name:r.name,brand:invite.brand,start:t};
+          r.company={uid,name:p.name,brand:invite.brand,start:t};
+          delete p.invite;delete r.invite;
+          notify(r,id,t,p.name+" joined "+invite.brand,0);
+          break;
+        }
+        case "leaveCompany":{
+          check(r&&p.company?.uid===to&&r.company?.uid===uid,"No active company");
+          settle(r,t);r.activeAt=0;
+          delete p.company;delete r.company;
+          notify(r,id,t,"Partnership closed · your assets are safe",0);
+          break;
+        }
+        case "bid":{
+          const lot=auctionAt(t,db.auction,uid);
+          check(verified&&prestige(p).score>=10,"Google account and 10 reputation required");
+          check(lot.period===x.period&&ref===lot.ref&&!o&&!lot.leading&&!p.bid,"Lot changed or already owned");
+          check(amount()>=lot.minimum&&qty<=1000000,"Bid below current minimum or outside range");
+          const tax=bidTax(qty),total=qty*100+tax;
+          post("Auction reserve · "+a.name,"BE",-total,0,{baseCents:qty*100,auction:true});
+          if(lot.amount){
+            const rival=db.users[db.auction.uid],b=rival?.bid;
+            check(b&&b.period===lot.period&&b.amount===lot.amount,"Refresh auction");
+            journal(rival,"refund"+b.receipt,t,"Outbid · "+a.name,"BE",b.total,ref);
+            delete rival.bid;
+            notify(rival,id,t,"You were outbid · full reserve returned",0);
+          }
+          p.bid={period:lot.period,until:lot.until,ref,amount:qty,tax,total,receipt:id};
+          db.auction={period:lot.period,uid,amount:qty};
+          break;
+        }
         case "launchCashback":{
-          check(String(p.publicId)===SUPPORT_ID&&verified,"Admin account required");
-          check(!db.promotion||t>=db.promotion.start+3*dayMs,"Already active");
-          db.promotion={start:t};
+          check(!db.promotion?.locked&&(!db.promotion||t>=db.promotion.start+3*dayMs),"This campaign is already scheduled or used.");
+          check(typeof x.eventKey==="string" && x.eventKey.length===8 &&
+            createHash("sha256").update(x.eventKey).digest("hex")==="ef28e97f7efddf62ef44e9693d702675ad5fc099cec6fdc289b44de5eabae4c0","Invalid event code");
+          const start=x.start===0?t:x.start;
+          check(Number.isSafeInteger(start)&&start>=t&&start<=8640000000000000-3*dayMs,"Select a valid future Pakistan time.");
+          db.promotion={start,locked:true};
           campaign(db,p,t,x,false);
           break;
         }
@@ -1164,6 +1251,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         case "claimGoal":{
           check(Object.hasOwn(tasks,ref)&&p.daily.done[ref]&&!p.daily.claimed[ref]&&x.day===p.daily.day,"Goal unavailable");
           p.daily.claimed[ref]=t;
+          if(ref==="collect")journal(p,id,t,"Daily collection bonus","BC",12500);
           p.badges??={};
           p.badges[ref]=(p.badges[ref]||0)+1;
           break;
@@ -1239,7 +1327,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
         }
         case "buy": {
           const buyItem = activeItem(ref);
-          check(buyItem && !p.own[ref], "Already owned or unavailable");
+          check(buyItem && !p.own[ref] && p.bid?.ref!==ref, "Already owned or unavailable");
           a = buyItem;
           const cur = a.c || "BC";
           const taxInfo = getPurchaseTaxRate(a);
@@ -1720,7 +1808,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           check(o && op==="repair"+a.kind,"Asset not owned");
           check(conditionFactor(o)<1,"Already in mint condition");
           const {base,tax}=maintenance(a,o);
-          post("Maintenance · "+a.name,a.c,-base-tax,tax,{baseCents:base,taxCents:tax,taxRate:ECONOMY_CONFIG.normalPurchaseTaxRate,isTaxReceipt:true});
+          post("Maintenance · "+a.name,ownershipTerms(a,o).c,-base-tax,tax,{baseCents:base,taxCents:tax,taxRate:ECONOMY_CONFIG.normalPurchaseTaxRate,isTaxReceipt:true});
           o.condition=100;
           break;
         }
@@ -1824,7 +1912,7 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
           const {debit,tax,credit}=fxQuote(v,fromCur);
           post(`FX Out (${fromCur} → ${toCur})`,fromCur,-debit,tax,{
             conversionPair:`${fromCur}->${toCur}`,taxRate:ECONOMY_CONFIG.conversionTaxRate,
-            taxCents:tax,baseCents:debit,isTaxReceipt:true,taxType:"2% deducted before conversion",credit,toCur
+            taxCents:tax,baseCents:debit,isTaxReceipt:true,taxType:"5% deducted before conversion",credit,toCur
           });
           journal(p,id+"w",t,`FX Credit (${fromCur} → ${toCur})`,toCur,credit);
           p.stats.conversions += 1;
@@ -2138,7 +2226,8 @@ export function execute(db, uid, x, t = Date.now(), verified = true) {
       (byAsset[l.ref] ??= []).length < 5 && byAsset[l.ref].push(l);
 
   return {
-    listings:Object.values(db.listings).map(({receipt,...rest})=>rest),
+    listings:Object.values(db.listings).filter(l=>l.owner===uid||l.c===item(l.ref)?.c).map(({receipt,...rest})=>rest),
+    auction:auctionAt(t,db.auction,uid),
     promotion:db.promotion||null,
     deals:logs.filter(l=>l.marketBuy||l.marketSale).slice(0,60),
     report:x.op==='view'&&typeof x.month==='string'?financialReport(p,x.month,item):undefined,

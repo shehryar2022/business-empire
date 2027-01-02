@@ -67,7 +67,7 @@ export const ECONOMY_CONFIG = {
   taxFreezeAfterDays: 7, // Account frozen after 7 days unpaid
 
   // Currency Conversion Engine (BC and WC only)
-  conversionTaxRate: 0.02,
+  conversionTaxRate: 0.05,
   dailyMarketCapBC: 12500,
   dailyConversionCapBC: 500000,
   // Leaderboard valuation only. BE is earned, never exchanged.
@@ -105,7 +105,7 @@ export const ECONOMY_CONFIG = {
 
 export function getPurchaseTaxRate(asset) {
   if (!asset) return { rate: ECONOMY_CONFIG.normalPurchaseTaxRate, special: false };
-  if(asset.c==="BE") return {rate:0.12,special:true};
+  if(asset.kind!=="SIM"&&asset.c==="BE") return {rate:0.12,special:true};
   if (asset.kind === "Business") {
     const rate =
       ECONOMY_CONFIG.businessPurchaseTaxById[asset.id] ?? 0.1;
@@ -127,7 +127,12 @@ export function getPurchaseTaxRate(asset) {
 export const getTransferTaxRate=()=>ECONOMY_CONFIG.normalPurchaseTaxRate;
 export const marketRate=m=>m?.c==="BC"?ECONOMY_CONFIG.cryptoTaxRate:ECONOMY_CONFIG.normalPurchaseTaxRate;
 export const conditionFactor=o=>Math.max(.5,Math.min(1,(o?.condition??100)/100));
+export function ownershipTerms(a,o){
+ if(!o?.paidCurrency||o.paidCurrency===a.c)return a;
+ return {...a,c:o.paidCurrency,price:o.paidPrice||a.price};
+}
 export function maintenance(a,o){
+ a=ownershipTerms(a,o);
  const wear=1-conditionFactor(o);
  const base=Math.max(1,Math.ceil(a.price*Math.round(wear*10000)/(a.c==="BE"?10000:1000)));
  const tax=Math.max(1,Math.round(base*ECONOMY_CONFIG.normalPurchaseTaxRate));
@@ -135,6 +140,7 @@ export function maintenance(a,o){
 }
 
 export function computeDailyAssetTax(asset, ownedState) {
+ asset=ownershipTerms(asset,ownedState);
  const result={BC:0,WC:0,BE:0};
  const rate=ECONOMY_CONFIG.dailyRates[asset?.kind]?.[asset?.tier==="luxury"?2:asset?.tier==="premium"?1:0];
  if(!ownedState || !rate)return result;
@@ -153,7 +159,7 @@ export function saleBreakdown(holding,qty,net,currency){
 }
 export function resale(asset,own){
  const c=own.paidCurrency||"BC";
- if(c==="BE"||asset.c==="BE"||asset.legacy)return null;
+ if(c==="BE"||(asset.c==="BE"&&!own.originalTerms)||asset.legacy)return null;
  const paid=own.paidPrice??asset.oldBC??asset.price;
  const rate=.30+.1*conditionFactor(own);
  const net=Math.round(paid*(30000+Math.round(conditionFactor(own)*10000))/1000);

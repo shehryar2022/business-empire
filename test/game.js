@@ -58,7 +58,7 @@ test("1. Starting capital 10,000 BC, atomic decline, replay idempotency, negativ
 
   act("exchange",{from:"BC",to:"WC",qty:4629});
   for (let i = 0; i < 2; i++) {
-    assert.equal(act("buy", { ref: "B0", id }).me.BC, 1000000 - 462900);
+    assert.equal(act("buy", { ref: "B0", id }).me.BC, 1000000 - 462900 - 453600);
   }
   assert.throws(() => buy("B0"));
   // Affordable? B9 requires 1.5M * 1.15 -> fails atomically with ZERO partial deduction
@@ -103,7 +103,7 @@ test("3. Business shifts accrue uncollected profit; manual collectProfit pays st
   assert.equal(collected.me.own.B0.uncollected, 0);
   assert.equal(collected.me.BC, bcAfterBuy);
   assert.equal(collected.me.WC, mid.me.WC+mid.me.own.B0.uncollected, "Business profits strictly paid in WC only");
-  assert.equal(collected.me.BE, 100, "one full day of ownership");
+  assert.equal(collected.me.BE, 0, "No BE from BC assets");
   assert.equal(collected.me.tycoonTier, undefined);
   assert.equal(collected.me.own.B0.stars, undefined);
 
@@ -242,12 +242,12 @@ test("6. Daily 24h ownership tax across BC/WC/BE, +5%/day capped 50% penalty, 7-
   assert.ok(p().own.B0);
 });
 
-test("7. Currency conversion engine: 2% FX tax and earned-only BE + daily 500k BC cap", () => {
+test("7. Currency conversion engine: 5% FX tax and earned-only BE + daily 500k BC cap", () => {
   let { act, p } = fixture();
   const fx=act("exchange",{from:"BC",to:"WC",qty:100});
   assert.equal(fx.me.BC,990000);
-  assert.equal(fx.me.WC,2450);
-  assert.equal(fx.me.tax.paidByCur.BC,200);
+  assert.equal(fx.me.WC,2375);
+  assert.equal(fx.me.tax.paidByCur.BC,500);
   assert.throws(()=>act("exchange",{from:"WC",to:"BC",qty:25}),/Only BC/);
   assert.equal(p().tax.paidByCur.WC,0);
   p().BE=1000;
@@ -386,9 +386,9 @@ test("10. SIM tiers, custom 9-digit number, prepaid load, retired SIM transfers,
   assert.equal(a.sim.id, "399887766");
   assert.equal(a.WC, wcMid - 512500 - 51250);
 
-  const wcBeforeExec = a.WC;
-  a = act("buy", { ref: "S2" }).me; // 10,000 WC + 2.5% = 10,250 WC
-  assert.equal(a.WC, wcBeforeExec - 1025000);
+  const wcBeforeExec = a.WC;p().BE=1000000;
+  a = act("buy", { ref: "S2" }).me; // 35 BE + 2.5%
+  assert.equal(a.WC, wcBeforeExec);assert.equal(a.BE,996412);
 
   const freeRes = act("claimFreePack");
   assert.equal(freeRes.me.sim.ms, FREE_EXEC_PACK.minutes * m);
@@ -689,7 +689,7 @@ test("No active shift tax escape at midnight, expired FX caps reset",()=>{
   act("pause",{ref:"B0"});
   advance(1);
   const me=act().me;
-  assert.ok(me.tax.principal.WC>0);
+  assert.ok(me.tax.principal.BC>0);
   assert.equal(me.used,0);
   assert.throws(()=>act("exchange",{from:"FAKE",to:"WC",qty:1}),/currency/i);
 });
@@ -750,7 +750,7 @@ test("Two unverified guests, all 394 listings each, exact charges, independent c
    const m=guest("view").me;
    assert.equal(m.BE,before[idx]+100*eligible);
    assert.equal(guest("view").me.BE,m.BE);
-   assert.equal(m.tax.principal.BE,15);
+   assert.equal(m.tax.principal.BE,202);
    for(const [op,list] of [["collectProfit",businesses],["collectRent",houses]]){
      let sum=0;
      for(const a of list){
@@ -949,10 +949,10 @@ test("Eligible interest at completed hours only, no double payout or fake time",
  advance(59);
  assert.equal(act("view",{t:Date.now()+10000000}).me.BC,bc);
  advance(1);
- assert.equal(act().me.BC,bc+250);
- assert.equal(act().me.BC,bc+250);
+ assert.equal(act().me.BC,bc+10);
+ assert.equal(act().me.BC,bc+10);
  advance(120);
- assert.equal(act().me.BC,bc+750);
+ assert.equal(act().me.BC,bc+30);
 });
 test("Demand event, reputation history and milestone persistence",()=>{
  const {act,buy,p,advance}=fixture(Date.UTC(2026,1,1,11,50));
@@ -1007,24 +1007,26 @@ test("10 cards, exact debits, single active benefit, no repeat free claim",()=>{
  const start=p().BC;
  for(let i=0;i<10;i++)act("cardBuy",{ref:"card"+i});
  assert.equal(Object.keys(p().cards).length,10);
- assert.equal(p().BC,start-28000000);
+ assert.equal(p().BC,start-5850000);
  assert.throws(()=>act("cardBuy",{ref:"card0"}));
  assert.throws(()=>act("cardBuy",{ref:"card10"}));
- assert.equal(p().WC,1e8-4050000);assert.equal(p().BE,1e8-10700);
+ assert.equal(p().WC,1e8-2110000);assert.equal(p().BE,1e8-17500);
  act("deposit",{qty:200000});
  const before=p().BC;
  advance(60);
- assert.equal(act().me.BC,before+52000);
+ assert.equal(act().me.BC,before+4000);
  act("connectData",{cost:500});
  act("cardEquip",{ref:"card0"});
  advance(60);
- assert.equal(act().me.BC,before+52000+50200);
+ assert.equal(act().me.BC,before+4000+2200);
 });
-test("Global event admin, daily server time, inactivity, unique claims and expiry",()=>{
+test("Global event lock, daily server time, inactivity, unique claims and expiry",{skip:!process.env.TEST_EVENT_KEY},()=>{
  const {act,p,advance,now}=fixture();
  assert.throws(()=>act("launchCashback"));
- p(C).publicId="629315151";
- const start=act("launchCashback",{},C).promotion.start;
+ const key={eventKey:process.env.TEST_EVENT_KEY,start:now()+60000};
+ assert.throws(()=>act("launchCashback",{...key,eventKey:"wrongkey"}));
+ const start=act("launchCashback",key,C).promotion.start;
+ assert.equal(start,key.start);assert.throws(()=>act("launchCashback",key,B),/already/);advance(1);
  assert.throws(()=>act("launchCashback",{},C));
  const view=()=>act("view",{foreground:true,interaction:true,tabId:"active"});
  view();advance(300);
@@ -1035,11 +1037,11 @@ test("Global event admin, daily server time, inactivity, unique claims and expir
   for(let i=0;i<1200;i++){advance(.25);campaign({promotion:{start}},p(),now(),{op:"view",tabId:"active",interaction:true,foreground:true},false)}
   const args={start,day,tabId:"active"};
   const c=["BC","WC","BE"][day],balance=p()[c];
-  assert.equal(act("cashback",args).me[c],balance+[5000000,500000,100][day]);
+  assert.equal(act("cashback",args).me[c],balance+[200000,45000,100][day]);
   assert.throws(()=>act("cashback",args));
   advance((start+(day+1)*86400000-now())/60000);
  }
- assert.throws(()=>act("cashback",{start,day:2}));
+ assert.throws(()=>act("cashback",{start,day:2}));assert.throws(()=>act("launchCashback",{...key,start:0}),/already/);
 });
 test("Three active listing limit, 150% ceiling, cancel frees slot",()=>{
  const {act,buy,p,advance}=fixture();
@@ -1053,10 +1055,10 @@ test("Three active listing limit, 150% ceiling, cancel frees slot",()=>{
  for(const ref of ["V11","P0","B0","B1"])buy(ref);
  assert.throws(()=>list("V11",1801));
  const first=list("V11",1800)[0];
- list("P0",5700);list("B0",1050);
- assert.throws(()=>list("B1",1700),/Three/);
+ list("P0",5700);list("B0",4200);
+ assert.throws(()=>list("B1",6000),/Three/);
  act("cancelAd",{listing:first.key,ref:"V11"});
- assert.equal(list("B1",1700).length,3);
+ assert.equal(list("B1",6000).length,3);
 });
 test("Crown card bonus respects eligibility and never multiplies losses",()=>{
  function run(card){
@@ -1067,7 +1069,7 @@ test("Crown card bonus respects eligibility and never multiplies losses",()=>{
   act("deposit",{qty:8000});
   buy("B0");advance(1440);
   const u=act().me;
-  return [u.own.B0.profit,u.tax.principal.WC];
+  return [u.own.B0.profit,u.tax.principal.BC];
  }
  const base=run(false),vip=run(true);
  assert.equal(vip[1],base[1]-Math.floor(base[1]*.08));
@@ -1199,7 +1201,7 @@ test("Mixed calls, SMS rollover to prepaid and network upgrades preserve counter
  assert.equal(p().sim.prepaid,8670);
  assert.equal(p(B).sim.prepaid,9130);
  const number=p().sim.id;
- p().WC=1e8;
+ p().WC=p().BE=1e8;
  for(const [type,duration] of [["S1",12],["S2",15]]){
    advance(16);buy(type);
    assert.equal(p().sim.id,number);
@@ -1238,7 +1240,7 @@ test("Empty SIM cannot start a paid service or spend wallet cash automatically",
 test("Prepaid internet is exactly 5 BC/minute on all SIM tiers with automatic foreground billing",()=>{
  for(const type of ["S0","S1","S2"]){
   const {act,p,now,advance,buy}=fixture();
-  p().WC=2e6;
+  p().BE=p().WC=2e6;
   buy("S0");
   if(type!=="S0")buy(type);
   act("simLoad",{qty:100});
@@ -1353,4 +1355,59 @@ test("Background polling cannot extend full-rate business earnings",()=>{
    advance(0.1);act("view",{foreground:false});
    assert.equal(p().activeAt,0);
  }
+});
+
+test("Two founders, time-limited services and a fully funded auction with one winner",()=>{
+ const {p,buy,act,advance,now}=fixture();
+ for(const id of [A,B]){
+   p(id).BE=1e7;p(id).BC=1e8;
+   buy("B0",{},id);buy("P0",{},id);
+ }
+ const before=p().BC;
+ act("hire",{ref:"B0"});
+ assert.equal(before-p().BC,12915);
+ assert.equal(p().own.B0.manager.end,now()+30*86400000);
+ act("insure",{ref:"P0"});
+ assert.throws(()=>act("insure",{ref:"P0"}));
+ assert.throws(()=>act("hire",{ref:"P0"}));
+ act("invitePartner",{to:B,companyName:"Neon Studio"});
+ act("acceptPartner",{to:A,invite:p(B).invite.id},B);
+ assert.equal(p().company.uid,B);
+ assert.equal(p(B).company.uid,A);
+ act("leaveCompany",{to:B});
+ assert.ok(!p().company&&!p(B).company);
+ const {ref,period,minimum,until}=act().auction;
+ const bid={ref,period,qty:minimum};
+ assert.throws(()=>act("bid",bid,A,false));
+ act("bid",bid);
+ assert.equal(p().BE,1e7-minimum*112);
+ assert.throws(()=>buy(ref));
+ assert.throws(()=>act("bid",bid,B));
+ act("bid",{...bid,qty:minimum+1},B);
+ assert.equal(p().BE,1e7);
+ assert.ok(!p().bid);
+ advance((until-now())/60000);
+ act("view",{},B);act("view",{},B);
+ assert.equal(p(B).own[ref].edition,period);
+ assert.equal(p(B).BE,1e7-(minimum+1)*112);
+ assert.ok(!p(B).bid);
+});
+test("A collection earns one daily BC claim even after retries",()=>{
+ const {act,p,buy,advance}=fixture();
+ buy("B0");advance(300);
+ act("collectProfit",{ref:"B0"});
+ const before=p().BC,claim={ref:"collect",day:p().daily.day,id:randomUUID()};
+ act("claimGoal",claim);act("claimGoal",claim);
+ assert.throws(()=>act("claimGoal",{...claim,id:randomUUID()}));
+ assert.equal(p().BC,before+12500);
+});
+test("Catalog grades use their assigned wallet and older WC receipts retain their rights",()=>{
+ for(const a of [...businesses,...vehicles,...houses])
+   assert.equal(a.c,({Budget:"BC",Medium:"WC",Premium:"BE"})[a.tierLabel]);
+ const {act,p,buy,advance,now}=fixture();
+ buy("B0");delete p().gradeMigration;
+ Object.assign(p().own.B0,{paidCurrency:"WC",paidPrice:1050,rewardAt:now()+86400000});
+ advance(1440);act();
+ assert.equal(p().BE,100);assert.equal(p().tax.principal.WC,630);
+ assert.ok(p().own.B0.originalTerms);
 });

@@ -468,7 +468,7 @@ export function discover(title, hint, count){
 }
 
 export function gradeTabs(items, grade) {
- return '<div class="grades">'+["","Budget","Medium","Premium"].map(k=>button((k||"All")+" <b>"+items.filter(a=>!k||a.tierLabel===k).length+"</b>","grade:"+k,"grade "+(grade===k?"chosen":""))).join("")+'</div>';
+ return '<div class="grades">'+["","Budget","Medium","Premium"].map(k=>button((({Budget:"BC",Medium:"WC",Premium:"BE"})[k]||"All")+" <b>"+items.filter(a=>!k||a.tierLabel===k).length+"</b>","grade:"+k,"grade "+(grade===k?"chosen":""))).join("")+'</div>';
 }
 // Display alias only. Lookups, authorization and retries use the complete original identifier.
 export function reference(id){

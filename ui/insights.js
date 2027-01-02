@@ -2,8 +2,8 @@ import {tasks,targets,eventAt} from "../insights.js";
 import {esc,button,row,money,date} from "./shared.js";
 export function goals(p,d){
  const next=targets.find(v=>!p.achievements["worth"+v]);
- return '<p>Optional · Resets at midnight UTC. Collect one badge per completed goal.</p>'+
- Object.entries(tasks).map(([k,label])=>row(label,p.daily.claimed[k]?"✓ Claimed":p.daily.done[k]?button("Claim badge","badge:"+k,"btnPrimary"):"0 / 1")).join("")+
+ return '<p>Optional · Resets at midnight UTC. Collect one badge per completed goal. Claim the collection goal for 125 BC once a day.</p>'+
+ Object.entries(tasks).map(([k,label])=>row(label,p.daily.claimed[k]?"✓ Claimed":p.daily.done[k]?button(k==="collect"?"Claim 125 BC":"Claim badge","badge:"+k,"btnPrimary"):"0 / 1")).join("")+
  row("Badges collected",Object.values(p.badges||{}).reduce((s,n)=>s+n,0))+
  '<h3>Financial milestones</h3>'+
  (next?row("Next goal",d.worth.toLocaleString()+" / "+next.toLocaleString()+" BC")+'<progress style="width:100%" max="'+next+'" value="'+d.worth+'"></progress>':"All milestones achieved")+

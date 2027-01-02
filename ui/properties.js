@@ -88,7 +88,7 @@ function renderPropertyCard(a, p, now, isSelected) {
         <div>
           <small class="kicker">${esc(a.category)} · ${esc(a.tierLabel)}</small>
           <h3>${esc(a.name)}</h3>
-          <small>${esc(a.area)} · +${net10m} WC / 10m${a.c==="WC"?" · +1 BE / day":""}</small>
+          <small>${esc(a.area)} · +${net10m} WC / 10m${(o?.paidCurrency||a.c)==="WC"?" · +1 BE / day":""}</small>
         </div>
         ${o ? button("Focus", "selectProp:" + a.id, "btnText") : ""}
       </div>

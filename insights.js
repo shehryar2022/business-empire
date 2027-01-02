@@ -30,8 +30,8 @@ export function begin(p,t,journal){
   const bonusHours=card?Math.max(0,hours-Math.ceil(Math.max(0,p.cardSince-b.since)/hour)):0;
   const bonusUnits=bonusHours===hours?units-b.dust:bonusHours*p.bank;
   const bonus=Math.floor(bonusUnits*(card?.bonus||0)/100000);
-  const amount=Math.floor(units/400)+bonus;
-  b.since+=hours*hour;b.eligible=p.bank;b.dust=units%400;
+  const amount=Math.floor(units/10000)+bonus;
+  b.since+=hours*hour;b.eligible=p.bank;b.dust=units%10000;
   if(amount){
    journal(p,"interest"+b.since,t,"Bank interest","BC",amount);
    notify(p,"interest"+b.since,t,"Bank interest credited to BC",5);

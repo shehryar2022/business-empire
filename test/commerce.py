@@ -158,7 +158,7 @@ with sync_playwright() as pw:
     print("PASS prepaid")
     click(pg,"nav:0")
     click(pg,"events")
-    assert pg.locator("dialog").get_by_text("Three-day cashback").count()
+    assert pg.locator("dialog").get_by_text("Cashback",exact=True).count()
     print("PASS event")
     click(pg,"close")
     click(pg,"app:0")

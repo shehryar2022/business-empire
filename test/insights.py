@@ -82,8 +82,6 @@ with sync_playwright() as pw:
             pg.wait_for_selector("dialog[open]")
             print(op,pg.locator("dialog").inner_text()[:55])
             click(pg,"close")
-        click(pg,"detail:B0")
-        pay(pg,"exchange",4629)
         buy(pg,"B0")
         click(pg,"goals")
         click(pg,"badge:buy")

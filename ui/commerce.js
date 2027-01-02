@@ -41,9 +41,15 @@ export function cardCenter(p){
 }
 export function promotion(d,p){
  const start=d.promotion?.start,day=Math.floor((d.t-start)/dayMs),active=start&&day>=0&&day<3;
- const c=p.cashback,ms=c?.ms||0;
- return '<h3>Three-day cashback</h3><p>Five active hours per day. Idle time stops counting after 60 seconds. Claim before the next event day. Missed days expire.</p>'+
+ const c=p.cashback,ms=c?.day===day&&c.start===start?c.ms:0;
+ const pkt=t=>new Date(t).toLocaleString("en-GB",{timeZone:"Asia/Karachi"})+" PKT";
+ const locked=d.promotion?.locked||active||day<0;
+ return '<div class="club"><header><small>GLOBAL  /  72 HOURS</small><strong>Cashback</strong></header><p>Play for 5 active hours per day. Idle time stops counting after 60 seconds. Claim before each 24-hour window closes.</p>'+
  rewards.map(([cur,n],i)=>row("Day "+(i+1),n.toLocaleString()+" "+cur)).join("")+
- (active?row("Today · Day "+(day+1),Math.floor(ms/60000)+" / 300 min")+row("Deadline",date(start+(day+1)*dayMs))+(c?.claimed?"Claimed":ms>=needMs?button("Collect cashback","takeCash","btnPrimary"):"In progress"):
- "<p>No active campaign</p>"+(p.supportInbox?button("Start global event","launchReview","btnPrimary"):""));
+ (active?row("Day "+(day+1),Math.floor(ms/60000)+" / 300 min")+row("Deadline",pkt(start+(day+1)*dayMs))+(c?.claimed?"Claimed":ms>=needMs?button("Collect cashback","takeCash","btnPrimary"):"In progress"):
+ locked?(day<0?row("Starts",pkt(start))+row("Ends",pkt(start+3*dayMs)):"Campaign ended"):
+ `<form data-op="schedule" autocomplete="off"><label>Event code<input name="eventKey" type="password" autocomplete="off" maxlength="8" minlength="8" required></label>
+ <label>Start in Pakistan time · blank starts now<input name="when" type="datetime-local"></label>
+ <label><input type="checkbox" required> I understand the first valid schedule locks this event for all players. It cannot be restarted.</label>
+ <button class="btnPrimary">Confirm global event</button><small role="alert"></small></form>`)+"</div>";
 }

@@ -127,7 +127,7 @@ export function renderBusinesses({ grade="", d, p, tab, selectedBiz, isMobile })
  ${discover("Venture Market","Search stores or sectors",list.length)}
  <div class="shopGrid">${list.map(a=>`<button class="shopItem" data-price="${a.sortBC}" data-listing="${esc(a.name+" "+a.category)}" data-act="detail:${a.id}">
  ${art(a)}<small>${esc(a.category)} · ${a.tierLabel}</small><strong>${esc(a.name)}</strong>
- <b>${a.price.toLocaleString()} ${a.c}</b><small>Base net / 10m</small><span>+${(a.gross-a.cost).toFixed(2)} WC</span>${a.c==="WC"?"<small>+1 BE / day</small>":""}<em>${p.own[a.id]?"Manage":"View deal"} ↗</em></button>`).join("")}</div>
+ <b>${a.price.toLocaleString()} ${a.c}</b><small>Base net / 10m</small><span>+${(a.gross-a.cost).toFixed(2)} WC</span>${(p.own[a.id]?.paidCurrency||a.c)==="WC"?"<small>+1 BE / day</small>":""}<em>${p.own[a.id]?"Manage":"View deal"} ↗</em></button>`).join("")}</div>
  </div>`;
   if (isMobile) {
     return `<div class="mobSectionStack ventures"><small class="earnNote">Offline profit 20% · 24h cap · Full daily tax</small>

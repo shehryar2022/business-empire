@@ -1,5 +1,5 @@
 export const APP_VERSION = "1.0.0";
-export const UPDATE_NOTES = "105 new vehicles, 105 businesses, 105 shares and 24 properties. Search markets and drag across price charts.";
+export const UPDATE_NOTES = "Empire Club • Managers, insurance, partners, daily auctions and reputation. New BC, WC and BE tiers. Global cashback runs for 72 hours.";
 export function getMinVersion() {
   return APP_VERSION;
 }

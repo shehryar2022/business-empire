@@ -1,4 +1,4 @@
-export const rewards=[["BC",50000],["WC",5000],["BE",1]];
+export const rewards=[["BC",2000],["WC",450],["BE",1]];
 export const dayMs=86400000,needMs=18000000;
 export function campaign(db,p,t,x,conflict){
  const event=db.promotion;
@@ -20,7 +20,7 @@ export function campaign(db,p,t,x,conflict){
  return c;
 }
 export const cards=["Founders","Copper","Slate","Azure","Ruby","Emerald","Gold","Platinum","Obsidian","Crown"].map((name,i)=>({
- id:"card"+i,name,c:i<4?"BC":i<7?"WC":"BE",price:[0,25000,75000,180000,6000,12500,22000,12,30,65][i],min:[0,250,500,1000,1500,2000,3000,4000,5000,7500][i],
+ id:"card"+i,name,c:i<4?"BC":i<7?"WC":"BE",price:[0,8500,17500,32500,3600,6500,11000,25,55,95][i],min:[0,250,500,1000,1500,2000,3000,4000,5000,7500][i],
  discount:[0,1,2,3,4,5,6,6.5,7,8][i]/100,profit:[0,1,2,3,4,5,6,9,12,15][i],bonus:i+1
 }));
 export const activeCard=p=>cards.find(c=>p.cards?.[c.id]&&c.id===p.activeCard&&p.bank>=c.min*100);

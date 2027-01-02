@@ -1,19 +1,29 @@
 import {ventures,fleet,estates} from "./expansion.js";
 import { ECONOMY_CONFIG } from "./economy.config.js";
 
-const specialPrices={B8:120,B9:240,B25:360,V36:95,V38:45,V41:270,V74:360,V75:465,V76:600};
-function ticket(id,bc,standard){
- const c=specialPrices[id]?"BE":standard?"BC":"WC";
- const compressed=bc<=100000?bc:Math.round(100000+2*(Math.sqrt(bc/100000)-1)*100000);
- const wc=compressed/4;
- const price=specialPrices[id]??(standard?bc:Math.ceil(id.startsWith("V")&&wc>100000?100000+100000*Math.log(wc/100000):wc));
+// Preserve permanent catalog IDs. Currency is determined by the displayed grade.
+function ticket(id,bc,tier){
+ const c=tier==="normal"?"BC":tier==="premium"?"WC":"BE";
+ const capped=bc<=100000?bc:100000+200000*(Math.sqrt(bc/100000)-1);
+ let price;
+ if(c==="BC"){
+   const limit=id.startsWith("B")?7300:id.startsWith("P")?11000:14500;
+   price=id.startsWith("B")&&bc>6000?Math.round(600+(bc-6000)*.00295)*10:bc<=6000?bc:Math.round((6000+(limit-6000)*(1-Math.exp(-(bc-6000)/(limit-6000))))/10)*10;
+ }else if(c==="WC"){
+   price=Math.round((1800+Math.sqrt(capped/1000)*785)/10)*10;
+   if(id==="B2")price=1850;
+   if(id==="P4")price=2800;
+ }else{
+   // Rare coin sinks with bounded operating valuation.
+   price=Math.ceil(45+Math.sqrt(capped/1000)*7);
+ }
  return {price,c,oldBC:bc,sortBC:price*ECONOMY_CONFIG.currencyInBC[c]};
 }
 const roundMoney=x=>Math.round(x*100)/100;
 export const businesses = [
   ["Grocery Store", 4200, 52, 30, "Baskets", 3, "Retail", "Normal"],
   ["Coffee Shop", 6800, 85, 51, "Cups", 5, "Hospitality", "Normal"],
-  ["Clothing Store", 13000, 164, 99, "Seasonal orders", 8, "Retail", "Normal"],
+  ["Clothing Store", 13000, 164, 99, "Seasonal orders", 8, "Retail", "Premium"],
   ["Restaurant", 26000, 354, 236, "Table covers", 6, "Hospitality", "Normal"],
   ["Supermarket", 53000, 680, 436, "Checkout lanes", 4, "Retail", "Premium"],
   ["Bank", 105000, 1110, 649, "Service contracts", 2, "Finance", "Premium"],
@@ -52,7 +62,7 @@ export const businesses = [
   ...ventures.map(v=>[v.name,v.base,100+v.risk*6,36+v.risk*4,v.driver,v.risk,v.category,v.tier,v.image]),
 ].map(([name, price, gross, cost, driver, risk, category, tier, art], i) => {
   const id = "B" + (i < 10 ? i : i + 8);
-  const listing=ticket(id,price,false);
+  const listing=ticket(id,price,tier.toLowerCase());
   const scale=(listing.sortBC/4)*0.00034/(gross-cost);
   return {
     id,
@@ -201,7 +211,7 @@ export const houses = [
   ...estates,
 ].map(([name, category, area, size, price, rent, cost, desc, tier, art], i) => {
   const id = "P" + (i < 9 ? i : i + 8);
-  const listing=ticket(id,price,tier==="normal");
+  const listing=ticket(id,price,tier);
   const scale=(listing.sortBC/4)*0.00025/(rent-cost);
   return {
     name,
@@ -327,7 +337,7 @@ export const vehicles = [
   return {
     id,
     name,
-    ...ticket(id,price,tier==="normal"),
+    ...ticket(id,price,tier),
     desc,
     status,
     category,
@@ -362,7 +372,7 @@ export const sims = [
     desc: "Random 9-digit SIM number assigned automatically · BC prepaid and all packages · 10-minute internet sessions",
   },
   {
-    name: "Premium SIM · 4G",
+    name: "Advanced SIM · 4G",
     id: "S1",
     kind: "SIM",
     price: 5000,
@@ -370,11 +380,11 @@ export const sims = [
     desc: "12-minute internet sessions · Custom 9-digit number option (500 WC)",
   },
   {
-    name: "Executive SIM · 5G",
+    name: "Premium SIM · 5G",
     id: "S2",
     kind: "SIM",
-    price: 10000,
-    c: "WC",
+    price: 35,
+    c: "BE",
     desc: "15-minute internet sessions · Custom number (500 WC) & Daily Complimentary Pack (15m / 20 SMS / 250 MB / 2h)",
   },
 ];

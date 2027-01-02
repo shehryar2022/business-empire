@@ -75,7 +75,7 @@ test("13. Standalone HTTP server: separate authentication, tab lock, version gat
     assert.equal((await callApi({op:"exchange",from:"BC",c:"WC",qty:4629},g1.sid,"tab-1")).status,200);
     const bought = await callApi({ op: "buy", ref: "B0" }, g1.sid, "tab-1");
     assert.equal(bought.status, 200);
-    assert.equal(bought.data.me.BC, 537100);
+    assert.equal(bought.data.me.BC, 83500);
 
     // 2. Google gets a separate save
     const linked = await callApi(
